@@ -766,6 +766,12 @@ pub struct TextLayout {
     pub links: Vec<(String, [f32; 4])>,
 }
 
+impl TextLayout {
+    pub fn fit(&self, width: f32, height: f32) -> f32 {
+        (width / self.width.max(1.0)).min(height / self.height.max(1.0))
+    }
+}
+
 const ICON: f32 = 16.0;
 
 /// Lays out spans, wrapping at spaces when a line would exceed `max_width` (font pixels).

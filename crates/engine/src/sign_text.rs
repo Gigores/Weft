@@ -154,11 +154,11 @@ pub(crate) fn editor(ui: &mut Ui, cx: &BuildCx, menu: &ClientMenu, edit: &Edit) 
     });
 }
 
-fn board_face(state: u32) -> Option<(&'static str, [f32; 4], f32)> {
+fn board_face(state: u32) -> Option<(&'static str, [f32; 4], f32, [f32; 2])> {
     let c = content();
     let state_info = c.states.get(state as usize)?;
     let surface = c.components.id(weft_abi::comp::SIGN_SURFACE)?;
-    let [x, y, z, _, _, face] = c
+    let [x, y, z, width, height, face] = c
         .components
         .get::<[f32; 6]>(weft_abi::entry_kind::BLOCK as usize, state, surface)?;
     let face = state_info.turn.face(face as usize);
@@ -189,7 +189,8 @@ fn board_face(state: u32) -> Option<(&'static str, [f32; 4], f32)> {
     } else {
         uv
     };
-    Some((c.textures.get(board.textures[face] as usize)?, uv.map(|x| x / 16.0), aspect))
+    let surface = [width / (16.0 * (board.max[u] - board.min[u])), height / (16.0 * (board.max[v] - board.min[v]))];
+    Some((c.textures.get(board.textures[face] as usize)?, uv.map(|x| x / 16.0), aspect, surface))
 }
 
 fn text_editor(ui: &mut Ui, cx: &BuildCx, edit: &Edit, state: u32, width: f32) {
@@ -198,13 +199,13 @@ fn text_editor(ui: &mut Ui, cx: &BuildCx, edit: &Edit, state: u32, width: f32) {
         (draft.value.clone(), draft.caret)
     };
     let face = board_face(state);
-    let (board_w, board_h) = face.map_or((width, 63.0), |(_, _, aspect)| {
+    let (board_w, board_h) = face.map_or((width, 63.0), |(_, _, aspect, _)| {
         let h = (cx.size.y - 135.0).clamp(36.0, 80.0).min(width / aspect);
         (h * aspect, h)
     });
     ui.container(Style::default().w(width).center(), |ui| {
         ui.container(Style::default().size(board_w, board_h), |ui| {
-            if let Some((texture, uv, _)) = face {
+            if let Some((texture, uv, _, _)) = face {
                 ui.add(
                     Kind::ImageRegion { texture: texture.to_owned(), uv },
                     Style::default()
@@ -212,21 +213,18 @@ fn text_editor(ui: &mut Ui, cx: &BuildCx, edit: &Edit, state: u32, width: f32) {
                         .at(0.0, 0.0, [0.0, 0.0]),
                 );
             }
-            ui.container(
-                Style::default()
-                    .size(board_w, board_h)
-                    .pad(5.0)
-                    .center()
-                    .scroll(),
-                |ui| {
-                    let id = ui.text(text::rich(&value, cx.lang, None), "label");
-                    ui.set_id(id, "sign_preview");
-                    if let Some(t) = ui.text_mut(id) {
-                        t.center = true;
-                        t.color = Some(0xFFFFFFFF);
-                    }
-                },
-            );
+            let share = face.map_or([1.0, 1.0], |(_, _, _, share)| share);
+            let id = ui.text(text::rich(&value, cx.lang, None), "label");
+            ui.set_id(id, "sign_preview");
+            ui.nodes[id].style = Style::default()
+                .size(board_w * share[0], board_h * share[1])
+                .at(board_w * 0.5, board_h * 0.5, [0.5, 0.5]);
+            if let Some(t) = ui.text_mut(id) {
+                t.center = true;
+                t.wrap = false;
+                t.fit = true;
+                t.color = Some(0xFFFFFFFF);
+            }
         });
     });
 
@@ -465,7 +463,7 @@ pub fn boxes(client: &Client, ui: &mut UiRenderer, gpu: &mut dyn Backend, assets
         let right = place.vector_to_world(turned(up.cross(normal))).as_vec3();
         let down = place.vector_to_world(turned(-up)).as_vec3();
         let layout = text::layout(&text::rich(value, lang, None), &ui.font, None);
-        let pixel = (width / layout.width.max(1.0)).min(height / layout.height.max(1.0)) / 16.0;
+        let pixel = layout.fit(width, height) / 16.0;
         let origin = (center - cam.pos).as_vec3() - (right * layout.width + down * layout.height) * (pixel * 0.5);
         ui.load_images(gpu, assets, &layout);
         let start = ui.quads.len();
