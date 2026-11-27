@@ -60,7 +60,7 @@ impl Client {
                 }
                 let size = e.dims();
                 (
-                    Aabb::around(DVec3::ZERO, size.half_width, size.height),
+                    Aabb::around(Transform::FEET, size.half_width, size.height),
                     Transform::rotated(e.pos, glam::DQuat::IDENTITY),
                     Transform::rotated(pos, glam::DQuat::IDENTITY),
                     elapsed,
