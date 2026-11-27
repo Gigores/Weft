@@ -1621,8 +1621,12 @@ impl EntityRenderer {
                 Some(a) => model::tilted_body(a),
                 None => Mat4::IDENTITY,
             };
-            let mut root =
-                Mat4::from_translation(base) * Mat4::from_rotation_y(body_yaw) * swim * Mat4::from_scale(Vec3::splat(1.0 / 16.0));
+            let model_size = c.game.entities[look as usize].size();
+            let scale = e.size.map_or(Vec3::ONE, |size| {
+                let width = size.width / model_size.width.max(1e-3);
+                Vec3::new(width, size.height / model_size.height.max(1e-3), width)
+            });
+            let mut root = Mat4::from_translation(base) * Mat4::from_rotation_y(body_yaw) * swim * Mat4::from_scale(scale / 16.0);
             // Its head up to look ahead when lying down.
             let (pitch, head_yaw) = model::head_look(sleeping || flies, lying.is_some(), e.pitch, e.yaw - e.body_yaw);
             // Far away a pose lasts a few frames, each entity at its own turn. Who is dying or was
