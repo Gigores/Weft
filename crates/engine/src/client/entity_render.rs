@@ -834,8 +834,7 @@ impl EntityRenderer {
             if !visible && !sun.is_some_and(|s| s.contains(base, model.reach)) {
                 continue;
             }
-            let layer =
-                if visible { Instance { light: lit(center + place.vector_to_world(DVec3::Y * 0.5)), ..model.layer } } else { model.layer };
+            let layer = if visible { Instance { light: lit(center), ..model.layer } } else { model.layer };
             let axis = |v| Vec3::from_array(state.turn.vector_f(v));
             let turn = Mat4::from_cols(
                 axis([1.0, 0.0, 0.0]).extend(0.0),
