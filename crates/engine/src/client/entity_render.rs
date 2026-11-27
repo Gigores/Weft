@@ -1787,12 +1787,33 @@ impl EntityRenderer {
         if let Some((hit, place)) = target {
             let origin = hit.origin.as_dvec3() + hit.part().shift();
             let root = Mat4::from_rotation_translation(place.rotation().as_quat(), rel(place.to_world(origin)));
-            let selection = (c.states[hit.state as usize].outlined(), Vec3::ZERO);
-            let preview = placement.map(|(pos, part)| {
-                let offset = pos.as_dvec3() + part.shift() - origin;
-                (c.states[part.state as usize].outlined(), offset.as_vec3())
-            });
-            outline_boxes(&mut boxes, std::iter::once(selection).chain(preview), root);
+            let looks = super::looks::current();
+            let outline = |state: u32| {
+                let info = &c.states[state as usize];
+                if info.outline.is_empty()
+                    && let Some(model) = looks.state(state).and_then(|look| look.boxes.as_ref())
+                    && model.iter().all(|b| b.tilt.degrees == 0.0)
+                {
+                    return std::borrow::Cow::Owned(
+                        model
+                            .iter()
+                            .map(|b| [b.min[0], b.min[1], b.min[2], b.max[0], b.max[1], b.max[2]])
+                            .collect::<Vec<_>>(),
+                    );
+                }
+                std::borrow::Cow::Borrowed(info.outlined())
+            };
+            let selection = outline(hit.state);
+            let preview = placement.map(|(pos, part)| (outline(part.state), (pos.as_dvec3() + part.shift() - origin).as_vec3()));
+            outline_boxes(
+                &mut boxes,
+                std::iter::once((selection.as_ref(), Vec3::ZERO)).chain(
+                    preview
+                        .as_ref()
+                        .map(|(outline, offset)| (outline.as_ref(), *offset)),
+                ),
+                root,
+            );
         }
         gizmo_line_boxes(&mut boxes, gizmo_lines, cam.pos);
         boxes.extend_from_slice(signs);
@@ -2487,22 +2508,24 @@ fn crack_boxes(out: &mut Vec<GpuBox>, breaking: &[Crack], textures: &GameTexture
         let lit = light(place.cell_at(p));
         let root =
             Mat4::from_rotation_translation(place.rotation().as_quat(), (place.to_world(p.as_dvec3() + part.shift()) - cam).as_vec3());
-        let shape = c
-            .states
-            .get(part.state as usize)
-            .map_or(&[][..], |s| s.outlined());
-        for b in shape {
-            let (mn, mx) = (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]));
-            let (a, b) = (mn - Vec3::splat(0.004), mx + Vec3::splat(0.004));
-            let m = root * Mat4::from_translation(a) * Mat4::from_scale(b - a);
-            out.push(GpuBox {
-                rows: rows(m),
-                dims: mn.extend(1.0).to_array(),
-                uvo: mx.extend(0.0).to_array(),
-                color: [1.0, 1.0, 1.0, 0.0],
-                ids: [0, box_mode::FACES, l | l << 16, l | l << 16],
-                ids2: [l | l << 16, lit, 0, 0],
-            });
+        let looks = super::looks::current();
+        let info = &c.states[part.state as usize];
+        for b in looks.drawn(part.state, info).boxes {
+            for face in 0..6 {
+                let Some((corners, _)) = super::mesher::box_face(b, face) else { continue };
+                let (normal, shade) = super::mesher::face_look(&corners);
+                let [a, b1, _, d] = corners.map(Vec3::from_array);
+                let place = Mat4::from_cols((b1 - a).extend(0.0), (d - a).extend(0.0), Vec4::ZERO, (a + normal * 0.004).extend(1.0));
+                let uv = weft_abi::box_face_uv(face, b.min.map(|v| v * 16.0), b.max.map(|v| v * 16.0));
+                out.push(GpuBox {
+                    rows: rows(root * place),
+                    dims: [shade, 0.0, 0.0, 0.0],
+                    uvo: uv.map(|v| v / 16.0),
+                    color: [1.0, 1.0, 1.0, 0.0],
+                    ids: [0, box_mode::QUAD, l, 0],
+                    ids2: [0, lit, 0, 0],
+                });
+            }
         }
     }
 }

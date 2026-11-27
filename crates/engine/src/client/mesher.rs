@@ -322,8 +322,8 @@ fn clipped_face(corners: [[f32; 3]; 4], uv: [f32; 4], clip: u8, draw: &mut impl 
     let bounds = corners.map(Vec3::from_array);
     let lo = bounds.into_iter().fold(Vec3::MAX, Vec3::min);
     let hi = bounds.into_iter().fold(Vec3::MIN, Vec3::max);
-    let packed_min = -(quad::POS_OFFSET as f32) / 16.0;
-    let packed_max = (quad::POS_MASK - quad::POS_OFFSET) as f32 / 16.0;
+    let packed_min = -(quad::POS_OFFSET as f32) / quad::POS_SCALE as f32;
+    let packed_max = (quad::POS_MASK - quad::POS_OFFSET) as f32 / quad::POS_SCALE as f32;
     let mut min = lo.max(Vec3::splat(packed_min));
     let mut max = hi.min(Vec3::splat(packed_max));
     for axis in 0..3 {

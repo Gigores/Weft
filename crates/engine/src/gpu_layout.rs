@@ -57,7 +57,7 @@ shared! {
         LIGHT_MASK = 15,
         CORNER_SHIFT = 16,
     }
-    /// Free-form quad record, eight words: four corners (10 bits per axis, 1/16 block from -2),
+    /// Free-form quad record, eight words: four corners (10 bits per axis, 1/32 block from -2),
     /// texture and biome (like a face's word 1), uv (5 bits each, 1/16) and tint kind with
     /// `FLAT`, corner light (like a face's). Twelve free bits hold 1/8ths of those uv units, for
     /// an unwrap on a big texture: 8 of each word's top, the rest beside the tint. A shader
@@ -65,8 +65,10 @@ shared! {
     quad {
         POS_MASK = 1023,
         POS_BITS = 10,
-        /// Added to a corner in 1/16 block: corners reach 2 blocks outside the cube.
-        POS_OFFSET = 32,
+        /// Number of position units in one block.
+        POS_SCALE = 32,
+        /// Bias to allow coordinates down to two blocks outside the cube.
+        POS_OFFSET = 64,
         UV_MASK = 31,
         UV_BITS = 5,
         UV_FINE_BITS = 3,
@@ -370,11 +372,11 @@ pub fn corner_light(channels: [u32; 4]) -> u32 {
 /// A quad corner (`quad`), in blocks from the cube's corner.
 #[inline]
 pub fn quad_pos(p: [f32; 3]) -> u32 {
-    let e = |v: f32| ((v * 16.0).round() as i32 + quad::POS_OFFSET as i32).clamp(0, quad::POS_MASK as i32) as u32;
+    let e = |v: f32| ((v * quad::POS_SCALE as f32).round() as i32 + quad::POS_OFFSET as i32).clamp(0, quad::POS_MASK as i32) as u32;
     e(p[0]) | e(p[1]) << quad::POS_BITS | e(p[2]) << (2 * quad::POS_BITS)
 }
 
-/// Where the middle of a quad is, in 1/32 block from the cube's corner, whatever else is on its
+/// Where the middle of a quad is, in half position units from the cube's corner, whatever else is on its
 /// corners' words.
 pub fn quad_middle(q: &[u32; 8]) -> [i32; 3] {
     let at = |w: u32, axis: u32| ((w >> (axis * quad::POS_BITS)) & quad::POS_MASK) as i32 - quad::POS_OFFSET as i32;
@@ -506,7 +508,7 @@ fn records() -> String {
         "}\n",
         "fn quad_pos(w: u32) -> vec3<f32> {\n",
         "    let p = vec3<u32>(w, w >> QUAD_POS_BITS, w >> (2u * QUAD_POS_BITS)) & vec3(QUAD_POS_MASK);\n",
-        "    return (vec3<f32>(p) - f32(QUAD_POS_OFFSET)) / 16.0;\n",
+        "    return (vec3<f32>(p) - f32(QUAD_POS_OFFSET)) / f32(QUAD_POS_SCALE);\n",
         "}\n",
         "// u0, v0, u1, v1, in whole 1/16ths of a texture.\n",
         "fn quad_uv(w: u32) -> vec4<f32> {\n",
@@ -1291,7 +1293,7 @@ mod quad_uv_tests {
     fn quad_middle_ignores_the_uv_on_the_corners() {
         let word = |p: [f32; 3]| quad_pos(p) | 3 << quad::UV_FINE_LOW_SHIFT;
         let (a, c) = (word([1.0, 2.0, -1.0]), word([2.0, 2.0, 0.0]));
-        assert_eq!(quad_middle(&[a, 0, c, 0, 0, 0, 0, 0]), [48, 64, -16]);
+        assert_eq!(quad_middle(&[a, 0, c, 0, 0, 0, 0, 0]), [96, 128, -32]);
     }
 }
 
@@ -1311,8 +1313,8 @@ mod tests {
         assert_eq!((f[0] >> face::TINT_SHIFT) & tint::MASK, 7);
         assert_eq!(f[1] & face::TEX_MASK, 1234);
         assert_eq!(corner_light([200, 3, 15, 16]), 15 | 3 << 4 | 15 << 8 | 15 << 12);
-        let q = quad_pos([-2.0, 0.5, 61.9375]);
-        assert_eq!([q & quad::POS_MASK, (q >> quad::POS_BITS) & quad::POS_MASK, q >> (2 * quad::POS_BITS)], [0, 40, 1023]);
+        let q = quad_pos([-2.0, 0.5 / 16.0, 29.96875]);
+        assert_eq!([q & quad::POS_MASK, (q >> quad::POS_BITS) & quad::POS_MASK, q >> (2 * quad::POS_BITS)], [0, 65, 1023]);
         let l = lod_record(4, [1023, -300, 5], [1024, 7, 1], 9, 3, 2, 9, [15, 4, 13]);
         assert_eq!(lod_cover_pattern(&l), None);
         let mut cover = l;

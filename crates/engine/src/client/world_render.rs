@@ -1110,7 +1110,7 @@ impl WorldRenderer {
                     return None;
                 }
                 s.seen_from = Some(block);
-                let eye = (here * 32.0).as_ivec3();
+                let eye = (here * f64::from(crate::gpu_layout::quad::POS_SCALE) * 2.0).as_ivec3();
                 s.quads.sort_unstable_by_key(|q| {
                     let m = crate::gpu_layout::quad_middle(q);
                     let d = [m[0] - eye.x, m[1] - eye.y, m[2] - eye.z].map(|v| v as i64);
