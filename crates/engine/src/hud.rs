@@ -693,7 +693,7 @@ impl Hud {
                                 .display
                                 .as_deref()
                                 .map_or_else(|| text::plain(&player.name), |s| text::rich(s, lang, None));
-                            ui.container(Style::default().w(width - 76.0), |ui| {
+                            ui.container(Style::default().w(width - 92.0), |ui| {
                                 let id = ui.text(name, "label");
                                 if player.operator && player.display.is_none() {
                                     ui.text_mut(id).unwrap().color = Some(0xFFFF55FF);
