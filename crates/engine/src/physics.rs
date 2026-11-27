@@ -1680,13 +1680,30 @@ pub(crate) fn liquid_walls(c: &Content, cells: &(impl Cells + ?Sized), at: IVec3
 }
 
 /// Horizontal flow follows the liquid's level gradient, including across a drop.
-pub(crate) fn liquid_current(c: &Content, cells: &impl Cells, pos: DVec3) -> DVec3 {
+pub(crate) fn liquid_current(c: &Content, cells: &impl Cells, area: Aabb) -> DVec3 {
     let mut flow = DVec3::ZERO;
-    cells.visit_spaces(Aabb { min: pos, max: pos }, |cells, place| {
-        let local = place.to_local(pos);
-        let Some(state) = local_liquid(c, cells, local) else { return false };
-        flow = place.vector_to_world(current_in_space(c, cells, local.floor().as_ivec3(), state));
-        true
+    cells.visit_spaces(area, |cells, place| {
+        let bounds = place.box_to_local(area);
+        let lo = bounds.min.floor().as_ivec3();
+        let hi = bounds.max.ceil().as_ivec3();
+        let mut wet = false;
+        let mut current = DVec3::ZERO;
+        for y in lo.y..hi.y {
+            for z in lo.z..hi.z {
+                for x in lo.x..hi.x {
+                    let at = IVec3::new(x, y, z);
+                    let corner = at.as_dvec3();
+                    let min = bounds.min.max(corner);
+                    let max = bounds.max.min(corner + DVec3::ONE);
+                    let sample = ((min + max) * 0.5).with_y(min.y);
+                    let Some(state) = local_liquid(c, cells, sample) else { continue };
+                    wet = true;
+                    current += current_in_space(c, cells, at, state) * (max.x - min.x) * (max.z - min.z);
+                }
+            }
+        }
+        flow = place.vector_to_world(current.normalize_or_zero());
+        wet
     });
     flow
 }
