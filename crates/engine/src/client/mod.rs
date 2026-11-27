@@ -3132,7 +3132,7 @@ impl Client {
         {
             return None;
         }
-        Some(e.pos + DVec3::Y * (e.dims().height + 0.06))
+        Some(e.pos + DVec3::Y * (e.dims().height + 0.28))
     }
 
     pub fn player_tag_visible(&self, eye: DVec3, pos: DVec3) -> bool {

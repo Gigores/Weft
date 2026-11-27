@@ -2793,7 +2793,8 @@ fn draw_overlays(r: &mut Running, info: &weft_render::FrameInfo, scale: f32, tex
     let mut labels = Vec::new();
     if let Some(g) = &r.game {
         let cam = g.client.render_camera();
-        let view_proj = cam.proj(info.width as f32 / info.height.max(1) as f32) * cam.view();
+        let projection = cam.proj(info.width as f32 / info.height.max(1) as f32);
+        let view_proj = projection * cam.view();
         for (pos, text, color, size) in &g.client.gizmo_labels {
             let clip = view_proj * (*pos - cam.pos).as_vec3().extend(1.0);
             if clip.w < 0.1 || (*pos - cam.pos).length_squared() > 24.0 * 24.0 {
@@ -2815,7 +2816,9 @@ fn draw_overlays(r: &mut Running, info: &weft_render::FrameInfo, scale: f32, tex
                 }
                 let x = (clip.x / clip.w * 0.5 + 0.5) * info.width as f32;
                 let y = (0.5 - clip.y / clip.w * 0.5) * info.height as f32;
-                labels.push((x / scale, y / scale, crate::ui::text::plain(&p.name), 0xFFFFFFFF, 0.85, 1.0));
+                let pixels_per_block = projection.y_axis.y * info.height as f32 * 0.5 / clip.w;
+                let size = pixels_per_block * (1.0 / 96.0) / (scale * text_unit);
+                labels.push((x / scale, y / scale, crate::ui::text::plain(&p.name), 0xFFFFFFFF, size, 1.0));
             }
         }
     }
