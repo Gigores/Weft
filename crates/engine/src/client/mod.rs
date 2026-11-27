@@ -541,6 +541,32 @@ pub struct ClientMenu {
     pub slots: Vec<ItemStack>,
     pub cursor: ItemStack,
     pub drag_targets: Vec<crate::net::DragSlot>,
+    confirmed_slots: Vec<ItemStack>,
+    confirmed_cursor: ItemStack,
+    confirmed_targets: Vec<crate::net::DragSlot>,
+    prediction_limits: Vec<u32>,
+    pending: std::collections::VecDeque<PendingMenuAction>,
+    click_sequence: u32,
+}
+
+struct PendingMenuAction {
+    sequence: u32,
+    action: MenuAction,
+}
+
+enum MenuAction {
+    Click { slot: u32, button: u8, shift: bool },
+    Drag { slots: Vec<u32>, button: u8 },
+}
+
+impl PendingMenuAction {
+    fn message(&self, window: u32) -> ToServer {
+        let sequence = self.sequence;
+        match &self.action {
+            MenuAction::Click { slot, button, shift } => ToServer::Click { window, sequence, slot: *slot, button: *button, shift: *shift },
+            MenuAction::Drag { slots, button } => ToServer::Drag { window, sequence, slots: slots.clone(), button: *button },
+        }
+    }
 }
 
 pub struct DragPreview {
@@ -549,6 +575,160 @@ pub struct DragPreview {
 }
 
 impl ClientMenu {
+    fn new(kind: u32, window: u32, owner: u64, block: u32, name: String, slots: Vec<ItemStack>, prediction_limits: Vec<u32>) -> Self {
+        Self {
+            kind,
+            window,
+            owner,
+            block,
+            name,
+            confirmed_slots: slots.clone(),
+            slots,
+            cursor: ItemStack::EMPTY,
+            drag_targets: Vec::new(),
+            confirmed_cursor: ItemStack::EMPTY,
+            confirmed_targets: Vec::new(),
+            prediction_limits,
+            pending: Default::default(),
+            click_sequence: 0,
+        }
+    }
+
+    fn replay_clicks(&mut self) {
+        let c = content();
+        self.slots.clone_from(&self.confirmed_slots);
+        self.cursor = self.confirmed_cursor;
+        self.drag_targets.clone_from(&self.confirmed_targets);
+        let def = &c.game.menus[self.kind as usize];
+        let grid = if def.on_change.is_none() && def.on_take.is_none() && def.on_tick.is_none() {
+            crate::server::menu::grid_of(c, self.kind)
+        } else {
+            None
+        };
+        let stack = |slots: &[ItemStack], i: u32| slots.get(i as usize).copied().unwrap_or_default();
+        for pending in &self.pending {
+            if c.item_fluid.contains_key(&self.cursor.item) {
+                break;
+            }
+            let (slot, button) = match &pending.action {
+                MenuAction::Click { slot, button, shift: false } if *button <= 1 || *button == crate::server::menu::PICK_SAME => {
+                    (*slot, *button)
+                }
+                MenuAction::Drag { slots, button } => {
+                    if slots
+                        .iter()
+                        .any(|&s| self.prediction_limits.get(s as usize).copied().unwrap_or(0) == 0)
+                    {
+                        break;
+                    }
+                    self.drag_targets = self.predicted_drag_targets(c);
+                    let preview = self.drag_preview(*button, slots);
+                    self.cursor = preview.cursor;
+                    for (slot, stack) in preview.slots {
+                        self.slots[slot as usize] = stack;
+                    }
+                    if let Some(grid) = &grid {
+                        self.slots[grid.out as usize] = crate::server::menu::craft_runs(c, grid, |i| stack(&self.slots, i))
+                            .map_or(ItemStack::EMPTY, |(r, ..)| r.result());
+                    }
+                    continue;
+                }
+                _ => break,
+            };
+            let at = slot as usize;
+            let limit = self.prediction_limits.get(at).copied().unwrap_or(0);
+            if button <= 1 && slot == u32::MAX {
+                if button == 0 || self.cursor.count <= 1 {
+                    self.cursor = ItemStack::EMPTY;
+                } else {
+                    self.cursor.count -= 1;
+                }
+                continue;
+            }
+            if let Some(grid) = grid.as_ref().filter(|g| g.out == slot && button <= 1) {
+                use crate::server::menu::{craft_runs, per_run};
+                let Some((recipe, cells, _)) = craft_runs(c, grid, |i| stack(&self.slots, i)) else { continue };
+                if !recipe.extras.pools.is_empty() {
+                    break;
+                }
+                let result = recipe.result();
+                let Some(cursor) = crate::stack::take_result(self.cursor, result, result.count, c.max_stack(&result)) else { continue };
+                let ingredients: Option<Vec<_>> = cells
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, k)| {
+                        k.map(|k| {
+                            let i = grid.first as usize + i;
+                            let (left, back) = crate::registry::use_ingredient(c, self.slots[i], recipe.uses[k], per_run(recipe, k), 1);
+                            if back.is_empty() {
+                                Some((i, left))
+                            } else if left.is_empty() && c.max_stack(&back) >= back.count {
+                                Some((i, back))
+                            } else {
+                                None
+                            }
+                        })
+                    })
+                    .collect();
+                let Some(ingredients) = ingredients else { break };
+                for (i, left) in ingredients {
+                    self.slots[i] = left;
+                }
+                self.cursor = cursor;
+                self.slots[at] = craft_runs(c, grid, |i| stack(&self.slots, i)).map_or(ItemStack::EMPTY, |(r, ..)| r.result());
+                continue;
+            }
+            if limit == 0 {
+                break;
+            }
+            let current = self.slots[at];
+            let change = if button == crate::server::menu::PICK_SAME {
+                let n = crate::stack::pick_same_count(self.cursor, current, c.max_stack(&current));
+                (n > 0).then(|| {
+                    (
+                        ItemStack { count: self.cursor.count + n, ..self.cursor },
+                        if n == current.count { ItemStack::EMPTY } else { ItemStack { count: current.count - n, ..current } },
+                    )
+                })
+            } else {
+                crate::stack::cursor_click(self.cursor, current, button, c.max_stack(&self.cursor).min(limit))
+            };
+            if let Some((cursor, stack)) = change {
+                self.cursor = cursor;
+                self.slots[at] = stack;
+                if let Some(grid) = grid
+                    .as_ref()
+                    .filter(|g| (g.first..g.first + g.len).contains(&slot))
+                {
+                    self.slots[grid.out as usize] =
+                        crate::server::menu::craft_runs(c, grid, |i| self.slots.get(i as usize).copied().unwrap_or_default())
+                            .map_or(ItemStack::EMPTY, |(r, ..)| r.result());
+                }
+            }
+        }
+        if self.cursor != self.confirmed_cursor || self.slots != self.confirmed_slots {
+            self.drag_targets = self.predicted_drag_targets(c);
+        } else {
+            self.drag_targets.clone_from(&self.confirmed_targets);
+        }
+    }
+
+    fn predicted_drag_targets(&self, c: &crate::content::Content) -> Vec<crate::net::DragSlot> {
+        self.slots
+            .iter()
+            .zip(&self.prediction_limits)
+            .enumerate()
+            .map(|(slot, (stack, &limit))| {
+                let room = if self.cursor.is_empty() || c.item_fluid.contains_key(&self.cursor.item) {
+                    0
+                } else {
+                    crate::stack::room_in(*stack, self.cursor, limit.min(c.max_stack(&self.cursor)))
+                };
+                crate::net::DragSlot { slot: slot as u32, room }
+            })
+            .collect()
+    }
+
     pub fn drag_preview(&self, button: u8, slots: &[u32]) -> DragPreview {
         let room = |slot: u32| {
             let i = slot as usize;
@@ -795,6 +975,8 @@ pub struct Client {
     dead_for: Option<f32>,
     pub components: FxHashMap<u32, Vec<u8>>,
     pub menu: Option<ClientMenu>,
+    pending_menu: u32,
+    next_menu_request: u32,
     pub events: Vec<ClientEvent>,
     /// Mod channel messages waiting for their client handler.
     pub packets: Vec<(u32, Vec<u8>)>,
@@ -1139,6 +1321,8 @@ impl Client {
             dead_for: None,
             components: FxHashMap::default(),
             menu: None,
+            pending_menu: 0,
+            next_menu_request: 0,
             events: Vec::new(),
             packets: Vec::new(),
             entity_components: FxHashMap::default(),
@@ -1160,6 +1344,25 @@ impl Client {
 
     pub fn send(&mut self, m: ToServer) {
         self.conn.send(m);
+    }
+
+    pub fn click_menu(&mut self, slot: u32, button: u8, shift: bool) {
+        self.menu_action(MenuAction::Click { slot, button, shift });
+    }
+
+    pub fn drag_menu(&mut self, slots: Vec<u32>, button: u8) {
+        self.menu_action(MenuAction::Drag { slots, button });
+    }
+
+    fn menu_action(&mut self, action: MenuAction) {
+        let Some(menu) = &mut self.menu else { return };
+        menu.click_sequence += 1;
+        let pending = PendingMenuAction { sequence: menu.click_sequence, action };
+        if menu.window != 0 {
+            self.conn.send(pending.message(menu.window));
+        }
+        menu.pending.push_back(pending);
+        menu.replay_clicks();
     }
 
     pub fn leave(&mut self) {
@@ -1282,8 +1485,8 @@ impl Client {
         self.drag = None;
         self.sweep.clear();
         self.picking.clear();
-        if self.menu.take().is_some() {
-            self.conn.send(ToServer::CloseMenu);
+        if let Some(menu) = self.menu.take().filter(|m| m.window != 0) {
+            self.conn.send(ToServer::CloseMenu(menu.window));
         }
     }
 
@@ -2112,6 +2315,20 @@ impl Client {
         Some(p)
     }
 
+    fn preview_crafting_menu(&mut self, block: u32) -> u32 {
+        if self.menu.is_some() || self.pending_menu != 0 {
+            return 0;
+        }
+        let c = content();
+        let Some(kind) = c.block_of(block).opens else { return 0 };
+        let Some((slots, limits)) = crate::server::menu::preview(c, kind, self.player_id, &self.inventory) else { return 0 };
+        self.next_menu_request = self.next_menu_request.wrapping_add(1).max(1);
+        self.pending_menu = self.next_menu_request;
+        self.menu = Some(ClientMenu::new(kind, 0, 0, block, String::new(), slots, limits));
+        self.events.push(ClientEvent::OpenMenu);
+        self.pending_menu
+    }
+
     fn use_held(&mut self, input: &Input, dt: f64, look: DVec3, send_look: &mut LookOnce) {
         if let Some((held, _)) = &mut self.using {
             *held += dt as f32 * self.tick_rate as f32;
@@ -2128,6 +2345,7 @@ impl Client {
                 let at = self.hit_point(&hit, hit.block);
                 let look = look.as_vec3().to_array();
                 let placed = self.predict_place(&hit, at, look, sneak);
+                let menu_request = if !sneak && placed.is_none() { self.preview_crafting_menu(hit.state) } else { 0 };
                 self.conn.send(ToServer::Use {
                     pos: hit.block,
                     part: hit.part().in_cell(hit.block - hit.origin),
@@ -2138,6 +2356,7 @@ impl Client {
                     by_face: self.by_face_placement,
                     frame: hit.frame,
                     placed,
+                    menu_request,
                 });
             } else {
                 self.conn.send(ToServer::UseItem);

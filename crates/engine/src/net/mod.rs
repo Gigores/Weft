@@ -511,11 +511,10 @@ messages! {
         /// change over `transition` seconds (NaN: the mode's).
         Camera { mode: u32, locked: bool, transition: f32, easing: u32 },
         /// `block`: the state it was opened on (0: none), `name`: what it belongs to is called.
-        OpenMenu { kind: u32, window: u32, slots: u32, owner: u64, block: u32, name: String },
-        MenuSlots(Vec<(u32, ItemStack)>),
-        /// The held stack and how many of it can go into each menu slot.
-        Cursor { stack: ItemStack, targets: Vec<DragSlot> },
-        CloseMenu,
+        OpenMenu { kind: u32, window: u32, slots: u32, owner: u64, block: u32, name: String, prediction_limits: Vec<u32>, request: u32 },
+        MenuRefused(u32),
+        MenuUpdate { window: u32, through: u32, slots: Vec<(u32, ItemStack)>, cursor: Option<(ItemStack, Vec<DragSlot>)> },
+        CloseMenu(u32),
         Died,
         /// Formatted by the client in its own language.
         Show(Shown),
@@ -582,7 +581,7 @@ messages! {
         /// placed against the clicked face. `frame` like `Break`'s; `look` in world space.
         /// `hit`: where on the block, from its corner. `placed`: the cell the client already
         /// shows the held block in, sent back as it really is whatever happens.
-        Use { pos: IVec3, part: Part, face: u8, look: [f32; 3], hit: [f32; 3], sneak: bool, by_face: bool, frame: u64, placed: Option<IVec3> },
+        Use { pos: IVec3, part: Part, face: u8, look: [f32; 3], hit: [f32; 3], sneak: bool, by_face: bool, frame: u64, placed: Option<IVec3>, menu_request: u32 },
         UseItem,
         Select(u32),
         Attack(u64),
@@ -590,7 +589,7 @@ messages! {
         Swing,
         Interact(u64),
         OpenInventory,
-        Click { slot: u32, button: u8, shift: bool },
+        Click { window: u32, sequence: u32, slot: u32, button: u8, shift: bool },
         /// Apply one batch of exact-count moves to the menu that was open when it was made.
         MenuMove { window: u32, moves: Vec<weft_abi::ItemMove<u32>> },
         /// Creative inventory: a full stack of this item onto the menu cursor.
@@ -601,8 +600,8 @@ messages! {
         /// from the inventory, or in creative make one.
         Pick { item: u32 },
         /// The cursor stack spread over these slots by dragging (button 0 evenly, 1 one each).
-        Drag { slots: Vec<u32>, button: u8 },
-        CloseMenu,
+        Drag { window: u32, sequence: u32, slots: Vec<u32>, button: u8 },
+        CloseMenu(u32),
         Drop { all: bool },
         Respawn,
         Chat(String),

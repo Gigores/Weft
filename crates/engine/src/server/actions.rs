@@ -13,8 +13,19 @@ impl Server {
     pub(super) fn handle_messages(&mut self, c: &'static Content) {
         for pi in 0..self.players.len() {
             while let Some(msg) = self.players[pi].conn.recv() {
+                let request = match &msg {
+                    ToServer::Use { menu_request, .. } => *menu_request,
+                    _ => 0,
+                };
+                let window = self.players[pi].window;
+                self.players[pi].menu_request = request;
                 self.handle(c, pi, msg);
                 self.settle(c);
+                let player = &mut self.players[pi];
+                player.menu_request = 0;
+                if request != 0 && player.window == window {
+                    player.conn.send(ToClient::MenuRefused(request));
+                }
             }
         }
     }
@@ -370,7 +381,7 @@ impl Server {
                 }
             }
 
-            ToServer::Use { pos, part, face, look, hit, sneak, by_face, frame, placed } => {
+            ToServer::Use { pos, part, face, look, hit, sneak, by_face, frame, placed, .. } => {
                 let Some((r, entity)) = self.region(pi) else { return };
                 // What the client shows there is set right at the end of the tick, placed or not.
                 if let Some(p) = placed.filter(|_| r.has_space(frame)) {
@@ -533,13 +544,19 @@ impl Server {
                     self.open_menu(c, pi, m, None, 0);
                 }
             }
-            ToServer::Click { slot, button, shift } => {
+            ToServer::Click { window, sequence, slot, button, shift } => {
                 let Server { players, dims, .. } = self;
                 let p = &mut players[pi];
-                if let (Some(m), Some(r)) = (&mut p.menu, dims[p.dim as usize].entity_region(p.entity))
-                    && !menu::out_of_reach(m, r, p.entity)
+                if p.window == window
+                    && let Some(m) = &mut p.menu
+                    && sequence > m.click_sequence
                 {
-                    menu::click(m, r, c, p.entity, slot, button, shift);
+                    m.click_sequence = sequence;
+                    if let Some(r) = dims[p.dim as usize].entity_region(p.entity)
+                        && !menu::out_of_reach(m, r, p.entity)
+                    {
+                        menu::click(m, r, c, p.entity, slot, button, shift);
+                    }
                 }
             }
             ToServer::MenuMove { window, moves } => {
@@ -577,13 +594,19 @@ impl Server {
                     };
                 }
             }
-            ToServer::Drag { slots, button } => {
+            ToServer::Drag { window, sequence, slots, button } => {
                 let Server { players, dims, .. } = self;
                 let p = &mut players[pi];
-                if let (Some(m), Some(r)) = (&mut p.menu, dims[p.dim as usize].entity_region(p.entity))
-                    && !menu::out_of_reach(m, r, p.entity)
+                if p.window == window
+                    && let Some(m) = &mut p.menu
+                    && sequence > m.click_sequence
                 {
-                    menu::drag(m, r, c, p.entity, &slots, button);
+                    m.click_sequence = sequence;
+                    if let Some(r) = dims[p.dim as usize].entity_region(p.entity)
+                        && !menu::out_of_reach(m, r, p.entity)
+                    {
+                        menu::drag(m, r, c, p.entity, &slots, button);
+                    }
                 }
             }
             ToServer::WriteSign { window, lines } => {
@@ -600,9 +623,12 @@ impl Server {
                     r.entities.dirty_comp.insert((owner, comp));
                 }
             }
-            ToServer::CloseMenu => {
+            ToServer::CloseMenu(window) => {
                 let Server { players, dims, .. } = self;
                 let p = &mut players[pi];
+                if window != p.window {
+                    return;
+                }
                 if let (Some(m), Some(r)) = (p.menu.take(), dims[p.dim as usize].entity_region(p.entity)) {
                     menu::close(m, r, c, p.entity);
                 }

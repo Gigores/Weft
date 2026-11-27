@@ -1240,10 +1240,9 @@ impl Running {
             {
                 let (button, slots) = g.client.drag.take().unwrap();
                 if slots.len() == 1 {
-                    g.client
-                        .send(net::ToServer::Click { slot: slots[0], button, shift: false });
+                    g.client.click_menu(slots[0], button, false);
                 } else {
-                    g.client.send(net::ToServer::Drag { slots, button });
+                    g.client.drag_menu(slots, button);
                 }
                 self.quads_dirty = true;
             }
@@ -1255,8 +1254,7 @@ impl Running {
             if let Some(s) = slot.filter(|_| self.input.scroll() != 0.0) {
                 let button = if self.input.scroll() > 0.0 { WHEEL_UP } else { WHEEL_DOWN };
                 for _ in 0..(self.input.scroll().abs().round() as u32).max(1) {
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button, shift });
+                    g.client.click_menu(s, button, shift);
                 }
             }
             for button in [0u8, 1] {
@@ -1278,8 +1276,7 @@ impl Running {
                     match slot {
                         // The server tries to gather or applies a normal click with its cursor state.
                         Some(s) if double && !shift => {
-                            g.client
-                                .send(net::ToServer::Click { slot: s, button: GATHER, shift: false });
+                            g.client.click_menu(s, GATHER, false);
                             g.client.last_click = None;
                         }
                         Some(s) if holding && !shift && self.input.held_button(button) && g.client.drag.is_none() => {
@@ -1287,29 +1284,24 @@ impl Running {
                             self.quads_dirty = true;
                         }
                         Some(s) => {
-                            g.client
-                                .send(net::ToServer::Click { slot: s, button, shift });
+                            g.client.click_menu(s, button, shift);
                             if button == 0 && !shift {
                                 g.client.picking = vec![s];
                             }
                         }
-                        None if !inside => g
-                            .client
-                            .send(net::ToServer::Click { slot: u32::MAX, button, shift: false }),
+                        None if !inside => g.client.click_menu(u32::MAX, button, false),
                         None => {}
                     }
                 }
             }
             if let Some(s) = slot.filter(|_| self.input.pressed_button(2)) {
-                g.client
-                    .send(net::ToServer::Click { slot: s, button: CLONE, shift: false });
+                g.client.click_menu(s, CLONE, false);
             }
             // Shift with the left button held: every slot swept over is shift-clicked.
             if shift && self.input.held_button(0) && !holding {
                 if let Some(s) = slot.filter(|s| !g.client.sweep.contains(s)) {
                     g.client.sweep.push(s);
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button: 0, shift: true });
+                    g.client.click_menu(s, 0, true);
                 }
             } else if !self.input.held_button(0) {
                 g.client.sweep.clear();
@@ -1319,16 +1311,14 @@ impl Running {
                 g.client.picking.clear();
             } else if let Some(s) = slot.filter(|s| !g.client.picking.is_empty() && !g.client.picking.contains(s)) {
                 g.client.picking.push(s);
-                g.client
-                    .send(net::ToServer::Click { slot: s, button: PICK_SAME, shift: false });
+                g.client.click_menu(s, PICK_SAME, false);
             }
             // Number keys over a slot swap it with that hotbar slot, the drop keys throw from
             // it, unless typing a search.
             if let Some(s) = slot.filter(|_| !typing) {
                 for (n, action) in crate::input::HOTBAR.into_iter().enumerate() {
                     if self.input.pressed(action) {
-                        g.client
-                            .send(net::ToServer::Click { slot: s, button: HOTBAR_SWAP + n as u8, shift: false });
+                        g.client.click_menu(s, HOTBAR_SWAP + n as u8, false);
                     }
                 }
                 let throw = if self.input.pressed("core:drop_all") {
@@ -1343,8 +1333,7 @@ impl Running {
                     None
                 };
                 if let Some(button) = throw.filter(|_| !holding) {
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button, shift: false });
+                    g.client.click_menu(s, button, false);
                 }
             }
             if let Some((button, slots)) = &mut g.client.drag {

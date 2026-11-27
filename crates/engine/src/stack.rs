@@ -11,6 +11,48 @@ use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
 use weft_abi::ItemStack;
 
+/// Move, split or swap an ordinary slot and the cursor.
+pub(crate) fn cursor_click(mut cursor: ItemStack, mut slot: ItemStack, button: u8, capacity: u32) -> Option<(ItemStack, ItemStack)> {
+    match (cursor.is_empty(), slot.is_empty()) {
+        (true, true) => return None,
+        (true, false) => {
+            let count = if button == 1 { slot.count.div_ceil(2) } else { slot.count };
+            cursor = ItemStack { count, ..slot };
+            slot.count -= count;
+        }
+        (false, empty) if empty || cursor.stacks_with(&slot) => {
+            let count = capacity.saturating_sub(slot.count).min(cursor.count);
+            let count = if button == 1 { count.min(1) } else { count };
+            if count == 0 {
+                return None;
+            }
+            slot = ItemStack { count: slot.count + count, ..cursor };
+            cursor.count -= count;
+        }
+        (false, false) if cursor.count <= capacity => std::mem::swap(&mut cursor, &mut slot),
+        _ => return None,
+    }
+    let canonical = |stack: ItemStack| if stack.is_empty() { ItemStack::EMPTY } else { stack };
+    Some((canonical(cursor), canonical(slot)))
+}
+
+pub(crate) fn pick_same_count(cursor: ItemStack, slot: ItemStack, limit: u32) -> u32 {
+    if cursor.is_empty() || slot.is_empty() || cursor.item != slot.item || cursor.data != slot.data {
+        return 0;
+    }
+    slot.count.min(limit.saturating_sub(cursor.count))
+}
+
+pub(crate) fn take_result(cursor: ItemStack, result: ItemStack, count: u32, limit: u32) -> Option<ItemStack> {
+    if cursor.is_empty() {
+        Some(ItemStack { count, ..result })
+    } else if cursor.stacks_with(&result) && count <= limit.saturating_sub(cursor.count) {
+        Some(ItemStack { count: cursor.count + count, ..cursor })
+    } else {
+        None
+    }
+}
+
 /// Components of one stack, sorted by component id.
 pub type Data = Arc<[(u32, Box<[u8]>)]>;
 

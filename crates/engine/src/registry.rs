@@ -267,6 +267,10 @@ impl GroupDef {
                     .is_none_or(|bits| crate::refs::has(bits, item)))
     }
 
+    pub fn prediction_limit(&self) -> u32 {
+        if self.accepted.is_none() { self.capacity(u32::MAX) } else { 0 }
+    }
+
     pub fn capacity(&self, max_stack: u32) -> u32 {
         if self.limit == 0 { max_stack } else { self.limit.min(max_stack) }
     }

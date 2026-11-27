@@ -224,36 +224,70 @@ impl Client {
                     self.components.insert(k, v);
                 }
             }
-            ToClient::OpenMenu { kind, window, slots, owner, block, name } => {
+            ToClient::OpenMenu { kind, window, slots, owner, block, name, prediction_limits, request } => {
+                if request != 0 && request == self.pending_menu {
+                    self.pending_menu = 0;
+                    if self.menu.is_none() {
+                        self.conn.send(ToServer::CloseMenu(window));
+                        return;
+                    }
+                    if let Some(menu) = &mut self.menu
+                        && menu.window == 0
+                        && menu.kind == kind
+                        && menu.block == block
+                        && menu.slots.len() == slots as usize
+                    {
+                        menu.window = window;
+                        menu.owner = owner;
+                        menu.name = name;
+                        menu.prediction_limits = prediction_limits;
+                        for action in &menu.pending {
+                            self.conn.send(action.message(window));
+                        }
+                        return;
+                    }
+                }
                 self.drag = None;
-                self.menu = Some(ClientMenu {
-                    kind,
-                    window,
-                    owner,
-                    block,
-                    name,
-                    slots: vec![ItemStack::EMPTY; slots as usize],
-                    cursor: ItemStack::EMPTY,
-                    drag_targets: Vec::new(),
-                });
+                self.menu =
+                    Some(ClientMenu::new(kind, window, owner, block, name, vec![ItemStack::EMPTY; slots as usize], prediction_limits));
                 self.events.push(ClientEvent::OpenMenu);
             }
-            ToClient::MenuSlots(list) => {
-                if let Some(m) = &mut self.menu {
-                    for (i, s) in list {
-                        if let Some(dst) = m.slots.get_mut(i as usize) {
-                            *dst = s;
-                        }
+            ToClient::MenuRefused(request) => {
+                if request == self.pending_menu {
+                    self.pending_menu = 0;
+                    if self.menu.as_ref().is_some_and(|menu| menu.window == 0) {
+                        self.menu = None;
+                        self.events.push(ClientEvent::CloseMenu);
                     }
                 }
             }
-            ToClient::Cursor { stack, targets } => {
-                if let Some(m) = &mut self.menu {
-                    m.cursor = stack;
-                    m.drag_targets = targets;
+            ToClient::MenuUpdate { window, through, slots, cursor } => {
+                if let Some(m) = &mut self.menu
+                    && m.window == window
+                {
+                    for (i, s) in slots {
+                        if let Some(dst) = m.confirmed_slots.get_mut(i as usize) {
+                            *dst = s;
+                        }
+                    }
+                    if let Some((stack, targets)) = cursor {
+                        m.confirmed_cursor = stack;
+                        m.confirmed_targets = targets;
+                    }
+                    while m
+                        .pending
+                        .front()
+                        .is_some_and(|click| click.sequence <= through)
+                    {
+                        m.pending.pop_front();
+                    }
+                    m.replay_clicks();
                 }
             }
-            ToClient::CloseMenu => {
+            ToClient::CloseMenu(window) => {
+                if self.menu.as_ref().is_none_or(|menu| menu.window != window) {
+                    return;
+                }
                 self.menu = None;
                 self.drag = None;
                 self.sweep.clear();

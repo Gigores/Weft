@@ -443,8 +443,7 @@ pub unsafe extern "C" fn client_command(c: *mut abi::ClientCtx, op: u32, text: S
             op_::MENU_SORT => {
                 let Some(g) = r.game.as_mut().filter(|g| g.client.menu.is_some()) else { return 0 };
                 let slot = if num < 0.0 { u32::MAX } else { num as u32 };
-                g.client
-                    .send(crate::net::ToServer::Click { slot, button: crate::server::menu::SORT, shift: false });
+                g.client.click_menu(slot, crate::server::menu::SORT, false);
             }
             _ => return 0,
         }
