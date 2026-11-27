@@ -2588,13 +2588,20 @@ impl Client {
             let state = self.world.block(p);
             let Some((own, drip)) = kinds.get(state as usize) else { continue };
             for &kind in own {
-                // A wall torch's tip is still on the support side of its cell.
-                let wall = c
-                    .held_by(state)
-                    .map(|f| f as usize)
-                    .filter(|f| f / 2 != 1)
-                    .map(|f| crate::world::DIRS[f].as_dvec3());
-                let pos = (p.as_dvec3() + wall.map_or(DVec3::new(0.5, 0.7, 0.5), |d| DVec3::new(0.5, 0.92, 0.5) + d * 0.27)).to_array();
+                let info = &c.states[state as usize];
+                let tip = info
+                    .boxes
+                    .iter()
+                    .find(|b| b.tilt.degrees != 0.0 && b.tilt.axis[1].abs() < 0.5)
+                    .and_then(|b| mesher::box_face(b, 3))
+                    .map(|(corners, _)| {
+                        corners
+                            .into_iter()
+                            .map(|p| DVec3::from_array(p.map(f64::from)))
+                            .sum::<DVec3>()
+                            * 0.25
+                    });
+                let pos = (p.as_dvec3() + tip.map_or(DVec3::new(0.5, 0.7, 0.5), |tip| tip + DVec3::Y * 0.03)).to_array();
                 bursts.push(weft_abi::ParticleBurst {
                     kind,
                     pos: pos.into(),
