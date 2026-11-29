@@ -435,3 +435,7 @@ block.base.lavender = Лаванда
 block.base.clover = Клевер
 block.base.fern = Папоротник
 block.base.coarse_dirt = Грубая земля
+
+block.base.carved_oak_planks = Резные дубовые доски
+block.base.carved_birch_planks = Резные берёзовые доски
+block.base.carved_spruce_planks = Резные еловые доски

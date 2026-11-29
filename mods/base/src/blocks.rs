@@ -384,7 +384,11 @@ pub fn register(r: &mut Registry) {
         .signal_blocker()
         .mined_by("shears", tool_tier::HAND)
         .tab(&crate::tabs::NATURAL);
-    for (h, wood) in [(&OAK_PLANKS, "oak"), (&BIRCH_PLANKS, "birch"), (&SPRUCE_PLANKS, "spruce")] {
+    for (h, h2, wood) in [
+        (&OAK_PLANKS, &CARVED_OAK_PLANKS, "oak"),
+        (&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, "birch"),
+        (&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, "spruce")
+    ] {
         r.block(h)
             .sound_group("wood")
             .texture(&format!("planks_{wood}"))
@@ -392,6 +396,17 @@ pub fn register(r: &mut Registry) {
             .mined_by("axe", tool_tier::HAND)
             .tag("planks")
             .tag(&format!("planks/{wood}"))
+            .tag("materials/wood")
+            .set(&FLAMMABLE, 5)
+            .set(&FUEL, 300)
+            .tab(&crate::tabs::BUILDING);
+        r.block(h2)
+            .sound_group("wood")
+            .texture(&format!("carved_{wood}_planks"))
+            .hardness(2.0)
+            .mined_by("axe", tool_tier::HAND)
+            .tag("planks")
+            .tag(&format!("carved_planks/{wood}"))
             .tag("materials/wood")
             .set(&FLAMMABLE, 5)
             .set(&FUEL, 300)

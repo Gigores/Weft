@@ -117,3 +117,7 @@ pub static MUSHROOMS: [&Block; 3] = [&PORCINI_MUSHROOM, &CHANTERELLE_MUSHROOM, &
 pub static OAK_SIGN: Block = Block::named("base:oak_sign");
 pub static BIRCH_SIGN: Block = Block::named("base:birch_sign");
 pub static SPRUCE_SIGN: Block = Block::named("base:spruce_sign");
+
+pub static CARVED_OAK_PLANKS: Block = Block::named("base:carved_oak_planks");
+pub static CARVED_BIRCH_PLANKS: Block = Block::named("base:carved_birch_planks");
+pub static CARVED_SPRUCE_PLANKS: Block = Block::named("base:carved_spruce_planks");
