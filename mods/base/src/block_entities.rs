@@ -46,7 +46,6 @@ pub fn register(r: &mut Registry) {
             Slots::single()
                 .accepts("#fuel")
                 .priority(1, "")
-                .background("slot_fuel")
                 .holder(),
         )
         .group("output", Slots::single().output().holder())
@@ -59,7 +58,7 @@ pub fn register(r: &mut Registry) {
                     ui.spacer();
                     ui.column(S::column().gap(2.0), |ui| {
                         ui.group("input");
-                        ui.progress_bind_dir("flame", S::default().size(14.0, 14.0), abi::ui_dir::UP, |c| {
+                        ui.progress_bind_dir("flame", S::default().size(14.0, 14.0).self_align(abi::ui_align::CENTER), abi::ui_dir::UP, |c| {
                             c.menu_component(&SMELTING)
                                 .map_or(0.0, |s| ratio(s.burn, s.burn_max))
                         });
