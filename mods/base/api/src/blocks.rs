@@ -99,6 +99,8 @@ pub static ROTOR: Block = Block::named("base:rotor");
 pub static ASSEMBLER: Block = Block::named("base:assembler");
 pub static GOLDEN_LAMP: Block = Block::named("base:golden_lamp");
 pub static OAK_DOOR: Block = Block::named("base:oak_door");
+pub static BIRCH_DOOR: Block = Block::named("base:birch_door");
+pub static SPRUCE_DOOR: Block = Block::named("base:spruce_door");
 
 pub static WHEEL_SMALL: Block = Block::named("base:wheel_small");
 pub static WHEEL: Block = Block::named("base:wheel");
