@@ -477,3 +477,6 @@ block.base.bush_leaves = Bush Leaves
 block.base.carved_oak_planks = Carved Oak Planks
 block.base.carved_birch_planks = Carved Birch Planks
 block.base.carved_spruce_planks = Carved Spruce Planks
+block.base.oak_tiles = Oak Tiles
+block.base.birch_tiles = Birch Tiles
+block.base.spruce_tiles = Spruce Tiles

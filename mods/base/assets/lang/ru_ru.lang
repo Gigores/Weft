@@ -439,3 +439,6 @@ block.base.coarse_dirt = Грубая земля
 block.base.carved_oak_planks = Резные дубовые доски
 block.base.carved_birch_planks = Резные берёзовые доски
 block.base.carved_spruce_planks = Резные еловые доски
+block.base.oak_tiles = Дубовая плитка
+block.base.birch_tiles = Берёзовая плитка
+block.base.spruce_tiles = Еловая плитка
