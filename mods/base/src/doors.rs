@@ -29,7 +29,7 @@ pub fn register(r: &mut Registry) {
             let reverse = if open { Dir::East } else { Dir::North };
             let face = |f: usize| {
                 let (w, h) = [(size[2], size[1]), (size[0], size[2]), (size[0], size[1])][f / 2];
-                let [u0, u1] = if left ^ (f == reverse.face() as usize) { [w / 2.0, 0.0] } else { [0.0, w / 2.0] };
+                let [u0, u1] = if left ^ open ^ (f == reverse.face() as usize) { [w / 2.0, 0.0] } else { [0.0, w / 2.0] };
                 ("door_oak", [u0, 0.0, u1, h / 2.0])
             };
             s.cutout()
