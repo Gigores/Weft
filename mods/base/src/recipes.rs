@@ -48,6 +48,7 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "clay", 1, &["##", "##"], &[('#', "clay_ball")]);
     r.shaped(C, "#logs/{m}", 4, &["##", "##"], &[('#', "#wood/{m}")]);
     r.shaped(C, "#wood/{m}", 4, &["##", "##"], &[('#', "#logs/{m}")]);
+    r.shaped(C, "coarse_dirt", 4, &["#@", "@#"], &[('#', "dirt"), ('@', "gravel")]);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
