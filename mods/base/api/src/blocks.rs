@@ -121,3 +121,6 @@ pub static SPRUCE_SIGN: Block = Block::named("base:spruce_sign");
 pub static CARVED_OAK_PLANKS: Block = Block::named("base:carved_oak_planks");
 pub static CARVED_BIRCH_PLANKS: Block = Block::named("base:carved_birch_planks");
 pub static CARVED_SPRUCE_PLANKS: Block = Block::named("base:carved_spruce_planks");
+pub static OAK_TILES: Block = Block::named("base:oak_tiles");
+pub static BIRCH_TILES: Block = Block::named("base:birch_tiles");
+pub static SPRUCE_TILES: Block = Block::named("base:spruce_tiles");
