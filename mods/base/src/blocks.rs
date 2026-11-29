@@ -390,10 +390,10 @@ pub fn register(r: &mut Registry) {
         "{}_tiles",
         "large_{}_planks",
     ];
-    for (hs, wood) in [
-        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], "oak"),
-        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], "birch"),
-        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], "spruce")
+    for (hs, window, wood) in [
+        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, "oak"),
+        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, "birch"),
+        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, "spruce")
     ] {
         for (i, h) in hs.into_iter().enumerate() {
             r.block(h)
@@ -408,6 +408,16 @@ pub fn register(r: &mut Registry) {
                 .set(&FUEL, 300)
                 .tab(&crate::tabs::BUILDING);
         }
+        r.block(window)
+            .signal_blocker()
+            .sound_group("glass")
+            .tag("window")
+            .tag(&format!("window/{wood}"))
+            .cutout()
+            .cull_same()
+            .hardness(0.3)
+            .drops_nothing()
+            .tab(&crate::tabs::BUILDING);
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);

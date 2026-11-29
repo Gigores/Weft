@@ -483,3 +483,6 @@ block.base.spruce_tiles = Spruce Tiles
 block.base.large_oak_planks = Large Oak Planks
 block.base.large_birch_planks = Large Birch Planks
 block.base.large_spruce_planks = Large Spruce Planks
+block.base.oak_window = Oak Window
+block.base.birch_window = Birch Window
+block.base.spruce_window = Spruce Window

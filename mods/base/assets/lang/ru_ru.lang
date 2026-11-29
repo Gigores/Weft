@@ -445,3 +445,6 @@ block.base.spruce_tiles = Еловая плитка
 block.base.large_oak_planks = Крупные дубовые доски
 block.base.large_birch_planks = Крупные берёзовые доски
 block.base.large_spruce_planks = Крупные еловые доски
+block.base.oak_window = Дубовое окно
+block.base.birch_window = Берёзовое окно
+block.base.spruce_window = Еловое окно
