@@ -124,3 +124,6 @@ pub static CARVED_SPRUCE_PLANKS: Block = Block::named("base:carved_spruce_planks
 pub static OAK_TILES: Block = Block::named("base:oak_tiles");
 pub static BIRCH_TILES: Block = Block::named("base:birch_tiles");
 pub static SPRUCE_TILES: Block = Block::named("base:spruce_tiles");
+pub static LARGE_OAK_PLANKS: Block = Block::named("base:large_oak_planks");
+pub static LARGE_BIRCH_PLANKS: Block = Block::named("base:large_birch_planks");
+pub static LARGE_SPRUCE_PLANKS: Block = Block::named("base:large_spruce_planks");

@@ -384,44 +384,30 @@ pub fn register(r: &mut Registry) {
         .signal_blocker()
         .mined_by("shears", tool_tier::HAND)
         .tab(&crate::tabs::NATURAL);
-    for (h, h2, h3, wood) in [
-        (&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, "oak"),
-        (&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, "birch"),
-        (&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, "spruce")
+    let forms = [
+        "planks_{}",
+        "carved_{}_planks",
+        "{}_tiles",
+        "large_{}_planks",
+    ];
+    for (hs, wood) in [
+        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], "oak"),
+        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], "birch"),
+        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], "spruce")
     ] {
-        r.block(h)
-            .sound_group("wood")
-            .texture(&format!("planks_{wood}"))
-            .hardness(2.0)
-            .mined_by("axe", tool_tier::HAND)
-            .tag("planks")
-            .tag(&format!("planks/{wood}"))
-            .tag("materials/wood")
-            .set(&FLAMMABLE, 5)
-            .set(&FUEL, 300)
-            .tab(&crate::tabs::BUILDING);
-        r.block(h2)
-            .sound_group("wood")
-            .texture(&format!("carved_{wood}_planks"))
-            .hardness(2.0)
-            .mined_by("axe", tool_tier::HAND)
-            .tag("planks")
-            .tag(&format!("carved_planks/{wood}"))
-            .tag("materials/wood")
-            .set(&FLAMMABLE, 5)
-            .set(&FUEL, 300)
-            .tab(&crate::tabs::BUILDING);
-        r.block(h3)
-            .sound_group("wood")
-            .texture(&format!("{wood}_tiles"))
-            .hardness(2.0)
-            .mined_by("axe", tool_tier::HAND)
-            .tag("planks")
-            .tag(&format!("carved_planks/{wood}"))
-            .tag("materials/wood")
-            .set(&FLAMMABLE, 5)
-            .set(&FUEL, 300)
-            .tab(&crate::tabs::BUILDING);
+        for (i, h) in hs.into_iter().enumerate() {
+            r.block(h)
+                .sound_group("wood")
+                .texture(&forms[i].replace("{}", wood))
+                .hardness(2.0)
+                .mined_by("axe", tool_tier::HAND)
+                .tag("planks")
+                .tag(&format!("planks/{wood}"))
+                .tag("materials/wood")
+                .set(&FLAMMABLE, 5)
+                .set(&FUEL, 300)
+                .tab(&crate::tabs::BUILDING);
+        }
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);

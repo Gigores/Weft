@@ -442,3 +442,6 @@ block.base.carved_spruce_planks = Резные еловые доски
 block.base.oak_tiles = Дубовая плитка
 block.base.birch_tiles = Берёзовая плитка
 block.base.spruce_tiles = Еловая плитка
+block.base.large_oak_planks = Крупные дубовые доски
+block.base.large_birch_planks = Крупные берёзовые доски
+block.base.large_spruce_planks = Крупные еловые доски
