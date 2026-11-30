@@ -166,6 +166,8 @@ pub fn register(r: &mut Registry) {
             "base:sandstone",
             "base:bricks",
             "base:stone_bricks",
+            "base:cracked_stone_bricks",
+            "base:mossy_stone_bricks",
             "base:oak_planks",
             "base:birch_planks",
             "base:spruce_planks",
@@ -736,17 +738,29 @@ pub fn register(r: &mut Registry) {
         .sound_group("stone")
         .hardness(2.0)
         .mined_by("pickaxe", 0)
+        .tag("bricks")
+        // .tag("bricks/clay")
         .tab(&crate::tabs::BUILDING);
     r.block(&STONE_BRICKS)
         .sound_group("stone")
-        // .west("stonebrick_side_1")
-        // .east("stonebrick_side_4")
-        // .bottom("stonebrick_bottom")
-        // .top("stonebrick_top")
-        // .north("stonebrick_side_3")
-        // .south("stonebrick_side_2")
         .hardness(1.5)
         .mined_by("pickaxe", 0)
+        .tag("bricks")
+        .tag("bricks/stone")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&CRACKED_STONE_BRICKS)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("cracked_bricks")
+        .tag("cracked_bricks/stone")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&MOSSY_STONE_BRICKS)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("mossy_bricks")
+        .tag("mossy_bricks/stone")
         .tab(&crate::tabs::BUILDING);
     r.block(&IRON_BLOCK)
         .sound_group("stone")
