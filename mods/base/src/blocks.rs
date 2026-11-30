@@ -781,6 +781,27 @@ pub fn register(r: &mut Registry) {
         .tag("mossy_bricks")
         .tag("mossy_bricks/stone")
         .tab(&crate::tabs::BUILDING);
+    r.block(&STONE_TILES)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("tiles")
+        .tag("tiles/stone")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&CRACKED_STONE_TILES)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("cracked_tiles")
+        .tag("cracked_tiles/stone")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&MOSSY_STONE_TILES)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("mossy_tiles")
+        .tag("mossy_tiles/stone")
+        .tab(&crate::tabs::BUILDING);
     r.block(&IRON_BLOCK)
         .sound_group("stone")
         .hardness(5.0)
