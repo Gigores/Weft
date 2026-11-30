@@ -56,6 +56,7 @@ pub static LADDER: Block = Block::named("base:ladder");
 pub static GLOWSTONE: Block = Block::named("base:glowstone");
 pub static BRICKS: Block = Block::named("base:bricks");
 pub static SMOOTH_STONE: Block = Block::named("base:smooth_stone");
+pub static STONE_COLUMN: Block = Block::named("base:stone_column");
 pub static STONE_BRICKS: Block = Block::named("base:stone_bricks");
 pub static CRACKED_STONE_BRICKS: Block = Block::named("base:cracked_stone_bricks");
 pub static MOSSY_STONE_BRICKS: Block = Block::named("base:mossy_stone_bricks");

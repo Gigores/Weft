@@ -93,6 +93,7 @@ block.base.stone_bricks = Каменные кирпичи
 block.base.cracked_stone_bricks = Потрескавшиеся каменные кирпичи
 block.base.mossy_stone_bricks = Замшелые каменные кирпичи
 block.base.smooth_stone = Гладкий камень
+block.base.stone_column = Каменная колонна
 block.base.iron_block = Железный блок
 block.base.gold_block = Золотой блок
 block.base.diamond_block = Алмазный блок

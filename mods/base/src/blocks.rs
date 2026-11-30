@@ -215,13 +215,6 @@ pub fn register(r: &mut Registry) {
         .tag("rock")
         .tag("rock/stone")
         .tab(&crate::tabs::BUILDING);
-    r.block(&SMOOTH_STONE)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("smooth_rock")
-        .tag("smooth_rock/stone")
-        .tab(&crate::tabs::BUILDING);
     r.block(&COBBLESTONE)
         .sound_group("stone")
         .hardness(2.0)
@@ -750,6 +743,22 @@ pub fn register(r: &mut Registry) {
         .mined_by("pickaxe", 0)
         .tag("bricks")
         // .tag("bricks/clay")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&SMOOTH_STONE)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("smooth_rock")
+        .tag("smooth_rock/stone")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&STONE_COLUMN)
+        .sound_group("stone")
+        .top("stone_column_top")
+        .bottom("stone_column_top")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("rock_column")
+        .tag("rock_column/stone")
         .tab(&crate::tabs::BUILDING);
     r.block(&STONE_BRICKS)
         .sound_group("stone")

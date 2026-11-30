@@ -116,6 +116,7 @@ block.base.stone_bricks = Stone Bricks
 block.base.cracked_stone_bricks = Cracked Stone Bricks
 block.base.mossy_stone_bricks = Mossy Stone Bricks
 block.base.smooth_stone = Smooth Stone
+block.base.stone_column = Stone Column
 block.base.iron_block = Block of Iron
 block.base.gold_block = Block of Gold
 block.base.diamond_block = Block of Diamond
