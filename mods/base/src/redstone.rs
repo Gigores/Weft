@@ -20,7 +20,7 @@ fn short_post(t: &str) -> [(&str, [f32; 4]); 6] {
 
 /// A gate's slab: its picture on top, power going toward the top of that picture.
 fn slab(top: &str) -> [(&str, [f32; 4]); 6] {
-    let mut f = all("smooth_stone");
+    let mut f = all("simple_smooth_stone");
     f[3].0 = top;
     f
 }

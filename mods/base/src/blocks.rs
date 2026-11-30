@@ -161,13 +161,14 @@ pub fn register(r: &mut Registry) {
         "has_shapes",
         &[
             "base:stone",
+            // "base:smooth_stone",
+            "base:stone_bricks",
+            "base:cracked_stone_bricks",
+            "base:mossy_stone_bricks",
             "base:cobblestone",
             "base:mossy_cobblestone",
             "base:sandstone",
             "base:bricks",
-            "base:stone_bricks",
-            "base:cracked_stone_bricks",
-            "base:mossy_stone_bricks",
             "base:oak_planks",
             "base:birch_planks",
             "base:spruce_planks",
@@ -211,6 +212,15 @@ pub fn register(r: &mut Registry) {
         .tag("stone")
         .tag("smooth_stone")
         .tag("stone_ore_replaceables")
+        .tag("rock")
+        .tag("rock/stone")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&SMOOTH_STONE)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag("smooth_rock")
+        .tag("smooth_rock/stone")
         .tab(&crate::tabs::BUILDING);
     r.block(&COBBLESTONE)
         .sound_group("stone")

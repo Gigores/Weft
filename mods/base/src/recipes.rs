@@ -52,6 +52,7 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "#window/{m}", 4, &["#0#", "0 0", "#0#"], &[('0', "glass"), ('#', "{m}_planks")]);
     r.shapeless(S, "#cracked_bricks/{m}", 1, &["#bricks/{m}"], 200);
     r.shapeless(C, "#mossy_bricks/{m}", 1, &["#bricks/{m}", "moss"], 0);
+    r.shapeless(S, "#smooth_rock/{m}", 1, &["#rock/{m}"], 200);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {

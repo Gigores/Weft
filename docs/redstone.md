@@ -163,7 +163,7 @@ Rules apply in the direction of traversal, from the block being carried to its n
 ```rust
 r.block(&GATE).signal_repeater().states(|p, s| {
     let top = if p.is("power", "on") { "gate_on" } else { "gate" };
-    let mut faces = [("smooth_stone", UV_FROM_BOX); 6];
+    let mut faces = [("simple_smooth_stone", UV_FROM_BOX); 6];
     faces[3].0 = top;
     s.model_box_faces([0.0, 0.0, 0.0], [16.0, 2.0, 16.0], faces)
 });
