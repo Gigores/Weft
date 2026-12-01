@@ -159,6 +159,13 @@ fn plant(r: &mut Registry, handle: &'static Block, tex: &str) {
             .item(handle.name()),
     );
 }
+fn stone<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
+    r.block(block)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tab(&crate::tabs::BUILDING)
+}
 
 fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
     let w = u.world();
@@ -223,30 +230,18 @@ pub fn register(r: &mut Registry) {
                 .into_iter()
                 .all(|block| liquid_of(block).is_none() && (NON_FULL_BLOCK.on_block(block) || AIR_LIKE.on_block(block)))
     });
-    r.block(&STONE)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
+    stone(r, &STONE)
         .drops("cobblestone", 1)
         .tag("stone")
         .tag("smooth_stone")
         .tag("stone_ore_replaceables")
         .tag("rock")
-        .tag("rock/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&COBBLESTONE)
-        .sound_group("stone")
-        .hardness(2.0)
-        .mined_by("pickaxe", 0)
+        .tag("rock/stone");
+    stone(r, &COBBLESTONE)
         .tag("stone")
         .tag("cobblestone")
-        .tag("materials/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&MOSSY_COBBLESTONE)
-        .sound_group("stone")
-        .hardness(2.0)
-        .mined_by("pickaxe", 0)
-        .tab(&crate::tabs::BUILDING);
+        .tag("materials/stone");
+    stone(r, &MOSSY_COBBLESTONE);
     r.block(&DIRT)
         .sound_group("gravel")
         .hardness(0.5)
@@ -734,73 +729,15 @@ pub fn register(r: &mut Registry) {
         .tag("bricks")
         // .tag("bricks/clay")
         .tab(&crate::tabs::BUILDING);
-    r.block(&SMOOTH_STONE)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("smooth_rock")
-        .tag("smooth_rock/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&STONE_COLUMN)
-        .sound_group("stone")
-        .top("stone_column_top")
-        .bottom("stone_column_top")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("rock_column")
-        .tag("rock_column/stone")
-        .tab(&crate::tabs::BUILDING);
-    fn bricks(r: &'a mut Registry, block: &'static Block, tag: &str, material: &str) -> BlockBuilder<'a> {
-        r.block(&STONE_BRICKS)
-            .sound_group("stone")
-            .hardness(1.5)
-            .mined_by("pickaxe", 0)
-            .tag("bricks")
-            .tag("bricks/stone")
-            .tab(&crate::tabs::BUILDING);
-    }
-    r.block(&STONE_BRICKS)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("bricks")
-        .tag("bricks/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&CRACKED_STONE_BRICKS)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("cracked_bricks")
-        .tag("cracked_bricks/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&MOSSY_STONE_BRICKS)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("mossy_bricks")
-        .tag("mossy_bricks/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&STONE_TILES)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("tiles")
-        .tag("tiles/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&CRACKED_STONE_TILES)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tag("cracked_tiles")
-        .tag("cracked_tiles/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&MOSSY_STONE_TILES)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", tool_tier::WOOD)
-        .tag("mossy_tiles")
-        .tag("mossy_tiles/stone")
-        .tab(&crate::tabs::BUILDING);
+    stone(r, &SMOOTH_STONE)        .tag("smooth_rock")   .tag("smooth_rock/stone");
+    stone(r, &STONE_BRICKS)        .tag("bricks")        .tag("bricks/stone");
+    stone(r, &CRACKED_STONE_BRICKS).tag("cracked_bricks").tag("cracked_bricks/stone");
+    stone(r, &MOSSY_STONE_BRICKS)  .tag("mossy_bricks")  .tag("mossy_bricks/stone");
+    stone(r, &STONE_TILES)         .tag("tiles")         .tag("tiles/stone");
+    stone(r, &CRACKED_STONE_TILES) .tag("cracked_tiles") .tag("cracked_tiles/stone");
+    stone(r, &MOSSY_STONE_TILES)   .tag("mossy_tiles")   .tag("mossy_tiles/stone");
+    stone(r, &STONE_COLUMN)        .tag("rock_column")   .tag("rock_column/stone")
+        .top("stone_column_top").bottom("stone_column_top");
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);
