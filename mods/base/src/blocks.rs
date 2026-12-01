@@ -166,6 +166,16 @@ fn stone<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING)
 }
+fn glass<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
+    r.block(block)
+        .signal_blocker()
+        .sound_group("glass")
+        .cutout()
+        .cull_same()
+        .hardness(0.3)
+        .drops_nothing()
+        .tab(&crate::tabs::BUILDING)
+}
 
 fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
     let w = u.world();
@@ -398,16 +408,9 @@ pub fn register(r: &mut Registry) {
                 .set(&FUEL, 300)
                 .tab(&crate::tabs::BUILDING);
         }
-        r.block(window)
-            .signal_blocker()
-            .sound_group("glass")
+        glass(r, window)
             .tag("window")
-            .tag(&format!("window/{wood}"))
-            .cutout()
-            .cull_same()
-            .hardness(0.3)
-            .drops_nothing()
-            .tab(&crate::tabs::BUILDING);
+            .tag(&format!("window/{wood}"));
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);
@@ -458,28 +461,23 @@ pub fn register(r: &mut Registry) {
         .flowing_turns_into("cobblestone")
         .below_turns_into("stone");
 
-    r.block(&TALL_GRASS)
-        .sound_group("grass")
-        .texture("tallgrass")
-        .plant()
-        .random_offset(0.25)
-        .random_height_scale(0.85, 1.15)
-        .random_yaw(0.0, 90.0)
-        .replaceable()
-        .needs_below("#plant_soil")
-        .tint_kind(&tints::GRASS)
-        .tab(&crate::tabs::NATURAL);
-    r.block(&SHORT_GRASS)
-        .sound_group("grass")
-        .texture("short_grass")
-        .plant()
-        .random_offset(0.25)
-        .random_height_scale(0.85, 1.15)
-        .random_yaw(0.0, 90.0)
-        .replaceable()
-        .needs_below("#plant_soil")
-        .tint_kind(&tints::GRASS)
-        .tab(&crate::tabs::NATURAL);
+    for (block, texture) in [
+        (&TALL_GRASS, "tallgrass"),
+        (&SHORT_GRASS, "short_grass"),
+        (&BLUEGRASS, "bluegrass"),
+    ] {
+        r.block(block)
+            .sound_group("grass")
+            .texture(texture)
+            .plant()
+            .random_offset(0.25)
+            .random_height_scale(0.85, 1.15)
+            .random_yaw(0.0, 90.0)
+            .replaceable()
+            .needs_below("#plant_soil")
+            .tint_kind(&tints::GRASS)
+            .tab(&crate::tabs::NATURAL);
+    }
     r.block(&TALL_TALL_GRASS)
         .sound_group("grass")
         .texture("tall_tallgrass_bottom")
@@ -490,58 +488,30 @@ pub fn register(r: &mut Registry) {
         // .state_where("half=lower", |s| s.needs_below("#plant_6oil"))
         .tint_kind(&tints::GRASS)
         .tab(&crate::tabs::NATURAL);
-    r.block(&BLUEGRASS)
-        .sound_group("grass")
-        .plant()
-        .random_offset(0.25)
-        .random_height_scale(0.85, 1.15)
-        .random_yaw(0.0, 90.0)
-        .replaceable()
-        .needs_below("#plant_soil")
-        .tint_kind(&tints::GRASS)
-        .tab(&crate::tabs::NATURAL);
     plant(r, &DANDELION, "flower_dandelion");
     plant(r, &ROSE, "flower_rose");
     for color in ["orange", "pink", "purple", "red", "white", "yellow"] {
         let name = format!("tulip_{color}");
         plant(r, Block::generated(name.clone()), name.as_str());
     }
-    r.block(&INULA)
-        .sound_group("grass")
-        .tall_plant("inula_bottom", "inula_top")
-        .replaceable()
-        .needs_below("#plant_soil")
-        .item_texture("inula")
-        .tab(&crate::tabs::NATURAL);
-    r.loot(&INULA).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(INULA.name()),
-    );
-    r.block(&VERBASCUM)
-        .sound_group("grass")
-        .tall_plant("verbascum_bottom", "verbascum_top")
-        .replaceable()
-        .needs_below("#plant_soil")
-        .item_texture("verbascum")
-        .tab(&crate::tabs::NATURAL);
-    r.loot(&VERBASCUM).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(VERBASCUM.name()),
-    );
-    r.block(&LAVENDER)
-        .sound_group("grass")
-        .tall_plant("lavender_bottom", "lavender_top")
-        .replaceable()
-        .needs_below("#plant_soil")
-        .item_texture("lavender")
-        .tab(&crate::tabs::NATURAL);
-    r.loot(&LAVENDER).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(LAVENDER.name()),
-    );
+    for (block, name) in [
+        (&INULA, "inula"),
+        (&VERBASCUM, "verbascum"),
+        (&LAVENDER, "lavender"),
+    ] {
+        r.block(block)
+            .sound_group("grass")
+            .tall_plant(&format!("{}_bottom", name), &format!("{}_top", name))
+            .replaceable()
+            .needs_below("#plant_soil")
+            .item_texture(name)
+            .tab(&crate::tabs::NATURAL);
+        r.loot(block).pool(
+            Pool::new()
+                .when(Cond::tool("#tools/shears"))
+                .item(INULA.name()),
+        );
+    }
     r.block(&CLOVER)
         .sound_group("grass")
         .needs_below("#plant_soil")
@@ -642,15 +612,8 @@ pub fn register(r: &mut Registry) {
         .drops("dirt", 1)
         .tab(&crate::tabs::NATURAL);
 
-    r.block(&GLASS)
-        .signal_blocker()
-        .sound_group("glass")
-        .tag("glass")
-        .cutout()
-        .cull_same()
-        .hardness(0.3)
-        .drops_nothing()
-        .tab(&crate::tabs::BUILDING);
+    glass(r, &GLASS)
+        .tag("glass");
     // Every color of glass and wool is one white picture tinted: a color more is a line here.
     for &(name, glass, wool, filter, light) in COLORS {
         r.block(Block::generated(format!("{name}_stained_glass")))
@@ -756,33 +719,21 @@ pub fn register(r: &mut Registry) {
         .hardness(0.1)
         .signal_blocker()
         .tab(&crate::tabs::NATURAL);
-    r.block(&PORCINI_MUSHROOM)
-        .sound_group("grass")
-        .shares_cell_with("#water")
-        .hardness(0.1)
-        .needs_below("")
-        .plant()
-        .texture("porcini_mushroom")
-        .drops("porcini", 1)
-        .tab(&crate::tabs::NATURAL);
-    r.block(&CHANTERELLE_MUSHROOM)
-        .sound_group("grass")
-        .shares_cell_with("#water")
-        .hardness(0.1)
-        .needs_below("")
-        .plant()
-        .texture("chanterelle_mushroom")
-        .drops("chanterelle", 1)
-        .tab(&crate::tabs::NATURAL);
-    r.block(&TOADSTOOL_MUSHROOM)
-        .sound_group("grass")
-        .shares_cell_with("#water")
-        .hardness(0.1)
-        .needs_below("")
-        .plant()
-        .texture("toadstool_mushroom")
-        .drops("toadstool", 1)
-        .tab(&crate::tabs::NATURAL);
+    for (block, texture, item) in [
+        (&PORCINI_MUSHROOM, "porcini_mushroom", "porcini"),
+        (&CHANTERELLE_MUSHROOM, "chanterelle_mushroom", "chanterelle"),
+        (&TOADSTOOL_MUSHROOM, "toadstool_mushroom", "toadstool"),
+    ] {
+        r.block(block)
+            .sound_group("grass")
+            .shares_cell_with("#water")
+            .hardness(0.1)
+            .needs_below("")
+            .plant()
+            .texture(texture)
+            .drops(item, 1)
+            .tab(&crate::tabs::NATURAL);
+    }
     let top_uv = [0.1, 0.1, 15.9, 7.9];
     let bottom_uv = [0.1, 8.1, 15.9, 15.9];
     fn flip_v(uv: [f32; 4]) -> [f32; 4] {
