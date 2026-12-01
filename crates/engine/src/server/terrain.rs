@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use weft_abi::{self as abi, BiomeRule, ExprStep, TerrainColumn, expr as ek, rule_field as rf};
 use weft_noise::cache::ColumnCache;
-use weft_noise::fixed::{ONE, div_floor, fbm, hash, perlin2, perlin3, q4, q12, ramp, salt, seed32, site};
+use weft_noise::fixed::{ONE, div_floor, erode, fbm, hash, perlin2, perlin3, q4, q12, ramp, salt, seed32, site};
 
 use crate::entries::Entry;
 use crate::gpu_layout::terrain::limit;
@@ -89,7 +89,7 @@ impl Expr {
             let pops = match s.kind {
                 ek::CONST | ek::X | ek::Z | ek::FIELD => 0,
                 ek::ABS | ek::RAMP => 1,
-                ek::ADD | ek::SUB | ek::MUL | ek::DIV | ek::REM | ek::MIN | ek::MAX | ek::NOISE | ek::SITE => 2,
+                ek::ADD | ek::SUB | ek::MUL | ek::DIV | ek::REM | ek::MIN | ek::MAX | ek::NOISE | ek::SITE | ek::ERODE => 2,
                 kind => return Err(format!("step {i} is of unknown kind {kind}")),
             };
             depth = depth
@@ -136,6 +136,10 @@ impl Expr {
                 ek::SITE => {
                     sp -= 2;
                     site(seed32(seed, s.salt), st[sp], st[sp + 1], s.a, s.b, s.c)
+                }
+                ek::ERODE => {
+                    sp -= 2;
+                    erode(seed32(seed, s.salt), st[sp], st[sp + 1], s.a, s.b)
                 }
                 kind => {
                     sp -= 2;

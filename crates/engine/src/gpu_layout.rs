@@ -279,6 +279,7 @@ pub mod terrain {
             RAMP = weft_abi::expr::RAMP,
             NOISE = weft_abi::expr::NOISE,
             SITE = weft_abi::expr::SITE,
+            ERODE = weft_abi::expr::ERODE,
         }
     }
 

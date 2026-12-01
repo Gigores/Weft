@@ -197,6 +197,24 @@ pub fn register(r: &mut Registry) {
         .set(&TREES, 0.06)
         .set(&GRASS_COVER, 0.05)
         .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+    r.biome(&PEAKS)
+        .surface("stone", "stone", 0)
+        .tint(grass, 0x9aaa9a)
+        .tint(foliage, 0x7d8f7c)
+        .tag("mountain")
+        .tag("cold")
+        .set(&TREES, 0.01)
+        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+    r.biome(&HIGHLANDS)
+        .surface("grass", "dirt", 3)
+        .tint(grass, 0x8fbb78)
+        .tint(foliage, 0x72a864)
+        .tag("mountain")
+        .tag("animals")
+        .set(&TREES, 0.12)
+        .set(&GRASS_COVER, 0.35)
+        .set(&TALL_GRASS_COVER, 0.04)
+        .set(&TREE_KINDS, TreeKinds::from([("base:oak", 2), ("base:spruce", 1)]));
     r.biome(&SNOWY_PEAKS)
         .snows()
         .surface("snow", "snow", 3)
@@ -254,7 +272,7 @@ pub fn register(r: &mut Registry) {
         .field("base:randomness", Expr::fbm(0x4A7, 700.0, 3).ramp(-0.2, 0.2))
         .field(
             "base:mountains",
-            Expr::fbm(0x44, 700.0, 3)
+            Expr::fbm(0x44, 1400.0, 3)
                 .ramp(-0.1, 0.3)
                 .and(Expr::continent().ramp(0.0, 0.2)),
         )
@@ -299,9 +317,21 @@ pub fn register(r: &mut Registry) {
             ),
         )
         .landform(
-            preset::mountains(150.0, 260.0)
-                .mask(Expr::field("base:mountains"))
-                .named("mountains"),
+            preset::mountains(160.0, 440.0).mask(
+                Expr::field("base:mountains").and(Expr::temperature().ramp(0.05, -0.45)),
+            ).named("peaks"),
+        )
+        .landform(
+            preset::mountains(120.0, 520.0).mask(
+                Expr::field("base:mountains")
+                    .and(Expr::temperature().ramp(0.05, -0.45).not())
+                    .and(Expr::temperature().ramp(0.05, 0.45).not()),
+            ).named("mountains"),
+        )
+        .landform(
+            preset::mountains(80.0, 680.0).mask(
+                Expr::field("base:mountains").and(Expr::temperature().ramp(0.05, 0.45)),
+            ).named("highlands"),
         )
         // Slight jittering so snow doesn't fall on visible contours
         .field(
@@ -403,6 +433,16 @@ pub fn register(r: &mut Registry) {
             );
     }
     terrain
+        .rule(
+            BiomeRule::new("peaks")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(..-0.05),
+        )
+        .rule(
+            BiomeRule::new("highlands")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(0.15..),
+        )
         .rule(BiomeRule::new("mountains").field("base:surface_mountains", 0.45..))
         .rule(
             BiomeRule::new("snowy_plains")

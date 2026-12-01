@@ -310,6 +310,264 @@ fn site(s: u32, x: i32, z: i32, spacing: i32, chance: i32, radius: i32) -> i32 {
     return nearest;
 }
 
+
+const TAU_Q: i32 = 25736;
+const QUARTER: i32 = 6434;
+const GAUSS_END: i32 = 9216;
+const SIN_Q: array<i32, 257> = array<i32, 257>(
+    0, 25, 50, 75, 101, 126, 151, 176, 201, 226, 251, 276,
+    301, 326, 351, 376, 401, 426, 451, 476, 501, 526, 551, 576,
+    601, 626, 651, 675, 700, 725, 750, 774, 799, 824, 848, 873,
+    897, 922, 946, 971, 995, 1020, 1044, 1068, 1092, 1117, 1141, 1165,
+    1189, 1213, 1237, 1261, 1285, 1309, 1332, 1356, 1380, 1404, 1427, 1451,
+    1474, 1498, 1521, 1544, 1567, 1591, 1614, 1637, 1660, 1683, 1706, 1729,
+    1751, 1774, 1797, 1819, 1842, 1864, 1886, 1909, 1931, 1953, 1975, 1997,
+    2019, 2041, 2062, 2084, 2106, 2127, 2149, 2170, 2191, 2213, 2234, 2255,
+    2276, 2296, 2317, 2338, 2359, 2379, 2399, 2420, 2440, 2460, 2480, 2500,
+    2520, 2540, 2559, 2579, 2598, 2618, 2637, 2656, 2675, 2694, 2713, 2732,
+    2751, 2769, 2788, 2806, 2824, 2843, 2861, 2878, 2896, 2914, 2932, 2949,
+    2967, 2984, 3001, 3018, 3035, 3052, 3068, 3085, 3102, 3118, 3134, 3150,
+    3166, 3182, 3198, 3214, 3229, 3244, 3260, 3275, 3290, 3305, 3320, 3334,
+    3349, 3363, 3378, 3392, 3406, 3420, 3433, 3447, 3461, 3474, 3487, 3500,
+    3513, 3526, 3539, 3551, 3564, 3576, 3588, 3600, 3612, 3624, 3636, 3647,
+    3659, 3670, 3681, 3692, 3703, 3713, 3724, 3734, 3745, 3755, 3765, 3775,
+    3784, 3794, 3803, 3812, 3822, 3831, 3839, 3848, 3857, 3865, 3873, 3881,
+    3889, 3897, 3905, 3912, 3920, 3927, 3934, 3941, 3948, 3954, 3961, 3967,
+    3973, 3979, 3985, 3991, 3996, 4002, 4007, 4012, 4017, 4022, 4027, 4031,
+    4036, 4040, 4044, 4048, 4052, 4055, 4059, 4062, 4065, 4068, 4071, 4074,
+    4076, 4079, 4081, 4083, 4085, 4087, 4088, 4090, 4091, 4092, 4093, 4094,
+    4095, 4095, 4096, 4096, 4096,
+);
+const GAUSS_Q: array<i32, 65> = array<i32, 65>(
+    4050, 3772, 3513, 3272, 3046, 2836, 2641, 2458, 2288, 2130, 1982, 1844,
+    1716, 1597, 1485, 1381, 1284, 1194, 1110, 1031, 958, 890, 827, 767,
+    712, 661, 613, 568, 526, 488, 451, 418, 386, 357, 330, 304,
+    280, 258, 238, 218, 200, 184, 168, 154, 140, 128, 116, 105,
+    95, 85, 76, 68, 60, 53, 46, 40, 34, 29, 24, 19,
+    15, 11, 7, 3, 0,
+);
+
+fn isqrt(n: u32) -> u32 {
+    var bit = 1u << 30u;
+    var rest = n;
+    var root = 0u;
+    while (bit > rest) {
+        bit >>= 2u;
+    }
+    while (bit != 0u) {
+        let trial = root + bit;
+        if (rest >= trial) {
+            rest -= trial;
+            root = (root >> 1u) + bit;
+        } else {
+            root >>= 1u;
+        }
+        bit >>= 2u;
+    }
+    return root;
+}
+
+fn sin_quarter(r: i32) -> i32 {
+    let pos = r * 256;
+    let idx = pos / QUARTER;
+    if (idx >= 256) {
+        return SIN_Q[256];
+    }
+    let frac = pos - idx * QUARTER;
+    return SIN_Q[idx] + (SIN_Q[idx + 1] - SIN_Q[idx]) * frac / QUARTER;
+}
+
+fn sin_cos(angle: i32) -> vec2<i32> {
+    var a = angle % TAU_Q;
+    if (a < 0) {
+        a += TAU_Q;
+    }
+    let quad = a / QUARTER;
+    let r = a - quad * QUARTER;
+    let s = sin_quarter(r);
+    let c = sin_quarter(QUARTER - r);
+    if (quad == 0) { return vec2<i32>(s, c); }
+    if (quad == 1) { return vec2<i32>(c, -s); }
+    if (quad == 2) { return vec2<i32>(-s, -c); }
+    return vec2<i32>(-c, s);
+}
+
+fn gauss_weight(d2: i32) -> i32 {
+    if (d2 <= 0) {
+        return GAUSS_Q[0];
+    }
+    if (d2 >= GAUSS_END) {
+        return 0;
+    }
+    let pos = d2 * 64;
+    let idx = pos / GAUSS_END;
+    let frac = pos - idx * GAUSS_END;
+    return GAUSS_Q[idx] + (GAUSS_Q[idx + 1] - GAUSS_Q[idx]) * frac / GAUSS_END;
+}
+
+fn unit(x0: i32, z0: i32) -> vec2<i32> {
+    var x = x0;
+    var z = z0;
+    let big = max(abs(x), abs(z));
+    if (big == 0) {
+        return vec2<i32>(0, 0);
+    }
+    if (big > 16384) {
+        let s = big / 16384 + 1;
+        x /= s;
+        z /= s;
+    }
+    let len = i32(isqrt(u32(x * x + z * z)));
+    if (len < 8) {
+        return vec2<i32>(0, 0);
+    }
+    return vec2<i32>((x * ONE) / len, (z * ONE) / len);
+}
+
+fn range_shape(s: u32, x: i32, z: i32, width: i32) -> i32 {
+    let d = min(abs(fbm(s, x, z, width, 2u)) * 3, ONE);
+    let d2 = d * d >> 12u;
+    let d3 = d2 * d >> 12u;
+    return clamp(ONE - 3 * d2 + 2 * d3, 0, ONE);
+}
+
+fn ease_out(t: i32) -> i32 {
+    let v = ONE - clamp(t, 0, ONE);
+    return ONE - (v * v >> 12u);
+}
+
+fn smooth_start(t0: i32, s: i32) -> i32 {
+    let t = max(t0, 0);
+    if (s <= 0) {
+        return min(t, ONE);
+    }
+    if (t >= s) {
+        return min(t - s / 2, ONE);
+    }
+    return (t * t / s) >> 1u;
+}
+
+fn pow_inv_3_2(t: i32) -> i32 {
+    let u = ONE - clamp(t, 0, ONE);
+    let root = i32(isqrt(u32(u) * u32(ONE)));
+    return ONE - (u * root >> 12u);
+}
+
+fn stripes(jitter: u32, x: i32, z: i32, cell: i32, dx: i32, dz: i32) -> vec2<i32> {
+    if ((dx == 0 && dz == 0) || cell < 16) {
+        return vec2<i32>(0, 0);
+    }
+    let cxv = div_floor(x, cell);
+    let czv = div_floor(z, cell);
+    let px = cxv.y * ONE / cell;
+    let pz = czv.y * ONE / cell;
+    var pc = 0;
+    var ps = 0;
+    var ws = 0;
+    for (var j = -1; j <= 2; j++) {
+        for (var i = -1; i <= 2; i++) {
+            let h = hash(jitter, cxv.x + i, 0, czv.x + j);
+            let rx = i32(h & 4095u) - 2048;
+            let rz = i32((h >> 12u) & 4095u) - 2048;
+            let vx = px - i * ONE - rx;
+            let vz = pz - j * ONE - rz;
+            let d2 = (vx * vx >> 12u) + (vz * vz >> 12u);
+            let w = gauss_weight(d2);
+            if (w == 0) {
+                continue;
+            }
+            let across = (vx * -dz + vz * dx) >> 12u;
+            let sc = sin_cos((across * 7 / 10) * TAU_Q / ONE + QUARTER);
+            pc += sc.y * w >> 12u;
+            ps += sc.x * w >> 12u;
+            ws += w;
+        }
+    }
+    if (ws == 0) {
+        return vec2<i32>(0, 0);
+    }
+    var ic = clamp(pc * ONE / ws, -8192, 8192);
+    var isn = clamp(ps * ONE / ws, -8192, 8192);
+    let mag = i32(isqrt(u32(ic * ic + isn * isn)));
+    if (mag >= 8) {
+        let scaled = min(mag * 2, ONE);
+        ic = ic * scaled / mag;
+        isn = isn * scaled / mag;
+    }
+    return vec2<i32>(ic, isn);
+}
+
+fn column_height(s: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
+    return range_shape(s, x, z, width) * height >> 12u;
+}
+
+fn hillside(s: u32, x: i32, z: i32, height: i32, width: i32, base: i32, step: i32) -> vec3<i32> {
+    let px = column_height(s, x + step, z, height, width);
+    let nx = column_height(s, x - step, z, height, width);
+    let pz = column_height(s, x, z + step, height, width);
+    let nz = column_height(s, x, z - step, height, width);
+    let sx = (px - nx) * ONE / (step * 2);
+    let sz = (pz - nz) * ONE / (step * 2);
+    var drop = 0;
+    var dx = 0;
+    var dz = 0;
+    if (base - px > drop) { drop = base - px; dx = -step; dz = 0; }
+    if (base - nx > drop) { drop = base - nx; dx = step; dz = 0; }
+    if (base - pz > drop) { drop = base - pz; dx = 0; dz = -step; }
+    if (base - nz > drop) { drop = base - nz; dx = 0; dz = step; }
+    let sided = min(max(drop, 0) * ONE / step, 8 * ONE);
+    let central = i32(isqrt(u32(min(abs(sx), 8 * ONE)) * u32(min(abs(sx), 8 * ONE)) + u32(min(abs(sz), 8 * ONE)) * u32(min(abs(sz), 8 * ONE))));
+    var up = unit(sx, sz);
+    if (central < sided / 2) {
+        up = unit(dx, dz);
+    }
+    return vec3<i32>(up.x, up.y, max(central, sided));
+}
+
+fn erode(s: u32, x: i32, z: i32, height0: i32, width0: i32) -> i32 {
+    let height = clamp(height0, 0, 4096 * 16);
+    let width = clamp(width0, 64, (1 << 20) - 1);
+    if (height == 0) {
+        return 0;
+    }
+    let base = column_height(s, x, z, height, width);
+    let slope = hillside(s, x, z, height, width, base, 4 * 16);
+    var gx = slope.x * 7 / 10;
+    var gz = slope.y * 7 / 10;
+    let slope_len = slope.z;
+    var fade = clamp((base - height / 2) * ONE / max(height * 3 / 10, 1), -ONE, ONE);
+    var mask = ease_out(smooth_start(slope_len, 2048));
+    let scale = max(width * 45 / 200, 32 * 16);
+    var cell = max(scale * 7 / 10, 4 * 16);
+    var strength = scale * 22 / 100;
+    var round_mul = 1;
+    var delta = 0;
+    var magnitude = 0;
+    for (var octave = 0; octave < 5; octave++) {
+        let dir = unit(gx, gz);
+        let g = stripes(s, x, z, cell, dir.x, dir.y);
+        let faded = (fade * (ONE - mask) + (g.x >> 1u) * mask) >> 12u;
+        delta += faded * strength >> 12u;
+        magnitude += strength;
+        fade = faded;
+        let sgn = select(select(0, -1, g.y < 0), 1, g.y > 0);
+        gx += (dir.y * sgn * 2830) >> 12u;
+        gz += (-dir.x * sgn * 2830) >> 12u;
+        let rounding = clamp(g.x + ONE / 2, 0, ONE) * round_mul / 10;
+        let new_mask = ease_out(smooth_start(abs(g.y) * 5 / 4, rounding * 5 / 4));
+        mask = pow_inv_3_2(mask) * new_mask >> 12u;
+        cell /= 2;
+        strength /= 2;
+        round_mul *= 2;
+        if (cell < 2 * 16) {
+            break;
+        }
+    }
+    delta -= magnitude * 65 / 100;
+    let shore = min(8 * 16, base);
+    return max(max(base + delta, shore), 0);
+}
+
 // The expression of `len` steps from word `at` at (x, z), as `server::terrain::Expr::eval`;
 // `fv` holds the fields computed so far.
 fn eval(at: u32, len: u32, x: i32, z: i32, fv: ptr<function, array<i32, LIMIT_FIELDS>>) -> i32 {
@@ -339,6 +597,10 @@ fn eval(at: u32, len: u32, x: i32, z: i32, fv: ptr<function, array<i32, LIMIT_FI
             case EXPR_SITE: {
                 sp -= 2u;
                 v = site(bitcast<u32>(desc[m + 1u]), st[sp], st[sp + 1u], desc[m + 2u], desc[m + 3u], desc[m + 4u]);
+            }
+            case EXPR_ERODE: {
+                sp -= 2u;
+                v = erode(bitcast<u32>(desc[m + 1u]), st[sp], st[sp + 1u], desc[m + 2u], desc[m + 3u]);
             }
             default: {
                 sp -= 2u;
