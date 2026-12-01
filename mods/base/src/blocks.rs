@@ -37,6 +37,25 @@ fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: bool) {
             .ends(&top);
     }
 }
+fn ore(r: &mut Registry, block: &'static Block, drop: &str, material: &str, tier: u32) {
+    r.block(block)
+        .sound_group("stone")
+        .hardness(3.0)
+        .mined_by("pickaxe", tier)
+        .drops(drop, 1)
+        .tag("ores")
+        .tag(&format!("ores/{}", material))
+        .tab(&crate::tabs::NATURAL);
+}
+fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardness: f32, tier: u32)
+{
+    r.block(block)
+        .sound_group("stone")
+        .hardness(hardness)
+        .mined_by("pickaxe", tier)
+        .tag(&format!("ore_blocks/{}", material))
+        .tab(&crate::tabs::BUILDING);
+}
 
 /// Dyed blocks' colors: name, glass tint, wool tint, the light the glass takes away per channel.
 const COLORS: &[(&str, u32, u32, [u8; 3], [u8; 3])] = &[
@@ -330,44 +349,15 @@ pub fn register(r: &mut Registry) {
         .hardness(50.0)
         .mined_by("pickaxe", tool_tier::DIAMOND)
         .tab(&crate::tabs::NATURAL);
-    r.block(&COAL_ORE)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", 0)
-        .drops("coal", 1)
-        .tag("ores")
-        .tag("ores/coal")
-        .tab(&crate::tabs::NATURAL);
-    r.block(&IRON_ORE)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::STONE)
-        .drops("raw_iron", 1)
-        .tag("ores")
-        .tag("ores/iron")
-        .tab(&crate::tabs::NATURAL);
-    r.block(&GOLD_ORE)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .drops("raw_gold", 1)
-        .tag("ores")
-        .tag("ores/gold")
-        .tab(&crate::tabs::NATURAL);
-    r.block(&DIAMOND_ORE)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .drops("diamond", 1)
-        .tag("ores")
-        .tag("ores/diamond")
-        .tab(&crate::tabs::NATURAL);
-
-    log(r, &OAK_LOG, "oak", false);
-    log(r, &BIRCH_LOG, "birch", false);
-    log(r, &SPRUCE_LOG, "spruce", false);
-    log(r, &OAK_WOOD, "oak", true);
-    log(r, &BIRCH_WOOD, "birch", true);
+    ore(r, &COAL_ORE,    "coal",     "coal",    tool_tier::WOOD);
+    ore(r, &IRON_ORE,    "raw_iron", "iron",    tool_tier::STONE);
+    ore(r, &GOLD_ORE,    "raw_gold", "gold",    tool_tier::IRON);
+    ore(r, &DIAMOND_ORE, "diamond",  "diamond", tool_tier::IRON);
+    log(r, &OAK_LOG,     "oak",    false);
+    log(r, &BIRCH_LOG,   "birch",  false);
+    log(r, &SPRUCE_LOG,  "spruce", false);
+    log(r, &OAK_WOOD,    "oak",    true);
+    log(r, &BIRCH_WOOD,  "birch",  true);
     log(r, &SPRUCE_WOOD, "spruce", true);
     r.shapes_of("hollow_log", "#logs", "_hollow")
         .sound_group("wood")
@@ -760,6 +750,15 @@ pub fn register(r: &mut Registry) {
         .tag("rock_column")
         .tag("rock_column/stone")
         .tab(&crate::tabs::BUILDING);
+    fn bricks(r: &'a mut Registry, block: &'static Block, tag: &str, material: &str) -> BlockBuilder<'a> {
+        r.block(&STONE_BRICKS)
+            .sound_group("stone")
+            .hardness(1.5)
+            .mined_by("pickaxe", 0)
+            .tag("bricks")
+            .tag("bricks/stone")
+            .tab(&crate::tabs::BUILDING);
+    }
     r.block(&STONE_BRICKS)
         .sound_group("stone")
         .hardness(1.5)
@@ -798,35 +797,14 @@ pub fn register(r: &mut Registry) {
     r.block(&MOSSY_STONE_TILES)
         .sound_group("stone")
         .hardness(1.5)
-        .mined_by("pickaxe", 0)
+        .mined_by("pickaxe", tool_tier::WOOD)
         .tag("mossy_tiles")
         .tag("mossy_tiles/stone")
         .tab(&crate::tabs::BUILDING);
-    r.block(&IRON_BLOCK)
-        .sound_group("stone")
-        .hardness(5.0)
-        .mined_by("pickaxe", tool_tier::STONE)
-        .tag("ore_blocks/iron")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&GOLD_BLOCK)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .tag("ore_blocks/gold")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&DIAMOND_BLOCK)
-        .sound_group("stone")
-        .hardness(5.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .tag("ore_blocks/diamond")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&COAL_BLOCK)
-        .sound_group("stone")
-        .hardness(5.0)
-        .mined_by("pickaxe", 0)
-        .tag("ore_blocks/coal")
-        .set(&FUEL, 16000)
-        .tab(&crate::tabs::BUILDING);
+    storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
+    storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
+    storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);
+    storage_block(r, &COAL_BLOCK,    "coal",    5.0, tool_tier::WOOD);
     r.block(&WOOL)
         .sound_group("cloth")
         .texture("wool_white")
