@@ -159,6 +159,10 @@ impl ConfigBuilder<'_> {
     pub fn text(self, default: &str) -> Self {
         self.set(&c::KIND, ck::TEXT).set_text(&c::TEXT, default)
     }
+    /// Keep a setting out of the generated settings screens.
+    pub fn hidden(self) -> Self {
+        self.tag(abi::comp::config::HIDDEN)
+    }
     /// The server's value counts for everyone on it, and its changes reach them.
     pub fn server(self) -> Self {
         self.set(&c::SCOPE, scope::SERVER)

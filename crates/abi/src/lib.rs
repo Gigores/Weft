@@ -801,6 +801,7 @@ pub mod comp {
         pub const PERCENT: &str = "config.percent";
         /// A slider that takes its value when let go, not on its way there (the GUI scale).
         pub const ON_RELEASE: &str = "config.on_release";
+        pub const HIDDEN: &str = "config.hidden";
         pub const PAGE: &str = "config.page";
         pub const ORDER: &str = "config.order";
     }
