@@ -264,6 +264,178 @@ pub struct Names<'a> {
     pub biome: &'a dyn Fn(&str) -> Option<u32>,
     /// A biome's own climate and surface, which its rules start from.
     pub biome_rule: &'a dyn Fn(&str) -> Option<&'a BiomeRule>,
+    pub erosion: &'a dyn Fn(&str) -> Option<(f64, f64)>,
+}
+
+const EROSION_FADE: f64 = 0.5;
+
+fn field_expr(name: &str) -> Vec<ExprStep> {
+    vec![ExprStep { name: name.to_string(), ..step(ek::FIELD, 0) }]
+}
+
+fn ramp_expr(name: &str, from: f64, to: f64) -> Vec<ExprStep> {
+    let mut v = field_expr(name);
+    v.push(ExprStep { a: q12(from), b: q12(to), ..step(ek::RAMP, 0) });
+    v
+}
+
+fn mul_expr(a: Vec<ExprStep>, b: Vec<ExprStep>) -> Vec<ExprStep> {
+    if a.is_empty() {
+        return b;
+    }
+    if b.is_empty() {
+        return a;
+    }
+    let mut a = a;
+    a.extend(b);
+    a.push(step(ek::MUL, 0));
+    a
+}
+
+fn invert_expr(a: Vec<ExprStep>) -> Vec<ExprStep> {
+    let mut v = vec![step(ek::CONST, ONE)];
+    v.extend(a);
+    v.push(step(ek::SUB, 0));
+    v
+}
+
+fn climate_field(name: &str) -> bool {
+    name == "temperature" || name == "humidity"
+}
+
+fn eroded_height(height: f64, width: f64) -> Vec<ExprStep> {
+    vec![step(ek::X, 0), step(ek::Z, 0), ExprStep { salt: salt::MOUNTAINS, b: q4(width), ..step(ek::ERODE, q4(height)) }]
+}
+
+fn region_of(ranges: &[abi::RuleRange]) -> Vec<abi::RuleRange> {
+    let mut r: Vec<_> = ranges.iter().filter(|r| !climate_field(&r.name)).cloned().collect();
+    r.sort_by(|a, b| a.name.cmp(&b.name));
+    r
+}
+
+fn same_region(a: &[abi::RuleRange], b: &[abi::RuleRange]) -> bool {
+    let (a, b) = (region_of(a), region_of(b));
+    a.len() == b.len()
+        && a.iter().zip(&b).all(|(p, q)| p.name == q.name && p.min.to_bits() == q.min.to_bits() && p.max.to_bits() == q.max.to_bits())
+}
+
+fn region_mask(ranges: &[abi::RuleRange]) -> Vec<ExprStep> {
+    let mut mask = Vec::new();
+    for r in region_of(ranges) {
+        let part = match (r.min.is_finite(), r.max.is_finite()) {
+            (false, false) => continue,
+            (true, false) => field_expr(&r.name),
+            (false, true) => ramp_expr(&r.name, r.max + 0.15, r.max - 0.15),
+            (true, true) => mul_expr(ramp_expr(&r.name, r.min - 0.15, r.min + 0.15), ramp_expr(&r.name, r.max + 0.15, r.max - 0.15)),
+        };
+        mask = mul_expr(mask, part);
+    }
+    mask
+}
+
+fn hinge(rows: &[(&[abi::RuleRange], f64, f64)], field: &str) -> Option<f64> {
+    let (mut lo, mut hi) = (None, None);
+    for (ranges, _, _) in rows {
+        for r in ranges.iter().filter(|r| r.name == field) {
+            if r.min.is_finite() && !r.max.is_finite() {
+                lo = Some(lo.map_or(r.min, |v: f64| v.min(r.min)));
+            }
+            if r.max.is_finite() && !r.min.is_finite() {
+                hi = Some(hi.map_or(r.max, |v: f64| v.max(r.max)));
+            }
+        }
+    }
+    match (hi, lo) {
+        (Some(h), Some(l)) => Some((h + l) / 2.0),
+        (Some(h), None) => Some(h),
+        (None, Some(l)) => Some(l),
+        (None, None) => None,
+    }
+}
+
+fn climate_mask(ranges: &[abi::RuleRange], field: &str, hinge: Option<f64>) -> Vec<ExprStep> {
+    let Some(r) = ranges.iter().find(|r| r.name == field) else { return Vec::new() };
+    let (has_lo, has_hi) = (r.min.is_finite(), r.max.is_finite());
+    if !has_lo && !has_hi {
+        return Vec::new();
+    }
+    if has_lo && has_hi {
+        return mul_expr(
+            ramp_expr(field, r.min - EROSION_FADE * 0.5, r.min),
+            ramp_expr(field, r.max + EROSION_FADE * 0.5, r.max),
+        );
+    }
+    let at = hinge.unwrap_or(if has_lo { r.min } else { r.max });
+    if has_hi { ramp_expr(field, at, at - EROSION_FADE) } else { ramp_expr(field, at, at + EROSION_FADE) }
+}
+
+fn erosion_landforms(rules: &[BiomeRule], names: &Names) -> Vec<abi::Landform> {
+    struct Row {
+        biome: String,
+        height: f64,
+        width: f64,
+        ranges: Vec<abi::RuleRange>,
+    }
+    let mut rows = Vec::new();
+    for own in rules {
+        if own.name != own.biome {
+            continue;
+        }
+        let Some((height, width)) = (names.erosion)(&own.biome) else { continue };
+        if height <= 0.0 || width <= 0.0 {
+            continue;
+        }
+        let mut merged = (names.biome_rule)(&own.biome).cloned();
+        let ranges = match &mut merged {
+            Some(m) => {
+                merge(m, own);
+                std::mem::take(&mut m.ranges)
+            }
+            None => own.ranges.clone(),
+        };
+        rows.push(Row { biome: own.biome.clone(), height, width, ranges });
+    }
+    let mut used = vec![false; rows.len()];
+    let mut out = Vec::new();
+    for i in 0..rows.len() {
+        if used[i] {
+            continue;
+        }
+        let mut group = vec![i];
+        used[i] = true;
+        for j in i + 1..rows.len() {
+            if !used[j] && same_region(&rows[i].ranges, &rows[j].ranges) {
+                used[j] = true;
+                group.push(j);
+            }
+        }
+        let picked: Vec<_> = group.iter().map(|&n| (rows[n].ranges.as_slice(), rows[n].height, rows[n].width)).collect();
+        let hinge_t = hinge(&picked, "temperature");
+        let hinge_h = hinge(&picked, "humidity");
+        let climates: Vec<_> = group
+            .iter()
+            .map(|&n| mul_expr(climate_mask(&rows[n].ranges, "temperature", hinge_t), climate_mask(&rows[n].ranges, "humidity", hinge_h)))
+            .collect();
+        for (k, &n) in group.iter().enumerate() {
+            let climate = if climates[k].is_empty() {
+                let mut acc = Vec::new();
+                for (i, c) in climates.iter().enumerate() {
+                    if i != k && !c.is_empty() {
+                        acc = mul_expr(acc, invert_expr(c.clone()));
+                    }
+                }
+                acc
+            } else {
+                climates[k].clone()
+            };
+            out.push(abi::Landform {
+                name: rows[n].biome.clone(),
+                height: eroded_height(rows[n].height, rows[n].width),
+                mask: mul_expr(region_mask(&rows[n].ranges), climate),
+            });
+        }
+    }
+    out
 }
 
 /// The terrain a folded `entry_kind::TERRAIN` entry describes; missing names are `errors`.
@@ -309,6 +481,13 @@ pub fn build(dimension: &str, e: &Entry, names: &Names, errors: &mut Vec<String>
         match rule_defs.iter_mut().find(|r| r.name == edit.name) {
             Some(r) => merge(r, &edit),
             None => errors.push(format!("the terrain of {dimension} has no biome rule {} to edit", edit.name)),
+        }
+    }
+    for f in erosion_landforms(&rule_defs, names) {
+        if feature_defs.iter().any(|x| x.name == f.name) {
+            errors.push(format!("the terrain of {dimension} has two features named {}", f.name));
+        } else {
+            feature_defs.push(f);
         }
     }
 
@@ -1105,6 +1284,7 @@ mod tests {
             block: &|n| (n == "a:stone").then_some(1),
             biome: &|n| biomes.iter().position(|b| *b == n).map(|i| i as u32),
             biome_rule: &|_| None,
+            erosion: &|_| None,
         };
         let (t, errors) = ops.build(&names);
         (t.rules.iter().map(|r| r.biome).collect(), errors)
@@ -1145,6 +1325,7 @@ mod tests {
         let (t, errors) = base().push(t::RULE_EDITS, taller).build(&Names {
             block: &|_| Some(1),
             biome: &|n| (n == "a:desert").then_some(7),
+            erosion: &|_| None,
             biome_rule: &|_| None,
         });
         assert_eq!((t.rules[0].biome, t.rules[0].height, errors.len()), (7, (0, 99), 1), "a:plains is unknown here");
@@ -1165,6 +1346,7 @@ mod tests {
         let names = Names {
             block: &|n| Some(if n == "a:sand" { 2 } else { 1 }),
             biome: &|_| Some(0),
+            erosion: &|_| None,
             biome_rule: &|n| (n == "a:desert").then_some(&desert),
         };
         let (t, errors) = Ops::new()
@@ -1239,7 +1421,7 @@ mod tests {
             r.ranges = vec![abi::RuleRange { name: name.into(), min: 0.5, max: f64::INFINITY }];
             r
         };
-        let names = Names { block: &|_| Some(1), biome: &|_| Some(0), biome_rule: &|_| None };
+        let names = Names { block: &|_| Some(1), biome: &|_| Some(0), biome_rule: &|_| None, erosion: &|_| None };
         // `wet` is twice the humidity; `damp` uses `wet`; only `damp` is asked for.
         let (t, errors) = Ops::new()
             .push(t::FIELDS, field("wet", vec![by_name("humidity"), step(ek::CONST, 2 * ONE), step(ek::MUL, 0)]))

@@ -196,7 +196,8 @@ pub fn register(r: &mut Registry) {
         .tag("animals")
         .set(&TREES, 0.06)
         .set(&GRASS_COVER, 0.05)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
+        .erosion(120.0, 520.0);
     r.biome(&PEAKS)
         .surface("stone", "stone", 0)
         .tint(grass, 0x9aaa9a)
@@ -204,7 +205,8 @@ pub fn register(r: &mut Registry) {
         .tag("mountain")
         .tag("cold")
         .set(&TREES, 0.01)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
+        .erosion(160.0, 440.0);
     r.biome(&HIGHLANDS)
         .surface("grass", "dirt", 3)
         .tint(grass, 0x8fbb78)
@@ -214,7 +216,8 @@ pub fn register(r: &mut Registry) {
         .set(&TREES, 0.12)
         .set(&GRASS_COVER, 0.35)
         .set(&TALL_GRASS_COVER, 0.04)
-        .set(&TREE_KINDS, TreeKinds::from([("base:oak", 2), ("base:spruce", 1)]));
+        .set(&TREE_KINDS, TreeKinds::from([("base:oak", 2), ("base:spruce", 1)]))
+        .erosion(80.0, 680.0);
     r.biome(&SNOWY_PEAKS)
         .snows()
         .surface("snow", "snow", 3)
@@ -289,12 +292,6 @@ pub fn register(r: &mut Registry) {
                 - Expr::humidity() * Expr::value(0.18)
                 + Expr::field("base:surface_patch") * Expr::value(0.18),
         )
-        .field(
-            "base:rock_line",
-            Expr::fbm(0x85, 175.0, 3) * Expr::value(0.66)
-                + Expr::fbm(0x86, 37.0, 2) * Expr::value(0.34)
-                + Expr::field("base:surface_patch") * Expr::value(0.66),
-        )
         .field("base:surface_mountains", Expr::field("base:mountains") + Expr::field("base:biome_edge") * Expr::value(0.18))
         .field("base:surface_plains", Expr::field("base:plains") + Expr::field("base:biome_edge") * Expr::value(0.18))
         .landform(preset::continents(18.0))
@@ -315,23 +312,6 @@ pub fn register(r: &mut Registry) {
                     .ramp(0.25, 0.45)
                     .and(Expr::humidity().ramp(0.1, -0.05)),
             ),
-        )
-        .landform(
-            preset::mountains(160.0, 440.0).mask(
-                Expr::field("base:mountains").and(Expr::temperature().ramp(0.05, -0.45)),
-            ).named("peaks"),
-        )
-        .landform(
-            preset::mountains(120.0, 520.0).mask(
-                Expr::field("base:mountains")
-                    .and(Expr::temperature().ramp(0.05, -0.45).not())
-                    .and(Expr::temperature().ramp(0.05, 0.45).not()),
-            ).named("mountains"),
-        )
-        .landform(
-            preset::mountains(80.0, 680.0).mask(
-                Expr::field("base:mountains").and(Expr::temperature().ramp(0.05, 0.45)),
-            ).named("highlands"),
         )
         // Slight jittering so snow doesn't fall on visible contours
         .field(
@@ -407,29 +387,6 @@ pub fn register(r: &mut Registry) {
                     .field("base:surface_patch", ..-0.08)
                     .surface("snowy_grass", "dirt", 2)
                     .named(&format!("snow_patches_{i}")),
-            );
-    }
-    for i in 0..9 {
-        let lo = if i == 0 { f64::NEG_INFINITY } else { (i - 5) as f64 * 0.13 };
-        let hi = if i == 8 { f64::INFINITY } else { (i - 4) as f64 * 0.13 };
-        let line = 106 + i * 6;
-        let mountains = BiomeRule::new("mountains")
-            .field("base:surface_mountains", 0.45..)
-            .field("base:rock_line", lo..hi);
-        terrain = terrain
-            .rule(
-                mountains
-                    .clone()
-                    .named(&format!("exposed_rock_{i}"))
-                    .height(line..)
-                    .surface("stone", "stone", 0),
-            )
-            .rule(
-                mountains
-                    .named(&format!("thin_soil_{i}"))
-                    .height(line - 7..line)
-                    .field("base:surface_patch", 0.02..)
-                    .surface("coarse_dirt", "dirt", 1),
             );
     }
     terrain

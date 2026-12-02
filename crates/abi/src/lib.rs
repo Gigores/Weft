@@ -1343,6 +1343,7 @@ pub mod comp {
         pub const DEEP_BELOW: &str = "biome.deep_below";
         pub const BARE_ABOVE: &str = "biome.bare_above";
         pub const ICE: &str = "biome.ice";
+        pub const EROSION: &str = "biome.erosion";
         pub const TINTS: &str = "biome.tints";
     }
 
