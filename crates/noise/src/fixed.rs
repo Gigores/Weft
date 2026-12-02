@@ -219,7 +219,6 @@ fn isqrt(n: u32) -> u32 {
     root
 }
 
-#[allow(dead_code)]
 const SIN_Q: [i32; 257] = [
     0, 25, 50, 75, 101, 126, 151, 176, 201, 226, 251, 276, 301, 326, 351, 376, 401, 426, 451, 476, 501, 526, 551, 576, 601,
     626, 651, 675, 700, 725, 750, 774, 799, 824, 848, 873, 897, 922, 946, 971, 995, 1020, 1044, 1068, 1092, 1117, 1141, 1165,
@@ -236,21 +235,16 @@ const SIN_Q: [i32; 257] = [
     4091, 4092, 4093, 4094, 4095, 4095, 4096, 4096, 4096,
 ];
 
-#[allow(dead_code)]
 const GAUSS_Q: [i32; 65] = [
     4050, 3772, 3513, 3272, 3046, 2836, 2641, 2458, 2288, 2130, 1982, 1844, 1716, 1597, 1485, 1381, 1284, 1194, 1110, 1031, 958,
     890, 827, 767, 712, 661, 613, 568, 526, 488, 451, 418, 386, 357, 330, 304, 280, 258, 238, 218, 200, 184, 168, 154, 140, 128,
     116, 105, 95, 85, 76, 68, 60, 53, 46, 40, 34, 29, 24, 19, 15, 11, 7, 3, 0,
 ];
 
-#[allow(dead_code)]
 const TAU_Q: i32 = 25736;
-#[allow(dead_code)]
 const QUARTER: i32 = 6434;
-#[allow(dead_code)]
 const GAUSS_END: i32 = 9216;
 
-#[allow(dead_code)]
 fn sin_quarter(r: i32) -> i32 {
     let pos = r * 256;
     let idx = pos / QUARTER;
@@ -261,7 +255,6 @@ fn sin_quarter(r: i32) -> i32 {
     SIN_Q[idx as usize] + (SIN_Q[idx as usize + 1] - SIN_Q[idx as usize]) * frac / QUARTER
 }
 
-#[allow(dead_code)]
 fn sin_cos(angle: i32) -> (i32, i32) {
     let mut a = angle % TAU_Q;
     if a < 0 {
@@ -279,7 +272,6 @@ fn sin_cos(angle: i32) -> (i32, i32) {
     }
 }
 
-#[allow(dead_code)]
 fn gauss_weight(d2: i32) -> i32 {
     if d2 <= 0 {
         return GAUSS_Q[0];
@@ -293,7 +285,6 @@ fn gauss_weight(d2: i32) -> i32 {
     GAUSS_Q[idx] + (GAUSS_Q[idx + 1] - GAUSS_Q[idx]) * frac / GAUSS_END
 }
 
-#[allow(dead_code)]
 fn unit(x: i32, z: i32) -> (i32, i32) {
     let (mut x, mut z) = (x, z);
     let big = x.abs().max(z.abs());
@@ -402,7 +393,7 @@ fn hillside(at: &impl Fn(i32, i32) -> i32, x: i32, z: i32, base: i32, step: i32)
     (ux, uz, central.max(sided))
 }
 
-pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
+fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
     let height = height.clamp(0, 4096 * 16);
     let width = width.clamp(64, (1 << 20) - 1);
     if height == 0 {
@@ -443,5 +434,20 @@ pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
     delta -= magnitude * 65 / 100;
     let shore = (8 * 16).min(base);
     (base + delta).max(shore).max(0)
+}
+
+pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
+    let step = 4 * 16;
+    let (cx, fx) = div_floor(x, step);
+    let (cz, fz) = div_floor(z, step);
+    let x0 = cx * step;
+    let z0 = cz * step;
+    let mut h = [0; 4];
+    for i in 0..4i32 {
+        h[i as usize] = eroded(seed, x0 + step * (i & 1), z0 + step * (i >> 1), height, width);
+    }
+    let a = h[0] * (step - fx) + h[1] * fx;
+    let b = h[2] * (step - fx) + h[3] * fx;
+    (a * (step - fz) + b * fz) / (step * step)
 }
 

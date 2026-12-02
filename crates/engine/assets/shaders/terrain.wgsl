@@ -524,7 +524,7 @@ fn hillside(s: u32, x: i32, z: i32, height: i32, width: i32, base: i32, step: i3
     return vec3<i32>(up.x, up.y, max(central, sided));
 }
 
-fn erode(s: u32, x: i32, z: i32, height0: i32, width0: i32) -> i32 {
+fn eroded(s: u32, x: i32, z: i32, height0: i32, width0: i32) -> i32 {
     let height = clamp(height0, 0, 4096 * 16);
     let width = clamp(width0, 64, (1 << 20) - 1);
     if (height == 0) {
@@ -566,6 +566,21 @@ fn erode(s: u32, x: i32, z: i32, height0: i32, width0: i32) -> i32 {
     delta -= magnitude * 65 / 100;
     let shore = min(8 * 16, base);
     return max(max(base + delta, shore), 0);
+}
+
+fn erode(s: u32, x: i32, z: i32, height0: i32, width0: i32) -> i32 {
+    let step = 4 * 16;
+    let dx = div_floor(x, step);
+    let dz = div_floor(z, step);
+    let x0 = dx.x * step;
+    let z0 = dz.x * step;
+    var h: array<i32, 4>;
+    for (var i = 0; i < 4; i++) {
+        h[i] = eroded(s, x0 + step * (i & 1), z0 + step * (i >> 1), height0, width0);
+    }
+    let a = h[0] * (step - dx.y) + h[1] * dx.y;
+    let b = h[2] * (step - dx.y) + h[3] * dx.y;
+    return (a * (step - dz.y) + b * dz.y) / (step * step);
 }
 
 // The expression of `len` steps from word `at` at (x, z), as `server::terrain::Expr::eval`;
