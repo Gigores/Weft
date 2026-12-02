@@ -61,7 +61,10 @@ fn stone_from(range_height: f64) -> i32 {
 }
 
 fn peaks_at(name: Option<&str>, temp: impl std::ops::RangeBounds<f64>, from: i32, exposed: bool) -> BiomeRule {
-    let rule = BiomeRule::new("peaks").field("base:surface_mountains", MOUNTAIN_FIELD..).temperature(temp).height(from..);
+    let rule = BiomeRule::new("peaks")
+        .field("base:surface_mountains", MOUNTAIN_FIELD..)
+        .temperature(temp)
+        .height(from..);
     let rule = if exposed { rule.field("base:surface_patch", 0.0..) } else { rule };
     match name {
         Some(name) => rule.named(name),
@@ -409,7 +412,12 @@ pub fn register(r: &mut Registry) {
             .field("base:surface_mountains", MOUNTAIN_FIELD..)
             .field("base:alpine", cold..warm);
         terrain = terrain
-            .rule(alpine.clone().named(&format!("snow_line_{i}")).height(line..))
+            .rule(
+                alpine
+                    .clone()
+                    .named(&format!("snow_line_{i}"))
+                    .height(line..),
+            )
             .rule(
                 alpine
                     .height((line - band)..line)
@@ -428,8 +436,18 @@ pub fn register(r: &mut Registry) {
         .rule(peaks_at(Some("warm_exposed"), 0.15.., exposed(foot_relief()), true))
         .rule(peaks_at(Some("warm_rock"), 0.15.., stone_from(foot_relief()), false))
         .rule(mountain("highlands").temperature(0.15..))
-        .rule(mountain("snowy_plains").named("cold_valley").temperature(..-0.25).height(..exposed(peak_relief())))
-        .rule(mountain("taiga").named("cold_woods").temperature(..-0.05).height(..exposed(peak_relief())))
+        .rule(
+            mountain("snowy_plains")
+                .named("cold_valley")
+                .temperature(..-0.25)
+                .height(..exposed(peak_relief())),
+        )
+        .rule(
+            mountain("taiga")
+                .named("cold_woods")
+                .temperature(..-0.05)
+                .height(..exposed(peak_relief())),
+        )
         .rule(mountain("mountains"))
         .rule(
             BiomeRule::new("snowy_plains")

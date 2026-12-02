@@ -315,7 +315,11 @@ fn eroded_height(range_height: f64, scale: f64, strength: f64, gully_weight: f64
 }
 
 fn region_of(ranges: &[abi::RuleRange]) -> Vec<abi::RuleRange> {
-    let mut r: Vec<_> = ranges.iter().filter(|r| !climate_field(&r.name)).cloned().collect();
+    let mut r: Vec<_> = ranges
+        .iter()
+        .filter(|r| !climate_field(&r.name))
+        .cloned()
+        .collect();
     r.sort_by(|a, b| a.name.cmp(&b.name));
     r
 }
@@ -323,7 +327,9 @@ fn region_of(ranges: &[abi::RuleRange]) -> Vec<abi::RuleRange> {
 fn same_region(a: &[abi::RuleRange], b: &[abi::RuleRange]) -> bool {
     let (a, b) = (region_of(a), region_of(b));
     a.len() == b.len()
-        && a.iter().zip(&b).all(|(p, q)| p.name == q.name && p.min.to_bits() == q.min.to_bits() && p.max.to_bits() == q.max.to_bits())
+        && a.iter()
+            .zip(&b)
+            .all(|(p, q)| p.name == q.name && p.min.to_bits() == q.min.to_bits() && p.max.to_bits() == q.max.to_bits())
 }
 
 fn region_mask(ranges: &[abi::RuleRange]) -> Vec<ExprStep> {
@@ -333,9 +339,10 @@ fn region_mask(ranges: &[abi::RuleRange]) -> Vec<ExprStep> {
             (false, false) => continue,
             (true, false) => field_expr(&r.name),
             (false, true) => ramp_expr(&r.name, r.max + REGION_EDGE, r.max - REGION_EDGE),
-            (true, true) => {
-                mul_expr(ramp_expr(&r.name, r.min - REGION_EDGE, r.min + REGION_EDGE), ramp_expr(&r.name, r.max + REGION_EDGE, r.max - REGION_EDGE))
-            }
+            (true, true) => mul_expr(
+                ramp_expr(&r.name, r.min - REGION_EDGE, r.min + REGION_EDGE),
+                ramp_expr(&r.name, r.max + REGION_EDGE, r.max - REGION_EDGE),
+            ),
         };
         mask = mul_expr(mask, part);
     }
@@ -369,10 +376,7 @@ fn climate_mask(ranges: &[abi::RuleRange], field: &str, hinge: Option<f64>) -> V
         return Vec::new();
     }
     if has_lo && has_hi {
-        return mul_expr(
-            ramp_expr(field, r.min - EROSION_FADE * 0.5, r.min),
-            ramp_expr(field, r.max + EROSION_FADE * 0.5, r.max),
-        );
+        return mul_expr(ramp_expr(field, r.min - EROSION_FADE * 0.5, r.min), ramp_expr(field, r.max + EROSION_FADE * 0.5, r.max));
     }
     let at = hinge.unwrap_or(if has_lo { r.min } else { r.max });
     if has_hi { ramp_expr(field, at, at - EROSION_FADE) } else { ramp_expr(field, at, at + EROSION_FADE) }
@@ -420,7 +424,10 @@ fn erosion_landforms(rules: &[BiomeRule], names: &Names) -> Vec<abi::Landform> {
                 group.push(j);
             }
         }
-        let picked: Vec<_> = group.iter().map(|&n| (rows[n].ranges.as_slice(), rows[n].height, rows[n].scale)).collect();
+        let picked: Vec<_> = group
+            .iter()
+            .map(|&n| (rows[n].ranges.as_slice(), rows[n].height, rows[n].scale))
+            .collect();
         let hinge_t = hinge(&picked, "temperature");
         let hinge_h = hinge(&picked, "humidity");
         let climates: Vec<_> = group
