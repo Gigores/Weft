@@ -304,10 +304,15 @@ fn unit(x: i32, z: i32) -> (i32, i32) {
 }
 
 fn range_shape(seed: u32, x: i32, z: i32, width: i32) -> i32 {
-    let u = ((fbm(seed, x, z, width, 2).abs() * 2) * 3 / 2).min(ONE);
-    let u2 = u * u >> 12;
-    let u3 = u2 * u >> 12;
-    (ONE - 3 * u2 + 2 * u3).clamp(0, ONE)
+    let d = (fbm(seed, x, z, width, 2).abs() * 3).min(ONE);
+    let d2 = d * d >> 12;
+    let d3 = d2 * d >> 12;
+    let crest = (ONE - 3 * d2 + 2 * d3).clamp(0, ONE);
+    let along = fbm(seed.wrapping_add(1), x, z, (width * 139 / 80).max(1), 2);
+    let span = (along + ONE).clamp(0, ONE * 2) / 2;
+    let col = ONE * 2401 / 3773;
+    let factor = col + (ONE - col) * span / ONE;
+    (crest * factor) >> 12
 }
 
 fn ease_out(t: i32) -> i32 {

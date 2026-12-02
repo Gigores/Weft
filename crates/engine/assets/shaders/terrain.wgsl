@@ -428,7 +428,12 @@ fn range_shape(s: u32, x: i32, z: i32, width: i32) -> i32 {
     let d = min(abs(fbm(s, x, z, width, 2u)) * 3, ONE);
     let d2 = d * d >> 12u;
     let d3 = d2 * d >> 12u;
-    return clamp(ONE - 3 * d2 + 2 * d3, 0, ONE);
+    let crest = clamp(ONE - 3 * d2 + 2 * d3, 0, ONE);
+    let along = fbm(s + 1u, x, z, max(width * 139 / 80, 1), 2u);
+    let span = clamp(along + ONE, 0, ONE * 2) / 2;
+    let col = ONE * 2401 / 3773;
+    let factor = col + (ONE - col) * span / ONE;
+    return (crest * factor) >> 12u;
 }
 
 fn ease_out(t: i32) -> i32 {

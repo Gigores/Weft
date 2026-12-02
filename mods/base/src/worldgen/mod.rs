@@ -36,6 +36,25 @@ const SNOW_FLOOR: i32 = 165;
 const BAND: f64 = 0.1;
 /// Afaik no mountain gets higher than this so a climate whose snow line is above it has none
 const SNOW_TOP: i32 = SEA + 190;
+const SNOW_FINE: f64 = 0.1;
+fn peak_relief() -> f64 {
+    2.0 * ((SNOW_FLOOR - (SEA - 8)) as f64)
+}
+fn chain_relief() -> f64 {
+    peak_relief() * 1930.0 / 3773.0
+}
+fn foot_relief() -> f64 {
+    peak_relief() * 965.0 / 3773.0
+}
+
+fn band_blocks() -> i32 {
+    (LAPSE * BAND).round() as i32
+}
+fn shoulder(tall: f64) -> i32 {
+    let half = (SEA - 8) + (tall / 2.0) as i32;
+    let trees = (SEA - 8) + foot_relief() as i32;
+    half.min(trees)
+}
 
 fn snow_bands() -> Vec<(f64, f64, i32)> {
     let coldest = f64::from(SNOW_FLOOR - SNOW_LINE) / LAPSE;
@@ -194,19 +213,19 @@ pub fn register(r: &mut Registry) {
         .tint(foliage, 0x6da36b)
         .tag("mountain")
         .tag("animals")
-        .set(&TREES, 0.06)
-        .set(&GRASS_COVER, 0.05)
+        .set(&TREES, 0.02)
+        .set(&GRASS_COVER, 0.3)
+        .set(&TALL_GRASS_COVER, 0.03)
+        .set(&BOULDER_COVER, 0.03)
         .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
-        .erosion(120.0, 520.0);
+        .erosion(chain_relief(), 520.0);
     r.biome(&PEAKS)
         .surface("stone", "stone", 0)
         .tint(grass, 0x9aaa9a)
         .tint(foliage, 0x7d8f7c)
         .tag("mountain")
         .tag("cold")
-        .set(&TREES, 0.01)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
-        .erosion(160.0, 440.0);
+        .erosion(peak_relief(), 440.0);
     r.biome(&HIGHLANDS)
         .surface("grass", "dirt", 3)
         .tint(grass, 0x8fbb78)
@@ -216,8 +235,9 @@ pub fn register(r: &mut Registry) {
         .set(&TREES, 0.12)
         .set(&GRASS_COVER, 0.35)
         .set(&TALL_GRASS_COVER, 0.04)
-        .set(&TREE_KINDS, TreeKinds::from([("base:oak", 2), ("base:spruce", 1)]))
-        .erosion(80.0, 680.0);
+        .set(&BOULDER_COVER, 0.04)
+        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 2), ("base:oak", 1)]))
+        .erosion(foot_relief(), 680.0);
     r.biome(&SNOWY_PEAKS)
         .snows()
         .surface("snow", "snow", 3)
@@ -316,8 +336,8 @@ pub fn register(r: &mut Registry) {
         // Slight jittering so snow doesn't fall on visible contours
         .field(
             "base:alpine",
-            Expr::field("base:surface_temperature") + Expr::noise(400.0) * Expr::value(0.2) + Expr::noise(70.0) * Expr::value(0.1)
-                - Expr::humidity() * Expr::value(0.1),
+            Expr::field("base:surface_temperature") + Expr::noise(70.0) * Expr::value(SNOW_FINE)
+                - Expr::humidity() * Expr::value(SNOW_FINE),
         )
         // Biomes bring their climate and surface; rules only add where else they must hold.
         .rule(
@@ -369,36 +389,86 @@ pub fn register(r: &mut Registry) {
                 .surface("dirt", "dirt", 2)
                 .height(..SEA),
         );
+    let band = band_blocks();
     let mut terrain = terrain;
     for (i, (cold, warm, line)) in snow_bands().into_iter().enumerate() {
         let alpine = BiomeRule::new("snowy_peaks")
             .field("base:surface_mountains", 0.45..)
             .field("base:alpine", cold..warm);
         terrain = terrain
+            .rule(alpine.clone().named(&format!("snow_line_{i}")).height(line..))
             .rule(
                 alpine
-                    .clone()
-                    .named(&format!("snow_line_{i}"))
-                    .height(line..),
-            )
-            .rule(
-                alpine
-                    .height(line - 1..line)
-                    .field("base:surface_patch", ..-0.08)
+                    .height((line - band)..line)
+                    .field("base:surface_patch", ..0.0)
                     .surface("snowy_grass", "dirt", 2)
                     .named(&format!("snow_patches_{i}")),
             );
     }
+    let rock = |tall: f64| shoulder(tall) - band;
     terrain
         .rule(
             BiomeRule::new("peaks")
+                .named("peaks_exposed")
                 .field("base:surface_mountains", 0.45..)
-                .temperature(..-0.05),
+                .temperature(..-0.05)
+                .field("base:surface_patch", 0.0..)
+                .height(rock(peak_relief())..),
+        )
+        .rule(
+            BiomeRule::new("peaks")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(..-0.05)
+                .height(shoulder(peak_relief())..),
+        )
+        .rule(
+            BiomeRule::new("peaks")
+                .named("temperate_exposed")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(-0.05..0.15)
+                .field("base:surface_patch", 0.0..)
+                .height(rock(chain_relief())..),
+        )
+        .rule(
+            BiomeRule::new("peaks")
+                .named("temperate_rock")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(-0.05..0.15)
+                .height(shoulder(chain_relief())..),
+        )
+        .rule(
+            BiomeRule::new("peaks")
+                .named("warm_exposed")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(0.15..)
+                .field("base:surface_patch", 0.0..)
+                .height(rock(foot_relief())..),
+        )
+        .rule(
+            BiomeRule::new("peaks")
+                .named("warm_rock")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(0.15..)
+                .height(shoulder(foot_relief())..),
         )
         .rule(
             BiomeRule::new("highlands")
                 .field("base:surface_mountains", 0.45..)
                 .temperature(0.15..),
+        )
+        .rule(
+            BiomeRule::new("snowy_plains")
+                .named("cold_valley")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(..-0.25)
+                .height(..rock(peak_relief())),
+        )
+        .rule(
+            BiomeRule::new("taiga")
+                .named("cold_woods")
+                .field("base:surface_mountains", 0.45..)
+                .temperature(..-0.05)
+                .height(..rock(peak_relief())),
         )
         .rule(BiomeRule::new("mountains").field("base:surface_mountains", 0.45..))
         .rule(
