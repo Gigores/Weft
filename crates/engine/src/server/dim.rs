@@ -1047,12 +1047,12 @@ impl Dim {
                 }
             }
         }
-        for (add, part, footprint) in changes {
+        for (add, part, footprint) in &changes {
             for &o in footprint.iter() {
                 let at = p + o;
                 let mut other = self.space(space_id).layout(at).clone();
                 let placed = part.in_cell(o);
-                if add {
+                if *add {
                     other.covers.push(placed);
                 } else {
                     other.covers.retain(|v| *v != placed);
@@ -1115,10 +1115,15 @@ impl Dim {
                 }
             }
         }
+        let added = changes
+            .iter()
+            .filter_map(|(add, part, _)| add.then_some(part.state));
         if old == state {
+            if old != AIR && layout != had {
+                self.refresh_growth(space_id, c, p, added);
+            }
             return Some(old);
         }
-        let now = self.time;
         let space = self.space_mut(space_id);
         space.changes.push((p, state));
         space.modified.insert(cp);
@@ -1133,13 +1138,21 @@ impl Dim {
         // flowing, a plant without support drops, whoever set it.
         space.queue_cell(p);
         space.grid.block_changed(c, p, old, state);
+        self.refresh_growth(space_id, c, p, added);
+        Some(old)
+    }
+
+    fn refresh_growth(&mut self, space_id: u64, c: &'static Content, p: IVec3, added: impl Iterator<Item = u32>) {
+        let now = self.time;
+        let space = self.space_mut(space_id);
         let from = space.growing_at.unwrap_or(now);
         // What may now happen with time: here, from now on, to the block it covers or uncovers,
         // and around a block that spreads.
         space.growth.remove(&p);
         self.consider(space_id, c, p, from);
         self.consider(space_id, c, p - IVec3::Y, from);
-        if let Some(sp) = c.states[state as usize].spread {
+        for state in added {
+            let Some(sp) = c.states[state as usize].spread else { continue };
             for dy in sp.min.y..=sp.max.y {
                 for dz in sp.min.z..=sp.max.z {
                     for dx in sp.min.x..=sp.max.x {
@@ -1148,7 +1161,6 @@ impl Dim {
                 }
             }
         }
-        Some(old)
     }
 
     /// Resolves a cell address for callers without a selected piece.
@@ -4149,10 +4161,16 @@ impl Dim {
                 }
             }
         }
+        let mut last_ask = None;
         out.retain(|(chance, _)| {
             chance.cond.is_none_or(|cond| {
-                let ask = self.ask_at(space_id, p, chance.part);
-                crate::conditions::may_server(self, space_id, c, cond, &ask)
+                if last_ask
+                    .as_ref()
+                    .is_none_or(|(part, _)| *part != chance.part)
+                {
+                    last_ask = Some((chance.part, self.ask_at(space_id, p, chance.part)));
+                }
+                crate::conditions::may_server(self, space_id, c, cond, &last_ask.as_ref().unwrap().1)
             })
         });
         out
