@@ -1429,24 +1429,28 @@ pub fn stack_name(lang: &Lang, input: Option<&crate::input::Input>, stack: weft_
 pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::ItemStack) -> Vec<text::Span> {
     let gray = lang.color("color.tooltip_dim").map(|c| c >> 8);
     let name = text::Name::Item(stack.item);
+    let stack = crate::stack::for_client(stack);
     let mut out = stack_name(lang, Some(input), stack);
     let line = |template: &str, args: &[text::Arg], own: Option<u32>, out: &mut Vec<text::Span>| {
         let mut cx = text::Ctx::new(lang, Some(input));
         cx.subject = Some(text::Subject { stack, own });
-        let break_at = out.len();
-        out.push(text::Span::text("\n", None));
-        let start = out.len();
-        text::format(template, args, &cx, out);
-        for s in &mut out[start..] {
+        let mut spans = Vec::new();
+        text::format(template, args, &cx, &mut spans);
+        let Some(first) = spans.first() else { return };
+        let mut newline = text::Span::text("\n", None);
+        // A line hidden as a whole leaves no empty line behind.
+        newline.when.extend(
+            first
+                .when
+                .iter()
+                .filter(|c| spans.iter().all(|s| s.when.contains(c)))
+                .cloned(),
+        );
+        out.push(newline);
+        for s in &mut spans {
             s.color = s.color.or(gray);
         }
-        // A line hidden as a whole leaves no empty line behind.
-        let first = out.get(start).map_or(Vec::new(), |s| s.when.clone());
-        let common: Vec<text::Cond> = first
-            .into_iter()
-            .filter(|c| out[start..].iter().all(|s| s.when.contains(c)))
-            .collect();
-        out[break_at].when = common;
+        out.extend(spans);
     };
     if !crate::content::fits_one_hand(content(), stack.item) {
         line(lang.get("tooltip.both_hands"), &[], None, &mut out);
@@ -1455,22 +1459,32 @@ pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::I
     let mut mods: Vec<_> = content().mods.iter().collect();
     mods.sort_by_key(|m| m.order);
     let group = |key: &str, own: Option<u32>, out: &mut Vec<text::Span>| {
-        if lang.has(key) {
+        let mut defined = lang.has(key);
+        if defined {
             line(lang.get(key), &[], own, out);
         }
         for m in &mods {
             let extra = format!("{key}.{}", m.id);
             if lang.has(&extra) {
+                defined = true;
                 line(lang.get(&extra), &[], own, out);
             }
         }
+        defined
     };
-    if let Some(key) = name.key(lang).map(|k| format!("{k}.tooltip")) {
-        group(&key, None, &mut out);
+    for key in name.keys().0 {
+        if group(&format!("{key}.tooltip"), None, &mut out) {
+            break;
+        }
     }
     // What a tag or component says of every item with it, its numbers from this one.
     let c = content();
-    for comp in c.components.of(crate::components::ITEM, stack.item) {
+    let stack_values = (stack.data != 0).then(|| crate::stack::get(stack.data));
+    let stored = stack_values
+        .iter()
+        .flat_map(|data| data.iter().map(|(comp, _)| *comp));
+    let item_values = c.components.of(crate::components::ITEM, stack.item);
+    for comp in item_values.chain(stored.filter(|&comp| !c.components.has(crate::components::ITEM, stack.item, comp))) {
         let key = text::lang_key("tagged", &c.components.names[comp as usize]);
         group(&key, Some(comp), &mut out);
     }

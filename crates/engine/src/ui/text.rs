@@ -341,13 +341,15 @@ impl<'a> Ctx<'a> {
 fn subject_value(name: &str, cx: &Ctx) -> Option<f32> {
     let subject = cx.subject?;
     let c = crate::content::try_content()?;
-    let (comp, field) = match name.strip_prefix("value") {
-        Some("") => (subject.own?, None),
-        Some(f) => (subject.own?, Some(f.strip_prefix('.')?)),
-        None => match name.rsplit_once('.') {
+    let (comp, field) = if name == "value" {
+        (subject.own?, None)
+    } else if let Some(field) = name.strip_prefix("value.") {
+        (subject.own?, Some(field))
+    } else {
+        match name.rsplit_once('.') {
             Some((comp, field)) if c.components.id(comp).is_some() => (c.components.id(comp)?, Some(field)),
             _ => (c.components.id(name)?, None),
-        },
+        }
     };
     let schema = c.components.schemas.get(comp as usize)?;
     let bytes = crate::stack::value(subject.stack.data, comp).or_else(|| {

@@ -81,7 +81,7 @@ What the part of a picture looks like is up to the files next to it:
 The same goes for the HUD's bars (`ui.icons(..)`, with `.from_right()` or `.dir(abi::ui_dir::UP)`) and for the fill of a progress bar. They have a direction of their own instead of a mirrored picture.
 
 ## Item tooltips
-Hovering an item or block shows its name, and `<name key>.tooltip` under it if the language has one.\
+Hovering an item or block shows its name and its `.tooltip` translation, if provided. The tooltip can have its own translation even if the name is generated.\
 The name line is white, the tooltip lines are gray by default (a color you set wins).\
 The same tooltip shows in the inventory, the creative list and the recipe viewer. A block's is
 `block.<modname>.<name>.tooltip`.
@@ -91,7 +91,7 @@ item.examplemod.ruby = Ruby
 item.examplemod.ruby.tooltip = A red gem that smelts {#ffe070}8{/} items.
 ```
 
-A new line is `\n`, or an indented line which continues the previous value on a new line:
+A new line is `\n`, or an indented line which continues the previous value on a new line. An empty translation contributes no line:
 ```
 block.examplemod.lamp.tooltip = Glows warmly.
     Does not burn.
