@@ -2552,6 +2552,7 @@ impl Dim {
                 continue;
             }
             let pos = place.map_or(e.pos, |t| t.to_local(e.pos));
+            let dims = e.dims(c);
             let nav = e.nav.as_mut().unwrap();
             let swimming = nav.swimming();
             let blocked = e.blocked || e.moved < 0.0001;
@@ -2597,10 +2598,10 @@ impl Dim {
             let precise = nav.end == Some(nav.target)
                 && (nav.target - pos).with_y(0.0).length_squared() < 0.06_f64.powi(2)
                 && (nav.target.y - pos.y).abs() < 0.15;
-            match super::path::steer(nav, pos, e.moves.step, e.blocked) {
+            match super::path::steer(nav, pos, dims, e.moves.step, e.blocked) {
                 _ if precise || nav.stuck > 40 => finish(e),
                 None if approximate => finish(e),
-                Some((delta, jump, terminal)) if delta.length_squared() > 1e-8 => {
+                Some((delta, jump, slow_down)) if delta.length_squared() > 1e-8 => {
                     let dir = delta.normalize();
                     let dir = [dir.x as f32, dir.z as f32];
                     let dir = place.map_or(dir, |t| {
@@ -2615,7 +2616,7 @@ impl Dim {
                     {
                         e.yaw = (-dir[0]).atan2(-dir[1]);
                     }
-                    let speed = if terminal {
+                    let speed = if slow_down {
                         let stride = c.game.entities[e.kind as usize].speed as f64 * crate::world::TICK;
                         if stride > 0.0 { nav.speed.min((delta.length() / stride) as f32) } else { nav.speed }
                     } else {
