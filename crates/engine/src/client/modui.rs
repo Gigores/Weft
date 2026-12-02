@@ -417,6 +417,8 @@ pub unsafe extern "C" fn ui_open(u: *mut abi::UiCtx, node: *const abi::UiNode) {
                     .equipment
                     .iter()
                     .filter(|e| e.group.flags & weft_abi::slot_flags::OFF_HAND == 0)
+                    .skip(n.slot as usize)
+                    .take(n.count as usize)
                 {
                     if let Some((g, first, _)) = def.and_then(|d| d.group(layout, &e.group.name)) {
                         let s = b.ui.add(
@@ -429,7 +431,7 @@ pub unsafe extern "C" fn ui_open(u: *mut abi::UiCtx, node: *const abi::UiNode) {
                 id
             }
             uk::SLOT => {
-                // A group's slots as its grid, or one of them; size and silhouette from the group.
+                // A window of a group's grid; the UI still refers to the original menu slots.
                 let c = crate::content::content();
                 let found = b
                     .menu
@@ -441,7 +443,7 @@ pub unsafe extern "C" fn ui_open(u: *mut abi::UiCtx, node: *const abi::UiNode) {
                         b.ui.open(Kind::Container { class: None }, style)
                     }
                     Some((g, first, count)) => {
-                        let cols = g.span(&c.game.player_layout).2;
+                        let cols = g.span(&c.game.player_layout).2.max(1);
                         let slot = |ui: &mut Ui, i: u32| {
                             let s = ui.add(
                                 Kind::Custom { tag: TAG_SLOT, data: (first + i) as u64 },
@@ -449,21 +451,16 @@ pub unsafe extern "C" fn ui_open(u: *mut abi::UiCtx, node: *const abi::UiNode) {
                             );
                             ui.nodes[s].icon = g.background.clone();
                         };
-                        if n.slot != u32::MAX {
-                            let id = b.ui.open(Kind::Container { class: None }, style);
-                            slot(b.ui, n.slot.min(count.saturating_sub(1)));
-                            id
-                        } else {
-                            let id = b.ui.open(Kind::Container { class: None }, style);
-                            for row in 0..count.div_ceil(cols) {
-                                b.ui.open(Kind::Container { class: None }, Style::row());
-                                for i in row * cols..(row * cols + cols).min(count) {
-                                    slot(b.ui, i);
-                                }
-                                b.ui.close();
+                        let id = b.ui.open(Kind::Container { class: None }, style);
+                        let end = n.slot.saturating_add(n.count).min(count);
+                        for start in (n.slot..end).step_by(cols as usize) {
+                            b.ui.open(Kind::Container { class: None }, Style::row());
+                            for i in start..start.saturating_add(cols).min(end) {
+                                slot(b.ui, i);
                             }
-                            id
+                            b.ui.close();
                         }
+                        id
                     }
                 }
             }

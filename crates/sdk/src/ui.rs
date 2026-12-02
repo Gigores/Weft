@@ -525,18 +525,20 @@ impl Ui {
 
     /// Every slot of the menu's group `name` (`MenuBuilder::group`), laid out as its grid.
     pub fn group(&mut self, name: &str) {
-        self.group_slot_raw(name, u32::MAX)
+        self.group_slots(name, 0, u32::MAX)
     }
 
     /// Only slot `i` of group `name`, for layouts that place a group's slots apart.
     pub fn group_slot(&mut self, name: &str, i: u32) {
-        self.group_slot_raw(name, i)
+        self.group_slots(name, i, 1)
     }
 
-    fn group_slot_raw(&mut self, name: &str, i: u32) {
+    /// Up to `count` slots of a menu group from `first`, laid out as a grid.
+    pub fn group_slots(&mut self, name: &str, first: u32, count: u32) {
         let mut n = node(k::SLOT, S::default());
         n.class = Str::new(name);
-        n.slot = i;
+        n.slot = first;
+        n.count = count;
         self.leaf(n)
     }
 
@@ -562,7 +564,15 @@ impl Ui {
 
     /// The player's equipment slots of a menu with `.equipment()`, in a column.
     pub fn equipment(&mut self) {
-        self.leaf(node(k::EQUIPMENT, S::default()))
+        self.equipment_slots(0, u32::MAX)
+    }
+
+    /// Up to `count` equipment slots from `first`, in a column.
+    pub fn equipment_slots(&mut self, first: u32, count: u32) {
+        let mut n = node(k::EQUIPMENT, S::default());
+        n.slot = first;
+        n.count = count;
+        self.leaf(n)
     }
 
     /// The arrow of a menu that makes recipes (`.recipes(..)` on the menu): clicking
