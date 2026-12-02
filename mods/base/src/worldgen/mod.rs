@@ -577,6 +577,7 @@ static TREE_SITES: Feature = Feature::named("trees");
 
 /// The test dimension: flat, bounded in height, nothing else.
 pub fn flat(g: &mut Gen) {
+    g.biomes().fill(PLAINS.id() as u16);
     let BlockPos { y: oy, .. } = g.origin();
     for y in 0..16usize {
         let wy = oy + y as i32;
