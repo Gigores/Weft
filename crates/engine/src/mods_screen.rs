@@ -63,13 +63,6 @@ struct Row {
     entry: Option<IndexMod>,
 }
 
-fn version_of(m: &IndexMod, sha: &str) -> String {
-    m.builds
-        .iter()
-        .find(|b| b.sha256 == sha)
-        .map_or_else(|| "?".into(), |b| b.version.clone())
-}
-
 impl ModsScreen {
     fn rows(&self, cx: &BuildCx, tab: Tab, dir: &std::path::Path, cache: &std::path::Path) -> Vec<Row> {
         let index = mod_index::index().unwrap_or_default();
@@ -77,16 +70,15 @@ impl ModsScreen {
         let entry = |id: &str| index.iter().find(|m| m.id == id).cloned();
         let state_of = |m: &IndexMod| match (have.iter().find(|h| h.0 == m.id), m.fitting()) {
             (Some((_, sha)), fit) => {
-                State::Installed { have: version_of(m, sha), newer: fit.filter(|b| &b.sha256 != sha).map(|b| b.version.clone()) }
+                let installed = m.builds.iter().find(|b| &b.sha256 == sha);
+                let state = State::Installed {
+                    have: installed.map_or_else(|| "?".into(), |b| b.version.clone()),
+                    newer: fit.filter(|b| &b.sha256 != sha).map(|b| b.version.clone()),
+                };
+                (state, installed.map(|b| b.verified))
             }
-            (None, Some(b)) => State::Get { version: b.version.clone() },
-            (None, None) => State::Incompatible,
-        };
-        let verified = |m: &IndexMod| {
-            let sha = have.iter().find(|h| h.0 == m.id).map(|h| h.1.clone());
-            sha.and_then(|s| m.builds.iter().find(|b| b.sha256 == s))
-                .or(m.fitting())
-                .map(|b| b.verified)
+            (None, Some(b)) => (State::Get { version: b.version.clone() }, Some(b.verified)),
+            (None, None) => (State::Incompatible, None),
         };
         let removable = |id: &str| have.iter().any(|h| h.0 == id);
         match tab {
@@ -99,6 +91,10 @@ impl ModsScreen {
                     .iter()
                     .map(|m| {
                         let e = entry(&m.id);
+                        let (state, verified) = e
+                            .as_ref()
+                            .filter(|_| removable(&m.id))
+                            .map_or((State::Local, None), state_of);
                         let key = format!("mod.{}.authors", m.id);
                         let author = if cx.lang.has(&key) {
                             cx.lang.get(&key).to_string()
@@ -111,11 +107,8 @@ impl ModsScreen {
                             name: mod_name(cx.lang, &m.id),
                             author,
                             icon: crate::assets::texture_size(&icon).map(|_| icon),
-                            verified: e.as_ref().and_then(verified),
-                            state: e
-                                .as_ref()
-                                .filter(|_| removable(&m.id))
-                                .map_or(State::Local, state_of),
+                            verified,
+                            state,
                             removable: removable(&m.id),
                             toggle: true,
                             entry: e,
@@ -128,13 +121,14 @@ impl ModsScreen {
                         continue;
                     }
                     let e = entry(id);
+                    let (state, verified) = e.as_ref().map_or((State::Local, None), state_of);
                     rows.push(Row {
                         id: id.clone(),
                         name: text::plain(e.as_ref().map_or(id.as_str(), |e| e.name.as_str())),
                         author: e.as_ref().map(|e| e.author.clone()).unwrap_or_default(),
                         icon: e.as_ref().and_then(|e| mod_index::icon(cache, e)),
-                        verified: e.as_ref().and_then(verified),
-                        state: e.as_ref().map_or(State::Local, state_of),
+                        verified,
+                        state,
                         removable: true,
                         toggle: true,
                         entry: e,
@@ -153,16 +147,19 @@ impl ModsScreen {
                                 .iter()
                                 .any(|t| t.to_lowercase().contains(&query))
                     })
-                    .map(|m| Row {
-                        id: m.id.clone(),
-                        name: text::plain(&m.name),
-                        author: m.author.clone(),
-                        icon: mod_index::icon(cache, m),
-                        verified: verified(m),
-                        state: state_of(m),
-                        removable: removable(&m.id),
-                        toggle: false,
-                        entry: Some(m.clone()),
+                    .map(|m| {
+                        let (state, verified) = state_of(m);
+                        Row {
+                            id: m.id.clone(),
+                            name: text::plain(&m.name),
+                            author: m.author.clone(),
+                            icon: mod_index::icon(cache, m),
+                            verified,
+                            state,
+                            removable: removable(&m.id),
+                            toggle: false,
+                            entry: Some(m.clone()),
+                        }
                     })
                     .collect()
             }
