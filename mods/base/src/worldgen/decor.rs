@@ -2,11 +2,9 @@ use crate::blocks::*;
 use weft_sdk::noise::*;
 use weft_sdk::*;
 
-use super::consts::*;
-use super::statics::*;
-use super::util::sphere;
+use base_api::consts::*;
+use base_api::tree_kind::*;
 
-static COVERED: Block = Block::named("core:covered");
 pub(super) fn plant_at(seed: u64, surface: BlockPos, biome: u32, ground: u32) -> u32 {
     if surface.y < SEA || FROZEN.on_biome(biome) || !PLANT_SOIL.on_block(ground) {
         return 0;
@@ -41,10 +39,8 @@ fn soil_plant(seed: u64, x: i32, z: i32, b: u32, h: u64, roll: f64) -> u32 {
 /// Plants and Clay after the terrain and trees filled the cube.
 pub fn decorate(g: &mut Gen) {
     let place_tall_grass = |g: &mut Gen, x, y, z| {
-        let upper = COVERED.with(&[("to", "down")]);
-        if y + 1 < 16 && g.get(x, y + 1, z) == 0 && upper != u32::MAX {
+        if y + 1 < 16 && g.get(x, y + 1, z) == 0 {
             g.set(x, y, z, TALL_TALL_GRASS.id());
-            g.set(x, y + 1, z, upper);
         } else {
             g.set(x, y, z, TALL_GRASS.id());
         }
@@ -150,7 +146,7 @@ pub fn decorate(g: &mut Gen) {
     }
 }
 pub fn place_boulder(s: &mut Plan, rng: &mut Rng, ox: i32, oy: i32, oz: i32, cells: &mut Vec<[i32; 3]>) {
-    for (dx, dy, dz) in sphere(1.5) {
+    for (dx, dy, dz) in base_api::util::sphere(1.5) {
         let pos = [ox + dx, oy + dy, oz + dz];
         let block = if rng.float() < 0.5 { COBBLESTONE.id() } else { MOSSY_COBBLESTONE.id() };
         s.put(pos, block);
@@ -158,30 +154,5 @@ pub fn place_boulder(s: &mut Plan, rng: &mut Rng, ox: i32, oy: i32, oz: i32, cel
     }
 }
 pub fn place_bush(s: &mut Plan, leaf: impl Fn(&mut Rng) -> u32, stem: u32) {
-    bush(&mut super::TreePlaceData::new(s), leaf, stem);
-}
-
-pub(super) fn bush(d: &mut super::TreePlaceData, leaf: impl Fn(&mut Rng) -> u32, stem: u32) {
-    let (x, y, z) = d.pos;
-    let rng = &mut d.rng;
-    let bush_size = {
-        let mut result = rng.float() + 0.7;
-        if result < 1.0 {
-            result = 1.0;
-        }
-        result
-    };
-    (d.place)(x, y, z, stem, false);
-    let mut place_ball = |mut rng: &mut Rng, ox, oy, oz, size| {
-        for (dx, dy, dz) in sphere(size) {
-            (d.place)(ox + dx, oy + dy, oz + dz, leaf(&mut rng), false);
-        }
-    };
-    place_ball(rng, x, y, z, bush_size);
-    if bush_size < 1.5 {
-        return;
-    }
-    let dx = x + (rng.float() * 2.0) as i32;
-    let dz = z + (rng.float() * 2.0) as i32;
-    place_ball(rng, dx, y, dz, bush_size - 0.5);
+    bush(&mut TreePlaceData::new(s), leaf, stem);
 }

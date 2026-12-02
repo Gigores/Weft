@@ -1,9 +1,9 @@
 use weft_sdk::*;
 
 use crate::items::{FLAMMABLE, FUEL};
-use crate::worldgen;
 
 pub use base_api::blocks::*;
+use base_api::tree_kind::*;
 
 /// What a cactus does to who touches it.
 pub static PRICKED: DamageCause = DamageCause::named("cactus");
@@ -572,13 +572,11 @@ pub fn register(r: &mut Registry) {
         .tint_kind(&tints::GRASS)
         .not_solid()
         .tab(&crate::tabs::NATURAL);
-    for (sapling, texture) in [
-        (&SAPLING, "sapling_oak"),
-        (&BIRCH_SAPLING, "sapling_birch"),
-        (&SPRUCE_SAPLING, "sapling_spruce"),
-        (&BUSH_SAPLING, "sapling_bush"),
-        (&RASPBERRY_SAPLING, "sapling_raspberry"),
-        (&SNOWBERRY_SAPLING, "sapling_snowberry"),
+
+    for (sapling, texture, tree_kind, shape) in [
+        (&SAPLING, "sapling_oak", "oak", ""),
+        (&BIRCH_SAPLING, "sapling_birch", "birch", ""),
+        (&SPRUCE_SAPLING, "sapling_spruce", "spruce", "cone"),
     ] {
         r.block(sapling)
             .sound_group("grass")
@@ -586,9 +584,26 @@ pub fn register(r: &mut Registry) {
             .plant()
             .needs_below("#plant_soil")
             .grows(470.0, 9)
-            .on_grow(move |e| worldgen::grow_tree(e.world(), e.pos().to_array(), sapling))
+            .on_grow(move |e| {
+                base_api::tree_kind::grow_tree(e.world(), e.pos().to_array(), sapling, TreeKind::kind("base", tree_kind).shape(shape))
+            })
             .tab(&crate::tabs::NATURAL);
     }
+    for (sapling, texture, bush_kind, has_berries) in [
+        (&BUSH_SAPLING, "sapling_bush", "bush", false),
+        (&RASPBERRY_SAPLING, "sapling_raspberry", "raspberry", true),
+        (&SNOWBERRY_SAPLING, "sapling_snowberry", "snowberry", true),
+    ] {
+        r.block(sapling)
+            .sound_group("grass")
+            .texture(texture)
+            .plant()
+            .needs_below("#plant_soil")
+            .grows(470.0, 9)
+            .on_grow(move |e| base_api::tree_kind::grow_bush(e.world(), e.pos().to_array(), sapling, bush_kind, has_berries))
+            .tab(&crate::tabs::NATURAL);
+    }
+
     r.block(&SUGAR_CANE)
         .sound_group("grass")
         .texture("reeds")
@@ -893,7 +908,7 @@ pub fn register(r: &mut Registry) {
 fn till_soil(u: &mut ItemUse) -> bool {
     let w = u.world();
     let Some((pos, _)) = u.target_block() else { return false };
-    if !TILLABLE.on_block(w.block(pos)) || !w.set_block(pos, FARMLAND.id()) {
+    if w.block(pos.above()) == 0 || !TILLABLE.on_block(w.block(pos)) || !w.set_block(pos, FARMLAND.id()) {
         return false;
     }
     if !w.creative(u.entity()) {
