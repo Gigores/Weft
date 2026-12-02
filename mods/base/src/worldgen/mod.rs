@@ -5,6 +5,7 @@
 mod decor;
 pub mod statics;
 use decor::*;
+use statics::{HIGHLANDS, PEAKS};
 
 use base_api::consts::*;
 use base_api::util::*;
@@ -232,7 +233,7 @@ pub fn register(r: &mut Registry) {
         .set(&GRASS_COVER, 0.3)
         .set(&TALL_GRASS_COVER, 0.03)
         .set(&BOULDER_COVER, 0.03)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
+        .set(&TREE_KINDS, "base:spruce".to_string())
         .erosion(chain_relief(), 117.0, 0.22, 0.5);
     r.biome(&PEAKS)
         .surface("stone", "stone", 0)
@@ -251,7 +252,7 @@ pub fn register(r: &mut Registry) {
         .set(&GRASS_COVER, 0.35)
         .set(&TALL_GRASS_COVER, 0.04)
         .set(&BOULDER_COVER, 0.04)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 2), ("base:oak", 1)]))
+        .set(&TREE_KINDS, "base:spruce;2 base:oak;1".to_string())
         .erosion(foot_relief(), 153.0, 0.22, 0.5);
     r.biome(&SNOWY_PEAKS)
         .snows()
@@ -508,13 +509,12 @@ pub fn register(r: &mut Registry) {
             if COARSE_DIRT.is(s.read(s.pos().below())) {
                 return;
             }
-            let kind_id = TREE_KINDS.on_biome(s.biome()).unwrap_or_default();
-
-            let tree = TreeKind::pick_worldgen(s, kind_id);
-            if tree.is_none() {
-                return;
+            let kinds = TREE_KINDS
+                .on_biome(s.biome())
+                .unwrap_or_else(|| "base:oak".to_owned());
+            if let Some(tree) = TreeKind::pick_worldgen(s, kinds) {
+                place_tree(&mut TreePlaceData::new(s), tree);
             }
-            place_tree(&mut TreePlaceData::new(s), tree.unwrap());
         });
     r.scatter(&BOULDER_SITES)
         .impostor()
