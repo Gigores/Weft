@@ -758,6 +758,25 @@ pub fn register(r: &mut Registry) {
     stone(r, &BASALT_COLUMN)        .tag("rock_column")   .tag("rock_column/basalt")
         .top("basalt_column_top").bottom("basalt_column_top");
 
+    // marble blockset
+    stone(r, &MARBLE)
+        // .drops("basalt_cobblestone", 1)
+        .tag("stone")
+        .tag("smooth_stone")
+        .tag("stone_ore_replaceables")
+        .tag("rock")
+        .tag("rock/marble");
+    generate_shapes(r, &MARBLE);
+    stone(r, &MARBLE_COBBLESTONE)
+        .tag("stone")
+        .tag("cobblestone")
+        .tag("cobblestone/marble");
+    generate_shapes(r, &MARBLE_COBBLESTONE);
+    stone(r, &MOSSY_MARBLE_COBBLESTONE)
+        .tag("mossy_cobblestone")
+        .tag("mossy_cobblestone/marble");
+    generate_shapes(r, &MOSSY_MARBLE_COBBLESTONE);
+
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);

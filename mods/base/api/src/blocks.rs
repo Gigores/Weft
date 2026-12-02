@@ -152,3 +152,8 @@ pub static BASALT_TILES: Block = Block::named("base:basalt_tiles");
 pub static CRACKED_BASALT_TILES: Block = Block::named("base:cracked_basalt_tiles");
 pub static MOSSY_BASALT_TILES: Block = Block::named("base:mossy_basalt_tiles");
 pub static BASALT_COLUMN: Block = Block::named("base:basalt_column");
+
+// marble blockset
+pub static MARBLE: Block = Block::named("base:marble");
+pub static MARBLE_COBBLESTONE: Block = Block::named("base:marble_cobblestone");
+pub static MOSSY_MARBLE_COBBLESTONE: Block = Block::named("base:mossy_marble_cobblestone");
