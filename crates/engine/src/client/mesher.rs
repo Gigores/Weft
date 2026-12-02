@@ -265,11 +265,14 @@ fn draw_block(
                     let neighbor = &c.states[ns as usize];
                     let same = info.flags & bf::CULL_SAME != 0 && neighbor.block == info.block;
                     if ctm.hides(neighbor.flags, ns)
-                        || ((same || neighbor.layer == RenderLayer::Opaque)
+                        || ((same || neighbor.layer != RenderLayer::Translucent)
                             && !ctm.is_open(ns)
                             && neighbor.random_transform == crate::content::RandomTransform::NONE
                             && ctm.model_source(ns).is_none()
-                            && face_covered(bx, dir, looks.drawn(ns, neighbor).boxes))
+                            && face_covered(bx, dir, looks.drawn(ns, neighbor).boxes, |tex| {
+                                let tex = tex & face::TEX_MASK;
+                                same || (!ctm.uses_texture(tex) && looks.opaque_box_texture(tex))
+                            }))
                     {
                         continue;
                     }
@@ -409,7 +412,7 @@ pub fn face_hidden(c: &Content, ctm: &super::ctm::Ctm, state: u32, neighbor: u32
     ctm.hides(n.flags, neighbor) || n.block == info.block && info.layer != RenderLayer::Opaque && info.flags & bf::CULL_SAME != 0
 }
 
-fn face_covered(bx: &crate::content::ModelBox, dir: usize, other: &[crate::content::ModelBox]) -> bool {
+fn face_covered(bx: &crate::content::ModelBox, dir: usize, other: &[crate::content::ModelBox], opaque: impl Fn(u32) -> bool) -> bool {
     let axis = dir / 2;
     let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
     let face = dir ^ 1;
@@ -417,6 +420,7 @@ fn face_covered(bx: &crate::content::ModelBox, dir: usize, other: &[crate::conte
         other.iter().filter(|b| {
             b.tilt.degrees == 0.0
                 && b.uv[face][0] > weft_abi::UV_NO_FACE[0]
+                && opaque(b.textures[face])
                 && if face % 2 == 0 { b.min[axis] == 0.0 } else { b.max[axis] == 1.0 }
         })
     };

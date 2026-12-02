@@ -648,6 +648,12 @@ impl Ctm {
         self.open.get(state as usize).is_some_and(|o| *o)
     }
 
+    pub fn uses_texture(&self, tex: u32) -> bool {
+        self.by_texture
+            .get(tex as usize)
+            .is_some_and(|&(_, count)| count != 0)
+    }
+
     /// The model a rule picks for the block at `(x, y, z)` in the cube, if any.
     #[inline]
     pub fn model(&self, c: &Content, n: &Neighborhood, x: i32, y: i32, z: i32, state: u32) -> Option<&[ModelBox]> {
