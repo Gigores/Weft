@@ -67,13 +67,26 @@ impl ModsScreen {
     fn rows(&self, cx: &BuildCx, tab: Tab, dir: &std::path::Path, cache: &std::path::Path) -> Vec<Row> {
         let index = mod_index::index().unwrap_or_default();
         let have = mod_index::installed(dir);
+        let c = crate::content::content();
+        let known_mods = || c.mods.iter().chain(crate::modloader::turned_off());
         let entry = |id: &str| index.iter().find(|m| m.id == id).cloned();
         let state_of = |m: &IndexMod| match (have.iter().find(|h| h.0 == m.id), m.fitting()) {
             (Some((_, sha)), fit) => {
-                let installed = m.builds.iter().find(|b| &b.sha256 == sha);
+                if known_mods().any(|o| {
+                    o.id == m.id
+                        && (o.source.parent() != Some(dir)
+                            || o.source
+                                .extension()
+                                .is_none_or(|e| !e.eq_ignore_ascii_case("zip")))
+                }) {
+                    return (State::Local, None);
+                }
+                let installed = m.build_by_hash(sha);
                 let state = State::Installed {
                     have: installed.map_or_else(|| "?".into(), |b| b.version.clone()),
-                    newer: fit.filter(|b| &b.sha256 != sha).map(|b| b.version.clone()),
+                    newer: fit
+                        .filter(|b| !b.sha256.eq_ignore_ascii_case(sha))
+                        .map(|b| b.version.clone()),
                 };
                 (state, installed.map(|b| b.verified))
             }
@@ -83,7 +96,6 @@ impl ModsScreen {
         let removable = |id: &str| have.iter().any(|h| h.0 == id);
         match tab {
             Tab::Installed => {
-                let c = crate::content::content();
                 let mut loaded: Vec<&crate::content::ModMeta> = c.mods.iter().collect();
                 loaded.sort_by_key(|m| m.order);
                 loaded.extend(crate::modloader::turned_off());
