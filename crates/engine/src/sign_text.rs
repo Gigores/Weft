@@ -16,6 +16,10 @@ use crate::ui::{Kind, Style, Ui, lang::Lang, render::UiRenderer, text};
 const LINES: usize = 4;
 const MAX_LINE: u32 = 100;
 
+fn sign_spans(value: &str, lang: &Lang) -> Vec<text::Span> {
+    text::rich(&format!("{{align:center}}{value}"), lang, None)
+}
+
 pub fn sanitize(lines: Vec<String>) -> String {
     lines
         .into_iter()
@@ -214,7 +218,7 @@ fn text_editor(ui: &mut Ui, cx: &BuildCx, edit: &Edit, state: u32, width: f32) {
                 );
             }
             let share = face.map_or([1.0, 1.0], |(_, _, _, share)| share);
-            let id = ui.text(text::rich(&value, cx.lang, None), "label");
+            let id = ui.text(sign_spans(&value, cx.lang), "label");
             ui.set_id(id, "sign_preview");
             ui.nodes[id].style = Style::default()
                 .size(board_w * share[0], board_h * share[1])
@@ -247,7 +251,7 @@ fn text_editor(ui: &mut Ui, cx: &BuildCx, edit: &Edit, state: u32, width: f32) {
                 && let Some(id) = top.ui.find("sign_preview")
                 && let Some(t) = top.ui.text_mut(id)
             {
-                t.spans = text::rich(&draft.value, &lang, None);
+                t.spans = sign_spans(&draft.value, &lang);
                 top.ui.dirty = true;
             }
         }));
@@ -462,7 +466,7 @@ pub fn boxes(client: &Client, ui: &mut UiRenderer, gpu: &mut dyn Backend, assets
         }
         let right = place.vector_to_world(turned(up.cross(normal))).as_vec3();
         let down = place.vector_to_world(turned(-up)).as_vec3();
-        let layout = text::layout(&text::rich(value, lang, None), &ui.font, None);
+        let layout = text::layout(&sign_spans(value, lang), &ui.font, None);
         let pixel = layout.fit(width, height) / 16.0;
         let origin = (center - cam.pos).as_vec3() - (right * layout.width + down * layout.height) * (pixel * 0.5);
         ui.load_images(gpu, assets, &layout);
