@@ -403,7 +403,7 @@ fn hillside(at: &impl Fn(i32, i32) -> i32, x: i32, z: i32, base: i32, step: i32)
     (ux, uz, central.max(sided))
 }
 
-fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
+fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32, scale: i32, gain: i32, gully: i32) -> i32 {
     let height = height.clamp(0, 4096 * 16);
     let width = width.clamp(64, (1 << 20) - 1);
     if height == 0 {
@@ -415,16 +415,18 @@ fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
     let (mut gx, mut gz) = (ux * 7 / 10, uz * 7 / 10);
     let mut fade = ((base - height / 2) * ONE / (height * 3 / 10).max(1)).clamp(-ONE, ONE);
     let mut mask = ease_out(smooth_start(slope_len, 2048));
-    let scale = (width * 45 / 200).max(32 * 16);
+    let scale = scale.clamp(1, 1 << 16);
+    let gain = gain.clamp(0, ONE * 4);
+    let gully = gully.clamp(0, ONE * 4);
     let mut cell = (scale * 7 / 10).max(4 * 16);
-    let mut strength = scale * 22 / 100;
+    let mut strength = (scale * gain) >> 12;
     let mut round_mul = 1i32;
     let mut delta = 0i32;
     let mut magnitude = 0i32;
     for _ in 0..5 {
         let (dirx, dirz) = unit(gx, gz);
         let (c, s) = stripes(seed, x, z, cell, dirx, dirz);
-        let faded = (fade * (ONE - mask) + (c >> 1) * mask) >> 12;
+        let faded = (fade * (ONE - mask) + ((c * gully) >> 12) * mask) >> 12;
         delta += faded * strength >> 12;
         magnitude += strength;
         fade = faded;
@@ -446,7 +448,7 @@ fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
     (base + delta).max(shore).max(0)
 }
 
-pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
+pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32, scale: i32, strength: i32, gully: i32) -> i32 {
     let step = 4 * 16;
     let (cx, fx) = div_floor(x, step);
     let (cz, fz) = div_floor(z, step);
@@ -454,10 +456,9 @@ pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
     let z0 = cz * step;
     let mut h = [0; 4];
     for i in 0..4i32 {
-        h[i as usize] = eroded(seed, x0 + step * (i & 1), z0 + step * (i >> 1), height, width);
+        h[i as usize] = eroded(seed, x0 + step * (i & 1), z0 + step * (i >> 1), height, width, scale, strength, gully);
     }
     let a = h[0] * (step - fx) + h[1] * fx;
     let b = h[2] * (step - fx) + h[3] * fx;
     (a * (step - fz) + b * fz) / (step * step)
 }
-

@@ -529,7 +529,7 @@ pub mod biome {
     pub static DEEP_BELOW: Component<i32, Biome> = Component::named(b::DEEP_BELOW);
     pub static BARE_ABOVE: Component<i32, Biome> = Component::named(b::BARE_ABOVE);
     pub static ICE: Component<Text, Biome> = Component::named(b::ICE);
-    pub static EROSION: Component<[f64; 2], Biome> = Component::named(b::EROSION);
+    pub static EROSION: Component<[f64; 5], Biome> = Component::named(b::EROSION);
     pub static TINTS: Component<Vec<abi::BiomeTint>, Biome> = Component::named(b::TINTS);
 }
 

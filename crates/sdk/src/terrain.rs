@@ -322,7 +322,15 @@ pub mod shape {
     }
 
     pub fn mountains(height: f64, width: f64) -> Expr {
-        Expr(vec![step(ek::X, 0), step(ek::Z, 0), Step { salt: salt::MOUNTAINS, b: q4(width), ..step(ek::ERODE, q4(height)) }])
+        let scale = (width * 45.0 / 200.0).max(32.0);
+        Expr(vec![
+            step(ek::X, 0),
+            step(ek::Z, 0),
+            step(ek::CONST, q4(scale)),
+            step(ek::CONST, q12(0.22)),
+            step(ek::CONST, q12(0.5)),
+            Step { salt: salt::MOUNTAINS, b: q4(width), ..step(ek::ERODE, q4(height)) },
+        ])
     }
 
     pub fn plateaus(height: f64, size: f64, step: f64) -> Expr {
