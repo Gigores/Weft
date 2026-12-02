@@ -190,41 +190,45 @@ fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
     true
 }
 
+fn generate_shapes(r: &mut Registry, block: &'static Block) {
+    return;
+    r.stairs(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.slabs(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.vertical_slabs(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.beams(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.eighths(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+}
+
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
     // Any block of any mod tagged so comes in these too.
-    r.tag(
-        "has_shapes",
-        &[
-            "base:stone",
-            // "base:smooth_stone",
-            "base:stone_bricks",
-            "base:cracked_stone_bricks",
-            "base:mossy_stone_bricks",
-            "base:cobblestone",
-            "base:mossy_cobblestone",
-            "base:sandstone",
-            "base:bricks",
-            "base:oak_planks",
-            "base:birch_planks",
-            "base:spruce_planks",
-        ],
-    );
-    r.stairs("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.slabs("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.vertical_slabs("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.beams("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.eighths("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
+    // r.tag(
+    //     "has_shapes",
+    //     &[
+    //         "base:stone",
+    //         // "base:smooth_stone",
+    //         "base:stone_bricks",
+    //         "base:cracked_stone_bricks",
+    //         "base:mossy_stone_bricks",
+    //         "base:cobblestone",
+    //         "base:mossy_cobblestone",
+    //         "base:sandstone",
+    //         "base:bricks",
+    //         "base:oak_planks",
+    //         "base:birch_planks",
+    //         "base:spruce_planks",
+    //     ],
+    // );
     r.condition(&GRASS_COVER, |ctx| {
         let Some(w) = ctx.world() else { return false };
         let frame = w.frame().unwrap_or(0);
@@ -240,18 +244,6 @@ pub fn register(r: &mut Registry) {
                 .into_iter()
                 .all(|block| liquid_of(block).is_none() && (NON_FULL_BLOCK.on_block(block) || AIR_LIKE.on_block(block)))
     });
-    stone(r, &STONE)
-        .drops("cobblestone", 1)
-        .tag("stone")
-        .tag("smooth_stone")
-        .tag("stone_ore_replaceables")
-        .tag("rock")
-        .tag("rock/stone");
-    stone(r, &COBBLESTONE)
-        .tag("stone")
-        .tag("cobblestone")
-        .tag("materials/stone");
-    stone(r, &MOSSY_COBBLESTONE);
     r.block(&DIRT)
         .sound_group("gravel")
         .hardness(0.5)
@@ -330,6 +322,7 @@ pub fn register(r: &mut Registry) {
         .hardness(0.8)
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING);
+    generate_shapes(r, &SANDSTONE);
     r.block(&SNOW)
         .sound_group("sand")
         .hardness(0.2)
@@ -407,6 +400,9 @@ pub fn register(r: &mut Registry) {
                 .set(&FLAMMABLE, 5)
                 .set(&FUEL, 300)
                 .tab(&crate::tabs::BUILDING);
+            if i == 0 {
+                generate_shapes(r, h);
+            }
         }
         glass(r, window)
             .tag("window")
@@ -692,15 +688,61 @@ pub fn register(r: &mut Registry) {
         .tag("bricks")
         // .tag("bricks/clay")
         .tab(&crate::tabs::BUILDING);
+    generate_shapes(r, &BRICKS);
+
+    // stone blockset
+    stone(r, &STONE)
+        .drops("cobblestone", 1)
+        .tag("stone")
+        .tag("smooth_stone")
+        .tag("stone_ore_replaceables")
+        .tag("rock")
+        .tag("rock/stone");
+    generate_shapes(r, &STONE);
+    stone(r, &COBBLESTONE)
+        .tag("stone")
+        .tag("cobblestone")
+        .tag("cobblestone/stone");
+    generate_shapes(r, &COBBLESTONE);
+    stone(r, &MOSSY_COBBLESTONE)
+        .tag("mossy_cobblestone")
+        .tag("mossy_cobblestone/stone");
+    generate_shapes(r, &MOSSY_COBBLESTONE);
     stone(r, &SMOOTH_STONE)        .tag("smooth_rock")   .tag("smooth_rock/stone");
     stone(r, &STONE_BRICKS)        .tag("bricks")        .tag("bricks/stone");
+    generate_shapes(r, &STONE_BRICKS);
     stone(r, &CRACKED_STONE_BRICKS).tag("cracked_bricks").tag("cracked_bricks/stone");
+    generate_shapes(r, &CRACKED_STONE_BRICKS);
     stone(r, &MOSSY_STONE_BRICKS)  .tag("mossy_bricks")  .tag("mossy_bricks/stone");
+    generate_shapes(r, &MOSSY_STONE_BRICKS);
     stone(r, &STONE_TILES)         .tag("tiles")         .tag("tiles/stone");
+    generate_shapes(r, &STONE_TILES);
     stone(r, &CRACKED_STONE_TILES) .tag("cracked_tiles") .tag("cracked_tiles/stone");
+    generate_shapes(r, &CRACKED_STONE_TILES);
     stone(r, &MOSSY_STONE_TILES)   .tag("mossy_tiles")   .tag("mossy_tiles/stone");
+    generate_shapes(r, &MOSSY_STONE_TILES);
     stone(r, &STONE_COLUMN)        .tag("rock_column")   .tag("rock_column/stone")
         .top("stone_column_top").bottom("stone_column_top");
+
+    // basalt blockset
+    stone(r, &BASALT)
+        .drops("basalt_cobblestone", 1)
+        .tag("stone")
+        .tag("smooth_stone")
+        .tag("stone_ore_replaceables")
+        .tag("rock")
+        .tag("rock/basalt");
+    generate_shapes(r, &BASALT);
+    stone(r, &BASALT_COBBLESTONE)
+        .tag("stone")
+        .tag("cobblestone")
+        .tag("cobblestone/basalt");
+    generate_shapes(r, &BASALT_COBBLESTONE);
+    stone(r, &MOSSY_BASALT_COBBLESTONE)
+        .tag("mossy_cobblestone")
+        .tag("mossy_cobblestone/basalt");
+    generate_shapes(r, &MOSSY_BASALT_COBBLESTONE);
+
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);

@@ -80,8 +80,8 @@ pub fn register(r: &mut Registry) {
         });
     r.recipe_kind(&WOODCUTTING).inputs(1, 1).outputs(1, 2);
     // A whole block is 8 eighths: a slab or a vertical slab 4, stairs 6, a beam 2.
-    r.shapeless(&WOODCUTTING, "#stairs/{m}", 1, &["#stairs_of/{m}"], 0)
-        .output("#beam/{m}", 1);
+    // r.shapeless(&WOODCUTTING, "#stairs/{m}", 1, &["#stairs_of/{m}"], 0)
+        // .output("#beam/{m}", 1);
     let cuts = [
         ("#slab_of/{m}", "#slab/{m}", 2),
         ("#vertical_slab_of/{m}", "#vertical_slab/{m}", 2),
@@ -96,7 +96,7 @@ pub fn register(r: &mut Registry) {
         ("#beam/{m}", "#eighth/{m}", 2),
     ];
     for (from, into, count) in cuts {
-        r.shapeless(&WOODCUTTING, into, count, &[from], 0);
+        // r.shapeless(&WOODCUTTING, into, count, &[from], 0);
     }
 }
 

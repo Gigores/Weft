@@ -17,18 +17,20 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "thruster", 1, &["iii", "frf", "iii"], &[('i', "#ingots/iron"), ('f', "furnace"), ('r', "redstone")]);
     r.shaped(C, "helm", 1, &[" s ", "sps", "ppp"], &[('s', "#stick"), ('p', "#planks")]);
     r.shaped(C, "music_player", 1, &["ppp", "pip", "ppp"], &[('p', "#planks"), ('i', "#ingots/iron")]);
+
     // Shapes and back, by eighths of a block with nothing lost: stairs 6, slabs 4, beams 2.
-    r.shaped(C, "#stairs/{m}", 4, &["# ", "##"], &[('#', "#stairs_of/{m}")]);
-    r.shapeless(C, "#stairs_of/{m}", 3, &["#stairs/{m}"; 4], 0);
-    r.shaped(C, "#slab/{m}", 6, &["###"], &[('#', "#slab_of/{m}")]);
-    r.shaped(C, "#slab_of/{m}", 1, &["#", "#"], &[('#', "#slab/{m}")]);
-    r.shapeless(C, "#vertical_slab/{m}", 1, &["#slab/{m}"], 0);
-    r.shapeless(C, "#slab/{m}", 1, &["#vertical_slab/{m}"], 0);
-    r.shaped(C, "#beam/{m}", 1, &["##"], &[('#', "#eighth/{m}")]);
-    r.shaped(C, "#slab/{m}", 1, &["##"], &[('#', "#beam/{m}")]);
-    r.shaped(C, "#vertical_slab/{m}", 1, &["#", "#"], &[('#', "#beam/{m}")]);
-    r.shaped(C, "#stairs/{m}", 1, &["# ", "##"], &[('#', "#beam/{m}")]);
-    r.shaped(C, "#eighth_of/{m}", 1, &["###", "# #", "###"], &[('#', "#eighth/{m}")]);
+    // r.shaped(C, "#stairs/{m}", 4, &["# ", "##"], &[('#', "#stairs_of/{m}")]);
+    // r.shapeless(C, "#stairs_of/{m}", 3, &["#stairs/{m}"; 4], 0);
+    // r.shaped(C, "#slab/{m}", 6, &["###"], &[('#', "#slab_of/{m}")]);
+    // r.shaped(C, "#slab_of/{m}", 1, &["#", "#"], &[('#', "#slab/{m}")]);
+    // r.shapeless(C, "#vertical_slab/{m}", 1, &["#slab/{m}"], 0);
+    // r.shapeless(C, "#slab/{m}", 1, &["#vertical_slab/{m}"], 0);
+    // r.shaped(C, "#beam/{m}", 1, &["##"], &[('#', "#eighth/{m}")]);
+    // r.shaped(C, "#slab/{m}", 1, &["##"], &[('#', "#beam/{m}")]);
+    // r.shaped(C, "#vertical_slab/{m}", 1, &["#", "#"], &[('#', "#beam/{m}")]);
+    // r.shaped(C, "#stairs/{m}", 1, &["# ", "##"], &[('#', "#beam/{m}")]);
+    // r.shaped(C, "#eighth_of/{m}", 1, &["###", "# #", "###"], &[('#', "#eighth/{m}")]);
+
     r.shaped(C, "woodcutter", 1, &[" i ", "###"], &[('i', "#ingots/iron"), ('#', "#planks")]);
     r.shaped(C, "crafting_table", 1, &["##", "##"], &[('#', "#planks")]);
     r.shaped(C, "furnace", 1, &["###", "# #", "###"], &[('#', "#cobblestone")]);
@@ -53,6 +55,7 @@ pub fn register(r: &mut Registry) {
     r.shapeless(S, "#cracked_bricks/{m}", 1, &["#bricks/{m}"], 200);
     r.shapeless(C, "#mossy_bricks/{m}", 1, &["#bricks/{m}", "moss"], 0);
     r.shapeless(S, "#smooth_rock/{m}", 1, &["#rock/{m}"], 200);
+    r.shapeless(C, "#mossy_cobblestone/{m}", 1, &["#cobblestone/{m}", "moss"], 0);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
@@ -87,9 +90,8 @@ pub fn register(r: &mut Registry) {
     }
 
     for (input, output, ticks) in
-        [("#sand", "glass", 200), ("#cobblestone", "stone", 200), ("#logs", "coal", 200), ("#clay", "bricks", 200)]
+        [("#sand", "glass", 200), ("#cobblestone/{m}", "#rock/{m}", 200), ("#logs", "coal", 200), ("#clay", "bricks", 200)]
     {
         r.shapeless(S, output, 1, &[input], ticks);
     }
-    r.shapeless(C, "mossy_cobblestone", 1, &["cobblestone", "moss"], 0);
 }

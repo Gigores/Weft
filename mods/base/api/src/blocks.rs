@@ -1,8 +1,5 @@
 use weft_sdk::Block;
 
-pub static STONE: Block = Block::named("base:stone");
-pub static COBBLESTONE: Block = Block::named("base:cobblestone");
-pub static MOSSY_COBBLESTONE: Block = Block::named("base:mossy_cobblestone");
 pub static DIRT: Block = Block::named("base:dirt");
 pub static COARSE_DIRT: Block = Block::named("base:coarse_dirt");
 pub static GRASS: Block = Block::named("base:grass");
@@ -55,14 +52,6 @@ pub static TORCH: Block = Block::named("base:torch");
 pub static LADDER: Block = Block::named("base:ladder");
 pub static GLOWSTONE: Block = Block::named("base:glowstone");
 pub static BRICKS: Block = Block::named("base:bricks");
-pub static SMOOTH_STONE: Block = Block::named("base:smooth_stone");
-pub static STONE_COLUMN: Block = Block::named("base:stone_column");
-pub static STONE_BRICKS: Block = Block::named("base:stone_bricks");
-pub static CRACKED_STONE_BRICKS: Block = Block::named("base:cracked_stone_bricks");
-pub static MOSSY_STONE_BRICKS: Block = Block::named("base:mossy_stone_bricks");
-pub static STONE_TILES: Block = Block::named("base:stone_tiles");
-pub static CRACKED_STONE_TILES: Block = Block::named("base:cracked_stone_tiles");
-pub static MOSSY_STONE_TILES: Block = Block::named("base:mossy_stone_tiles");
 pub static IRON_BLOCK: Block = Block::named("base:iron_block");
 pub static GOLD_BLOCK: Block = Block::named("base:gold_block");
 pub static DIAMOND_BLOCK: Block = Block::named("base:diamond_block");
@@ -137,3 +126,21 @@ pub static LARGE_SPRUCE_PLANKS: Block = Block::named("base:large_spruce_planks")
 pub static OAK_WINDOW: Block = Block::named("base:oak_window");
 pub static BIRCH_WINDOW: Block = Block::named("base:birch_window");
 pub static SPRUCE_WINDOW: Block = Block::named("base:spruce_window");
+
+// stone blockset
+pub static STONE: Block = Block::named("base:stone");
+pub static COBBLESTONE: Block = Block::named("base:cobblestone");
+pub static MOSSY_COBBLESTONE: Block = Block::named("base:mossy_cobblestone");
+pub static SMOOTH_STONE: Block = Block::named("base:smooth_stone");
+pub static STONE_COLUMN: Block = Block::named("base:stone_column");
+pub static STONE_BRICKS: Block = Block::named("base:stone_bricks");
+pub static CRACKED_STONE_BRICKS: Block = Block::named("base:cracked_stone_bricks");
+pub static MOSSY_STONE_BRICKS: Block = Block::named("base:mossy_stone_bricks");
+pub static STONE_TILES: Block = Block::named("base:stone_tiles");
+pub static CRACKED_STONE_TILES: Block = Block::named("base:cracked_stone_tiles");
+pub static MOSSY_STONE_TILES: Block = Block::named("base:mossy_stone_tiles");
+
+// basalt blockset
+pub static BASALT: Block = Block::named("base:basalt");
+pub static BASALT_COBBLESTONE: Block = Block::named("base:basalt_cobblestone");
+pub static MOSSY_BASALT_COBBLESTONE: Block = Block::named("base:mossy_basalt_cobblestone");
