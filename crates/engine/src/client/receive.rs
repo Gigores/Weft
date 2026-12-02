@@ -62,11 +62,20 @@ impl Client {
                 self.seed = seed;
                 self.reset_terrain(dim, fwd);
             }
-            ToClient::Welcome { player, vel, selected, flying } => {
+            ToClient::Welcome { player, vel, selected, flying, commands } => {
                 self.player_id = player;
                 self.player.vel = vel;
                 self.player.flying = flying;
                 self.selected = selected as usize;
+                self.server_commands = commands
+                    .into_iter()
+                    .filter_map(|(name, usage, level)| {
+                        let alts = crate::commands::parse_usage(&usage).ok()?;
+                        let mut cmd = crate::commands::CommandDef::new(&name, &usage, alts, None, false);
+                        cmd.level = level;
+                        Some(cmd)
+                    })
+                    .collect();
                 self.tick_accum = 0.0;
                 self.joined = true;
             }

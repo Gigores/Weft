@@ -300,6 +300,7 @@ pub struct ModDecl {
     pub id: Str,
     /// The crate version.
     pub version: Str,
+    pub side: ModSide,
     /// Mod ids this one must load after. Registration itself is parallel, this orders what it
     /// registers (entries, edits, hooks) after theirs.
     pub deps: Slice<Str>,
@@ -312,6 +313,16 @@ pub struct ModDecl {
 }
 
 unsafe impl Sync for ModDecl {}
+
+/// Where a mod's registrations are needed. Both sides include a local world's server.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModSide {
+    #[default]
+    Both,
+    Client,
+    Server,
+}
 
 // ---------------------------------------------------------------- components
 

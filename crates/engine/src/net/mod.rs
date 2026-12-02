@@ -430,7 +430,7 @@ messages! {
         /// Where to stream and draw the world while the player is still absent.
         PrepareJoin { dim: u32, pos: DVec3, seed: u64, look: [f32; 2] },
         /// The player has entered the prepared world and can now act.
-        Welcome { player: u64, vel: DVec3, selected: u32, flying: bool },
+        Welcome { player: u64, vel: DVec3, selected: u32, flying: bool, commands: Vec<(String, String, u32)> },
         /// `edit`: sent again because blocks in it changed (shown whole, at once), not loading.
         /// `frame`: the body it is a cube of, in that body's coordinates; 0 for the world.
         Cube { dim: u32, frame: u64, pos: IVec3, cube: Arc<Cube>, edit: bool },

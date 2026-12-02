@@ -159,8 +159,14 @@ impl Server {
         p.deaths = deaths;
         p.first_sync = true;
         log::info!("{} joined", p.identity.name);
+        let commands = c
+            .commands
+            .iter()
+            .filter(|cmd| !cmd.client)
+            .map(|cmd| (cmd.name.clone(), cmd.usage.clone(), cmd.level))
+            .collect();
         p.conn
-            .send(ToClient::Welcome { player: id, vel, selected, flying });
+            .send(ToClient::Welcome { player: id, vel, selected, flying, commands });
         let line = Msg::new("multiplayer.joined", vec![Arg::Text(p.identity.name.clone())]);
         let skin = p.skin.clone();
         let avatar = p.avatar.clone();

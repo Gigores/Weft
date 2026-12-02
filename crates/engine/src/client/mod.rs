@@ -922,6 +922,7 @@ pub struct Client {
     /// Names of the players online, for completion.
     pub players: Vec<String>,
     pub player_list: Vec<crate::net::PlayerListEntry>,
+    pub server_commands: Vec<crate::commands::CommandDef>,
     pub player_list_revision: u64,
     /// Lines this player sent, oldest first (chat history).
     pub sent: Vec<String>,
@@ -1278,6 +1279,7 @@ impl Client {
             last_click: None,
             players: Vec::new(),
             player_list: Vec::new(),
+            server_commands: Vec::new(),
             player_list_revision: 0,
             sent: Vec::new(),
             held_name: (ItemStack::EMPTY, Instant::now()),

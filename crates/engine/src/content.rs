@@ -931,6 +931,7 @@ pub struct PaletteDef {
 }
 
 pub struct ModMeta {
+    pub side: abi::ModSide,
     pub revision: u64,
     pub id: String,
     pub version: String,
@@ -1808,6 +1809,10 @@ fn debug_blocks(c: &Content, cube: glam::IVec3, blocks: &mut [u32]) {
 pub fn load_order(mods: &[ModMeta]) -> Vec<u32> {
     dependency_order(mods.len(), |i: usize, j: usize| {
         let (a, b) = (&mods[i], &mods[j]);
+        let shared = |m: &ModMeta| m.side == abi::ModSide::Both;
+        if shared(a) != shared(b) {
+            return shared(a);
+        }
         b.deps.contains(&a.id) || b.after.contains(&a.id) || a.before.contains(&b.id)
     })
 }
@@ -4235,6 +4240,7 @@ mod tests {
 
     fn meta(id: &str, deps: &[&str]) -> ModMeta {
         ModMeta {
+            side: abi::ModSide::Both,
             revision: 0,
             id: id.into(),
             version: "1".into(),

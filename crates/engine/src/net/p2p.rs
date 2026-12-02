@@ -17,7 +17,7 @@ use crate::settings::Settings;
 
 const ALPN: &[u8] = b"weft/1";
 // Peers must agree on deterministic terrain and weather as well as the wire format.
-const PROTOCOL: u32 = 32;
+const PROTOCOL: u32 = 33;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn runtime() -> &'static tokio::runtime::Runtime {
@@ -75,7 +75,7 @@ pub fn content_hash() -> u64 {
             h = weft_noise::fnv_step(h, b as u64);
         }
     };
-    for m in &c.mods {
+    for m in shared_mods() {
         eat(&m.id);
         eat(&m.version);
     }
@@ -121,12 +121,17 @@ pub fn content_hash() -> u64 {
 }
 
 fn mod_list() -> String {
-    crate::content::content()
-        .mods
-        .iter()
+    shared_mods()
         .map(|m| format!("{} {}", m.id, m.version))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn shared_mods() -> impl Iterator<Item = &'static crate::content::ModMeta> {
+    crate::content::content()
+        .mods
+        .iter()
+        .filter(|m| m.side == weft_abi::ModSide::Both)
 }
 
 fn relay_mode() -> RelayMode {

@@ -123,7 +123,7 @@ pub fn named(name: &str) -> Option<Box<dyn Screen>> {
         "core:mod_settings" => Box::new(ModSettings),
         "core:worlds" => Box::new(crate::saves::WorldSelect::default()),
         "core:create_world" => Box::new(crate::saves::CreateWorld::new()),
-        "core:chat" => Box::new(crate::game_screens::Chat::new("")),
+        "core:chat" => Box::new(crate::game_screens::Chat::new("", None)),
         "core:death" => Box::new(crate::game_screens::Death),
         "core:multiplayer" => Box::new(crate::net::screens::Multiplayer::default()),
         "core:resource_packs" => Box::new(crate::packs::ResourcePacks::default()),

@@ -443,7 +443,13 @@ mod tests {
     fn tags_follow_the_message_table() {
         for m in [
             ToClient::PrepareJoin { dim: 2, pos: DVec3::new(-5.5, 70.0, 3.0), seed: 7, look: [1.0, -0.5] },
-            ToClient::Welcome { player: 8, vel: DVec3::new(0.0, -12.0, 1.0), selected: 3, flying: false },
+            ToClient::Welcome {
+                player: 8,
+                vel: DVec3::new(0.0, -12.0, 1.0),
+                selected: 3,
+                flying: false,
+                commands: vec![("pvp".into(), "on | off".into(), 1)],
+            },
             ToClient::Died,
             ToClient::MenuUpdate { window: 4, through: 7, slots: vec![(3, ItemStack::new(1, 2))], cursor: None },
             ToClient::CloseMenu(4),

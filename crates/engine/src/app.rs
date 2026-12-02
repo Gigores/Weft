@@ -429,7 +429,7 @@ impl App {
         // Mods first: the engine's settings are `core:` configs like theirs.
         let off = modloader::off_file(&self.opts.run_dir, self.opts.automated);
         let core_assets = engine_assets(self.opts.dev);
-        let mods = modloader::load(&self.opts.mod_dirs, &self.opts.cache_dir, &off, &self.opts.mods_off, &core_assets)?;
+        let mods = modloader::load(&self.opts.mod_dirs, &self.opts.cache_dir, &off, &self.opts.mods_off, &core_assets, false)?;
         crate::config::set_automated(self.opts.automated);
         crate::config::load(&self.opts.run_dir);
         if self.opts.no_vsync {
@@ -2507,7 +2507,8 @@ fn world_keys(r: &mut Running) {
     if r.game.is_some() && r.screens.is_empty() {
         let command = r.input.pressed("core:command");
         if command || r.input.pressed("core:chat") {
-            r.open(Box::new(crate::game_screens::Chat::new(if command { "/" } else { "" })));
+            let client = r.game.as_ref().map(|g| &g.client);
+            r.open(Box::new(crate::game_screens::Chat::new(if command { "/" } else { "" }, client)));
             r.input.typed.clear();
         }
     }

@@ -926,6 +926,60 @@ pub struct RawGame {
     pub systems: Vec<(ModId, String, String, Callback)>,
 }
 
+impl RawGame {
+    /// Only shared mods may change registries whose ids or definitions both peers use.
+    pub fn allowed_on(&self, side: abi::ModSide) -> bool {
+        use abi::ModSide::*;
+        let Self {
+            entries,
+            world_ticks,
+            chat_format,
+            commands,
+            client_commands,
+            command_extensions,
+            client_frames,
+            after_init: _,
+            tooltips,
+            camera_frames,
+            packets,
+            command_permissions,
+            event_handlers,
+            systems,
+        } = self;
+        let branches_are_client = |want_client| {
+            command_extensions.iter().all(|(_, branch)| {
+                let CommandExtension::Branch { client, .. } = branch;
+                *client == want_client
+            })
+        };
+        match side {
+            Both => true,
+            Client => {
+                packets.is_empty()
+                    && entries
+                        .iter()
+                        .all(|e| matches!(e.kind, ek::SCREEN_PART | ek::HUD_ELEMENT | ek::KEY))
+                    && world_ticks.is_empty()
+                    && chat_format.is_none()
+                    && commands.is_empty()
+                    && command_permissions.is_empty()
+                    && event_handlers.is_empty()
+                    && systems.is_empty()
+                    && branches_are_client(true)
+            }
+            Server => {
+                packets.is_empty()
+                    && entries.is_empty()
+                    && client_commands.is_empty()
+                    && client_frames.is_empty()
+                    && tooltips.is_empty()
+                    && camera_frames.is_empty()
+                    && branches_are_client(false)
+            }
+        }
+    }
+}
+
 /// A spawning rule with its names resolved (see `abi::comp::spawn`).
 pub struct SpawnRule {
     pub entity: u32,

@@ -132,7 +132,7 @@ macro_rules! trace { ($($t:tt)*) => { $crate::__log_macro!($crate::abi::log_leve
 /// ```
 #[macro_export]
 macro_rules! declare_mod {
-    (deps: [$($dep:literal),* $(,)?], $(after: [$($after:literal),* $(,)?],)? $(before: [$($before:literal),* $(,)?],)? init: $init:path $(,)?) => {
+    (deps: [$($dep:literal),* $(,)?], $(after: [$($after:literal),* $(,)?],)? $(before: [$($before:literal),* $(,)?],)? $(side: $side:ident,)? init: $init:path $(,)?) => {
         #[unsafe(no_mangle)]
         pub extern "C" fn weft_mod() -> *const $crate::abi::ModDecl {
             static DEPS: &[$crate::abi::Str] = &[$($crate::abi::Str::new($dep)),*];
@@ -149,6 +149,7 @@ macro_rules! declare_mod {
                 abi_version: $crate::abi::ABI_VERSION,
                 id: $crate::abi::Str::new(env!("CARGO_CRATE_NAME")),
                 version: $crate::abi::Str::new(env!("CARGO_PKG_VERSION")),
+                side: $crate::declare_mod!(@side $($side)?),
                 deps: $crate::abi::Slice::new(DEPS),
                 after: $crate::abi::Slice::new(AFTER),
                 before: $crate::abi::Slice::new(BEFORE),
@@ -157,6 +158,8 @@ macro_rules! declare_mod {
             &DECL
         }
     };
+    (@side) => { $crate::abi::ModSide::Both };
+    (@side $side:ident) => { $crate::abi::ModSide::$side };
 }
 
 #[doc(hidden)]

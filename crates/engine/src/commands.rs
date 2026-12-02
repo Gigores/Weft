@@ -645,24 +645,28 @@ fn complete_selector(c: &Content, partial: &str, players: &[String]) -> Vec<Stri
     suggestions
 }
 
-pub fn complete(c: &Content, line: &str, players: &[String], permission: u32) -> Completion {
+pub fn complete(c: &Content, server: &[CommandDef], line: &str, players: &[String], permission: u32) -> Completion {
     let from = line.rfind(' ').map_or(0, |i| i + 1);
     let partial = &line[from..];
     let done: Vec<&str> = line[..from].split_whitespace().collect();
     let mut out = Completion { suggestions: Vec::new(), from, hint: String::new() };
+    let commands = c
+        .commands
+        .iter()
+        .filter(|d| d.client)
+        .chain(server)
+        .filter(|d| d.level <= permission);
     if done.is_empty() {
-        let mut names: Vec<String> = c
-            .commands
-            .iter()
-            .filter(|d| d.level <= permission)
+        let mut names: Vec<String> = commands
             .map(|d| d.name.clone())
             .filter(|n| n.starts_with(partial))
             .collect();
         names.sort();
+        names.dedup();
         out.suggestions = names;
         return out;
     }
-    let Some(cmd) = c.commands.iter().find(|d| d.name == done[0]) else { return out };
+    let Some(cmd) = commands.into_iter().find(|d| d.name == done[0]) else { return out };
     let typed = &done[1..];
     for alt in &cmd.alts {
         let here = Origin::default();
