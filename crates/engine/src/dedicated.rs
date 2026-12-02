@@ -21,6 +21,7 @@ pub fn run(opts: Options) -> Result<(), String> {
     if let Some(v) = opts.view {
         config::override_for_run("core:view_distance", &v.to_string());
     }
+    modloader::after_init(&opts.run_dir, true);
     let settings = Settings::new(&opts.run_dir);
 
     let name = opts.world.as_deref().unwrap_or("world");

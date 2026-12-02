@@ -124,6 +124,7 @@ pub static HOST: Host = Host {
     gizmo,
     gizmo_text,
     reg_client_frame,
+    reg_after_init,
     reg_camera_frame,
     client_pose_bone: crate::app::api::client_pose_bone,
     client_bone_position: crate::app::api::client_bone_position,
@@ -2612,6 +2613,11 @@ unsafe extern "C" fn reg_client_frame(r: *mut abi::Registrar, cb: Callback) {
         let r = reg(r);
         r.game.client_frames.push((r.owner, cb));
     }
+}
+
+unsafe extern "C" fn reg_after_init(r: *mut abi::Registrar, cb: Callback) {
+    let r = unsafe { reg(r) };
+    r.game.after_init.push((r.owner, cb));
 }
 
 unsafe extern "C" fn reg_camera_frame(r: *mut abi::Registrar, cb: Callback) {

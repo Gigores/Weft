@@ -441,6 +441,7 @@ impl App {
         if let Some(r) = &self.opts.renderer {
             crate::config::override_for_run("core:renderer", r);
         }
+        modloader::after_init(&self.opts.run_dir, false);
         let mut settings = Settings::new(&self.opts.run_dir);
         let icon = crate::assets::decode_png_file(&core_assets.join("icon.png"))
             .and_then(|(w, h, px)| winit::window::Icon::from_rgba(px, w, h).ok());

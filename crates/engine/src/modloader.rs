@@ -637,6 +637,14 @@ pub fn load(
     Ok(mods)
 }
 
+pub(crate) fn after_init(run_dir: &Path, dedicated: bool) {
+    let run_dir = run_dir.to_string_lossy();
+    for &(owner, callback) in &content::content().game.after_init {
+        let mut args = abi::AfterInitArgs { run_dir: abi::Str::new(&run_dir), dedicated: u32::from(dedicated) };
+        crate::host::invoke(owner, callback, &mut args);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

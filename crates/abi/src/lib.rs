@@ -4635,6 +4635,7 @@ pub struct Host {
     // ------------------------------------------------ client side and mod channels
     /// `ClientFrameArgs`, every frame on the client before input is handled; may drive the client.
     pub reg_client_frame: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
+    pub reg_after_init: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
     pub reg_camera_frame: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
     /// Moves a bone of what `entity` is or has on, for the next frame: radians about x, y, z, pixels, scale.
     pub client_pose_bone:
@@ -5897,6 +5898,12 @@ pub mod stack_flags {
 #[repr(C)]
 pub struct ClientFrameArgs {
     pub client: *mut ClientCtx,
+}
+
+#[repr(C)]
+pub struct AfterInitArgs {
+    pub run_dir: Str,
+    pub dedicated: u32,
 }
 
 /// `comp::item::CONDITION`: the model and the texture `stack` shows as, each left
