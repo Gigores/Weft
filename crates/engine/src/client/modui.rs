@@ -19,6 +19,14 @@ pub const TAG_CREATIVE: u32 = 12;
 /// Just an item icon, `data` = item id.
 pub const TAG_ICON: u32 = 13;
 
+fn add_slot(ui: &mut Ui, group: &crate::registry::GroupDef, slot: u32) {
+    let node = ui.add(
+        Kind::Custom { tag: TAG_SLOT, data: slot as u64 },
+        Style { w: Len::Px(group.size), h: Len::Px(group.size), ..Style::default() },
+    );
+    ui.nodes[node].icon = group.background.clone();
+}
+
 #[repr(C)]
 struct UiBuild<'a> {
     tag: u32,
@@ -413,20 +421,15 @@ pub unsafe extern "C" fn ui_open(u: *mut abi::UiCtx, node: *const abi::UiNode) {
                 let def = b.menu.and_then(|k| c.game.menus.get(k as usize));
                 let id = b.ui.open(Kind::Container { class: None }, style);
                 // The other hand has its own place in a screen (`ui.group`).
-                for e in layout
+                for (g, first, _) in layout
                     .equipment
                     .iter()
                     .filter(|e| e.group.flags & weft_abi::slot_flags::OFF_HAND == 0)
+                    .filter_map(|e| def?.group(layout, &e.group.name))
                     .skip(n.slot as usize)
                     .take(n.count as usize)
                 {
-                    if let Some((g, first, _)) = def.and_then(|d| d.group(layout, &e.group.name)) {
-                        let s = b.ui.add(
-                            Kind::Custom { tag: TAG_SLOT, data: first as u64 },
-                            Style { w: Len::Px(g.size), h: Len::Px(g.size), ..Style::default() },
-                        );
-                        b.ui.nodes[s].icon = g.background.clone();
-                    }
+                    add_slot(b.ui, g, first);
                 }
                 id
             }
@@ -444,19 +447,12 @@ pub unsafe extern "C" fn ui_open(u: *mut abi::UiCtx, node: *const abi::UiNode) {
                     }
                     Some((g, first, count)) => {
                         let cols = g.span(&c.game.player_layout).2.max(1);
-                        let slot = |ui: &mut Ui, i: u32| {
-                            let s = ui.add(
-                                Kind::Custom { tag: TAG_SLOT, data: (first + i) as u64 },
-                                Style { w: Len::Px(g.size), h: Len::Px(g.size), ..Style::default() },
-                            );
-                            ui.nodes[s].icon = g.background.clone();
-                        };
                         let id = b.ui.open(Kind::Container { class: None }, style);
                         let end = n.slot.saturating_add(n.count).min(count);
                         for start in (n.slot..end).step_by(cols as usize) {
                             b.ui.open(Kind::Container { class: None }, Style::row());
                             for i in start..start.saturating_add(cols).min(end) {
-                                slot(b.ui, i);
+                                add_slot(b.ui, g, first + i);
                             }
                             b.ui.close();
                         }
