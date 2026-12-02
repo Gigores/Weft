@@ -259,19 +259,22 @@ fn draw_block(
                     && bx.tilt.degrees == 0.0
                     && within
                     && if dir % 2 == 0 { bx.min[axis] == 0.0 } else { bx.max[axis] == 1.0 };
-                let (ns, nl) = (n.states[pidx(x + dx, y + dy, z + dz)], n.light[pidx(x + dx, y + dy, z + dz)]);
-                if ns != 0 && at_edge && !n.extras.contains_key(&pidx(x + dx, y + dy, z + dz)) {
+                let ni = pidx(x + dx, y + dy, z + dz);
+                let ns = n.states[ni];
+                if ns != 0 && at_edge && random_transform.is_none() && !n.extras.contains_key(&ni) {
                     let neighbor = &c.states[ns as usize];
                     let same = info.flags & bf::CULL_SAME != 0 && neighbor.block == info.block;
                     if ctm.hides(neighbor.flags, ns)
                         || ((same || neighbor.layer == RenderLayer::Opaque)
+                            && !ctm.is_open(ns)
+                            && neighbor.random_transform == crate::content::RandomTransform::NONE
                             && ctm.model_source(ns).is_none()
                             && face_covered(bx, dir, looks.drawn(ns, neighbor).boxes))
                     {
                         continue;
                     }
                 }
-                let fl = if at_edge && !dark_inside { light16(nl) } else { l };
+                let fl = if at_edge && !dark_inside { light16(n.light[ni]) } else { l };
                 let Some((corners, uv)) = box_face(bx, dir) else { continue };
                 let corners = corners.map(|p| random_transform.map_or(p, |m| m.transform_point3(p.into()).to_array()));
                 let corners = corners.map(|p| [p[0] + at[0], p[1] + at[1], p[2] + at[2]]);
