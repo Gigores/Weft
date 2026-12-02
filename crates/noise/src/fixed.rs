@@ -303,14 +303,19 @@ fn unit(x: i32, z: i32) -> (i32, i32) {
     ((x * ONE) / len, (z * ONE) / len)
 }
 
+const COL_RELIEF: i32 = 2401;
+const PEAK_FACE: i32 = 3773;
+const SUMMIT_ISOLATION: i32 = 139;
+const FACE_RUN: i32 = 80;
+
 fn range_shape(seed: u32, x: i32, z: i32, width: i32) -> i32 {
     let d = (fbm(seed, x, z, width, 2).abs() * 3).min(ONE);
     let d2 = d * d >> 12;
     let d3 = d2 * d >> 12;
     let crest = (ONE - 3 * d2 + 2 * d3).clamp(0, ONE);
-    let along = fbm(seed.wrapping_add(1), x, z, (width * 139 / 80).max(1), 2);
+    let along = fbm(seed.wrapping_add(1), x, z, (width * SUMMIT_ISOLATION / FACE_RUN).max(1), 2);
     let span = (along + ONE).clamp(0, ONE * 2) / 2;
-    let col = ONE * 2401 / 3773;
+    let col = ONE * COL_RELIEF / PEAK_FACE;
     let factor = col + (ONE - col) * span / ONE;
     (crest * factor) >> 12
 }

@@ -37,23 +37,37 @@ const BAND: f64 = 0.1;
 /// Afaik no mountain gets higher than this so a climate whose snow line is above it has none
 const SNOW_TOP: i32 = SEA + 190;
 const SNOW_FINE: f64 = 0.1;
+const PEAK_FACE: f64 = 3773.0;
+const CHAIN_FACE: f64 = 1930.0;
+const TREELINE_FACE: f64 = 965.0;
+const MOUNTAIN_FIELD: f64 = 0.45;
+
 fn peak_relief() -> f64 {
     2.0 * ((SNOW_FLOOR - (SEA - 8)) as f64)
 }
 fn chain_relief() -> f64 {
-    peak_relief() * 1930.0 / 3773.0
+    peak_relief() * CHAIN_FACE / PEAK_FACE
 }
 fn foot_relief() -> f64 {
-    peak_relief() * 965.0 / 3773.0
+    peak_relief() * TREELINE_FACE / PEAK_FACE
 }
 
 fn band_blocks() -> i32 {
     (LAPSE * BAND).round() as i32
 }
-fn shoulder(tall: f64) -> i32 {
-    let half = (SEA - 8) + (tall / 2.0) as i32;
-    let trees = (SEA - 8) + foot_relief() as i32;
-    half.min(trees)
+fn stone_from(range_height: f64) -> i32 {
+    let halfway = (SEA - 8) + (range_height / 2.0) as i32;
+    let treeline = (SEA - 8) + foot_relief() as i32;
+    halfway.min(treeline)
+}
+
+fn peaks_at(name: Option<&str>, temp: impl std::ops::RangeBounds<f64>, from: i32, exposed: bool) -> BiomeRule {
+    let rule = BiomeRule::new("peaks").field("base:surface_mountains", MOUNTAIN_FIELD..).temperature(temp).height(from..);
+    let rule = if exposed { rule.field("base:surface_patch", 0.0..) } else { rule };
+    match name {
+        Some(name) => rule.named(name),
+        None => rule,
+    }
 }
 
 fn snow_bands() -> Vec<(f64, f64, i32)> {
@@ -393,7 +407,7 @@ pub fn register(r: &mut Registry) {
     let mut terrain = terrain;
     for (i, (cold, warm, line)) in snow_bands().into_iter().enumerate() {
         let alpine = BiomeRule::new("snowy_peaks")
-            .field("base:surface_mountains", 0.45..)
+            .field("base:surface_mountains", MOUNTAIN_FIELD..)
             .field("base:alpine", cold..warm);
         terrain = terrain
             .rule(alpine.clone().named(&format!("snow_line_{i}")).height(line..))
@@ -405,72 +419,19 @@ pub fn register(r: &mut Registry) {
                     .named(&format!("snow_patches_{i}")),
             );
     }
-    let rock = |tall: f64| shoulder(tall) - band;
+    let exposed = |tall: f64| stone_from(tall) - band;
+    let mountain = |biome: &str| BiomeRule::new(biome).field("base:surface_mountains", MOUNTAIN_FIELD..);
     terrain
-        .rule(
-            BiomeRule::new("peaks")
-                .named("peaks_exposed")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(..-0.05)
-                .field("base:surface_patch", 0.0..)
-                .height(rock(peak_relief())..),
-        )
-        .rule(
-            BiomeRule::new("peaks")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(..-0.05)
-                .height(shoulder(peak_relief())..),
-        )
-        .rule(
-            BiomeRule::new("peaks")
-                .named("temperate_exposed")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(-0.05..0.15)
-                .field("base:surface_patch", 0.0..)
-                .height(rock(chain_relief())..),
-        )
-        .rule(
-            BiomeRule::new("peaks")
-                .named("temperate_rock")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(-0.05..0.15)
-                .height(shoulder(chain_relief())..),
-        )
-        .rule(
-            BiomeRule::new("peaks")
-                .named("warm_exposed")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(0.15..)
-                .field("base:surface_patch", 0.0..)
-                .height(rock(foot_relief())..),
-        )
-        .rule(
-            BiomeRule::new("peaks")
-                .named("warm_rock")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(0.15..)
-                .height(shoulder(foot_relief())..),
-        )
-        .rule(
-            BiomeRule::new("highlands")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(0.15..),
-        )
-        .rule(
-            BiomeRule::new("snowy_plains")
-                .named("cold_valley")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(..-0.25)
-                .height(..rock(peak_relief())),
-        )
-        .rule(
-            BiomeRule::new("taiga")
-                .named("cold_woods")
-                .field("base:surface_mountains", 0.45..)
-                .temperature(..-0.05)
-                .height(..rock(peak_relief())),
-        )
-        .rule(BiomeRule::new("mountains").field("base:surface_mountains", 0.45..))
+        .rule(peaks_at(Some("peaks_exposed"), ..-0.05, exposed(peak_relief()), true))
+        .rule(peaks_at(None, ..-0.05, stone_from(peak_relief()), false))
+        .rule(peaks_at(Some("temperate_exposed"), -0.05..0.15, exposed(chain_relief()), true))
+        .rule(peaks_at(Some("temperate_rock"), -0.05..0.15, stone_from(chain_relief()), false))
+        .rule(peaks_at(Some("warm_exposed"), 0.15.., exposed(foot_relief()), true))
+        .rule(peaks_at(Some("warm_rock"), 0.15.., stone_from(foot_relief()), false))
+        .rule(mountain("highlands").temperature(0.15..))
+        .rule(mountain("snowy_plains").named("cold_valley").temperature(..-0.25).height(..exposed(peak_relief())))
+        .rule(mountain("taiga").named("cold_woods").temperature(..-0.05).height(..exposed(peak_relief())))
+        .rule(mountain("mountains"))
         .rule(
             BiomeRule::new("snowy_plains")
                 .temperature(..)

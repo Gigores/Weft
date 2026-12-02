@@ -424,14 +424,19 @@ fn unit(x0: i32, z0: i32) -> vec2<i32> {
     return vec2<i32>((x * ONE) / len, (z * ONE) / len);
 }
 
+const COL_RELIEF: i32 = 2401;
+const PEAK_FACE: i32 = 3773;
+const SUMMIT_ISOLATION: i32 = 139;
+const FACE_RUN: i32 = 80;
+
 fn range_shape(s: u32, x: i32, z: i32, width: i32) -> i32 {
     let d = min(abs(fbm(s, x, z, width, 2u)) * 3, ONE);
     let d2 = d * d >> 12u;
     let d3 = d2 * d >> 12u;
     let crest = clamp(ONE - 3 * d2 + 2 * d3, 0, ONE);
-    let along = fbm(s + 1u, x, z, max(width * 139 / 80, 1), 2u);
+    let along = fbm(s + 1u, x, z, max(width * SUMMIT_ISOLATION / FACE_RUN, 1), 2u);
     let span = clamp(along + ONE, 0, ONE * 2) / 2;
-    let col = ONE * 2401 / 3773;
+    let col = ONE * COL_RELIEF / PEAK_FACE;
     let factor = col + (ONE - col) * span / ONE;
     return (crest * factor) >> 12u;
 }

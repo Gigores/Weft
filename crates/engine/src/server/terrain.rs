@@ -268,6 +268,7 @@ pub struct Names<'a> {
 }
 
 const EROSION_FADE: f64 = 0.5;
+const REGION_EDGE: f64 = 0.15;
 
 fn field_expr(name: &str) -> Vec<ExprStep> {
     vec![ExprStep { name: name.to_string(), ..step(ek::FIELD, 0) }]
@@ -303,8 +304,8 @@ fn climate_field(name: &str) -> bool {
     name == "temperature" || name == "humidity"
 }
 
-fn eroded_height(height: f64, width: f64) -> Vec<ExprStep> {
-    vec![step(ek::X, 0), step(ek::Z, 0), ExprStep { salt: salt::MOUNTAINS, b: q4(width), ..step(ek::ERODE, q4(height)) }]
+fn eroded_height(range_height: f64, ridge_spacing: f64) -> Vec<ExprStep> {
+    vec![step(ek::X, 0), step(ek::Z, 0), ExprStep { salt: salt::MOUNTAINS, b: q4(ridge_spacing), ..step(ek::ERODE, q4(range_height)) }]
 }
 
 fn region_of(ranges: &[abi::RuleRange]) -> Vec<abi::RuleRange> {
@@ -325,8 +326,10 @@ fn region_mask(ranges: &[abi::RuleRange]) -> Vec<ExprStep> {
         let part = match (r.min.is_finite(), r.max.is_finite()) {
             (false, false) => continue,
             (true, false) => field_expr(&r.name),
-            (false, true) => ramp_expr(&r.name, r.max + 0.15, r.max - 0.15),
-            (true, true) => mul_expr(ramp_expr(&r.name, r.min - 0.15, r.min + 0.15), ramp_expr(&r.name, r.max + 0.15, r.max - 0.15)),
+            (false, true) => ramp_expr(&r.name, r.max + REGION_EDGE, r.max - REGION_EDGE),
+            (true, true) => {
+                mul_expr(ramp_expr(&r.name, r.min - REGION_EDGE, r.min + REGION_EDGE), ramp_expr(&r.name, r.max + REGION_EDGE, r.max - REGION_EDGE))
+            }
         };
         mask = mul_expr(mask, part);
     }
