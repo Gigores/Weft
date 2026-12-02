@@ -220,6 +220,7 @@ pub fn register(r: &mut Registry) {
         (&GOLD_ORE, 32, 2, 7, 0.5),
         (&crate::redstone::REDSTONE_ORE, 16, 4, 8, 0.0),
         (&DIAMOND_ORE, 16, 1, 6, 0.5),
+        (&COPPER_ORE, 96, 5, 10, 0.0),
     ] {
         r.ore(ore)
             .y(i32::MIN, max_y)

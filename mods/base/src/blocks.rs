@@ -343,6 +343,14 @@ pub fn register(r: &mut Registry) {
         .tag("ores")
         .tag("ores/iron")
         .tab(&crate::tabs::NATURAL);
+    r.block(&COPPER_ORE)
+        .sound_group("stone")
+        .hardness(3.0)
+        .mined_by("pickaxe", tool_tier::STONE)
+        .drops("raw_copper", 2)
+        .tag("ores")
+        .tag("ores/copper")
+        .tab(&crate::tabs::NATURAL);
     r.block(&GOLD_ORE)
         .sound_group("stone")
         .hardness(3.0)
@@ -733,6 +741,12 @@ pub fn register(r: &mut Registry) {
         .hardness(5.0)
         .mined_by("pickaxe", tool_tier::STONE)
         .tag("ore_blocks/iron")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&COPPER_BLOCK)
+        .sound_group("stone")
+        .hardness(3.0)
+        .mined_by("pickaxe", tool_tier::STONE)
+        .tag("ore_blocks/copper")
         .tab(&crate::tabs::BUILDING);
     r.block(&GOLD_BLOCK)
         .sound_group("stone")
