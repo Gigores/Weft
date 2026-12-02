@@ -1835,6 +1835,7 @@ fn creative_tabs(
     raw: Vec<RawEntry>,
     items: &[ItemDef],
     item_names: &FxHashMap<String, u32>,
+    shapes: &[(String, String, String)],
     c: &Components,
     tables: &mut crate::entries::Tables,
     mod_name: &dyn Fn(ModId) -> String,
@@ -1907,6 +1908,27 @@ fn creative_tabs(
     for (m, list) in leftover {
         let name = format!("{}:misc", mods.get(m).map_or("core", |m| m.id.as_str()));
         tab(&mut tabs, &name, list[0]).items.extend(list);
+    }
+    let sources: FxHashMap<_, _> = shapes
+        .iter()
+        .filter_map(|(shape, source, _)| Some((*item_names.get(shape)?, *item_names.get(source)?)))
+        .collect();
+    for tab in tabs
+        .iter_mut()
+        .filter(|tab| tab.items.iter().any(|i| sources.contains_key(i)))
+    {
+        let order: FxHashMap<_, _> = tab
+            .items
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(index, item)| (item, index))
+            .collect();
+        tab.items
+            .sort_by_key(|item| match sources.get(item).and_then(|source| order.get(source)) {
+                Some(&index) => (index, true),
+                None => (order[item], false),
+            });
     }
     tabs.retain(|t| !t.items.is_empty());
     for t in tabs
@@ -2163,7 +2185,7 @@ pub fn freeze(
     let (item_liquid, containers) = item_containers(&item_defs, &liquids, &components, &mut errors);
     let (fluid_items, item_fluid) = fluid_items(&item_defs, &liquids, &components, &mut errors);
     let tabs = entries_of(&mut games, abi::entry_kind::CREATIVE_TAB);
-    let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &components, &mut tables, &mod_name, &mut errors);
+    let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &shapes, &components, &mut tables, &mod_name, &mut errors);
     let loot = freeze_loot(&mut games, &item_defs, &item_names, look, &mut tables, &mut conds, &mod_name, &mut errors);
     let stack_flags = collect_stack_flags(&decls, &components);
     let order_of = |m: ModId| mods.get(m.0 as usize).map_or(u32::MAX, |m| m.order);
