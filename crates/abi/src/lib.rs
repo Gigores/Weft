@@ -4541,8 +4541,8 @@ pub struct Host {
     pub menu_get: unsafe extern "C" fn(menu: *mut MenuCtx, slot: u32) -> ItemStack,
     pub menu_set: unsafe extern "C" fn(menu: *mut MenuCtx, slot: u32, stack: ItemStack),
 
-    /// Matches a grid against recipes of `kind`; returns the output stack (empty if none).
-    pub recipe_match: unsafe extern "C" fn(kind: Str, grid: *const ItemStack, width: u32, height: u32) -> ItemStack,
+    /// Matches a grid against recipes of `kind`; returns the recipe number + 1, or 0.
+    pub recipe_match: unsafe extern "C" fn(kind: Str, grid: Slice<ItemStack>, width: u32, height: u32) -> u32,
     /// Processing recipe for one input item: output stack, time written to `time_out`.
     pub recipe_process: unsafe extern "C" fn(kind: Str, input: u32, time_out: *mut u32) -> ItemStack,
     /// The first recipe of `kind` from number `from` on whose inputs (with counts) are all in

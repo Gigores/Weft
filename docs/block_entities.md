@@ -274,6 +274,7 @@ r.shapeless(&ALLOYING, "tin_ingot", 2, &["base:iron_ingot", "base:coal"], 100)
 A machine with several inputs finds its recipe from its slots:
 
 - `recipe_find(&KIND, &stacks)`: the first recipe whose inputs, with their counts, are all among the stacks.
+- `recipe_grid(&KIND, &stacks, width, height)` returns the first recipe matching a row-major crafting grid. Use `recipe_grid_output` for its main output.
 - `recipe.time()`: the time in ticks.
 - `recipe.outputs()`: its results as `(stack, chance)` pairs. A liquid's stack is its item, counted in millibuckets.
 - `recipe.value(&C)`: a value set with `.set`.

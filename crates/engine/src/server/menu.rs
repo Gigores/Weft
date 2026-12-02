@@ -1087,7 +1087,7 @@ pub(crate) fn craft_runs(
         .map(|s| if s.is_empty() { 0 } else { s.item })
         .collect();
     let mut cells = Vec::new();
-    let r = c
+    let (_, r) = c
         .game
         .match_grid(g.kind, &ids, g.cols, g.len / g.cols, &c.components, Some(&mut cells))?;
     let runs = cells

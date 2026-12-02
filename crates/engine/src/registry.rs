@@ -3069,7 +3069,7 @@ impl Game {
         h: u32,
         tags: &Components,
         mapping: Option<&mut Vec<Option<usize>>>,
-    ) -> Option<&Recipe> {
+    ) -> Option<(usize, &Recipe)> {
         let list = self.recipes.get(kind)?;
         let filled: Vec<usize> = (0..grid.len()).filter(|&i| grid[i] != 0).collect();
         let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
@@ -3088,7 +3088,7 @@ impl Game {
         let mapped = mapping.is_some();
         let mut scratch = Vec::new();
         let cells = mapping.unwrap_or(&mut scratch);
-        list.iter().find_map(|r| {
+        list.iter().enumerate().find_map(|(index, r)| {
             match &r.shaped {
                 Some((rw, rh, pattern)) => {
                     if *rw != bw || *rh != bh {
@@ -3129,7 +3129,7 @@ impl Game {
                     }
                 }
             }
-            Some(r)
+            Some((index, r))
         })
     }
 

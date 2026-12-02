@@ -781,8 +781,17 @@ impl Drop for PlayerInventoryBuilder<'_> {
     }
 }
 
+/// The first recipe matching this grid, including its shape and orientation.
+pub fn recipe_grid(kind: &RecipeKind, grid: &[ItemStack], width: u32, height: u32) -> Option<RecipeView> {
+    let number = unsafe { (host().recipe_match)(Str::new(kind.name()), abi::Slice::new(grid), width, height) };
+    number
+        .checked_sub(1)
+        .map(|index| RecipeView::at(kind.name(), index))
+}
+
+/// The main output of the first recipe matching this grid, or an empty stack.
 pub fn recipe_grid_output(kind: &RecipeKind, grid: &[ItemStack], width: u32, height: u32) -> ItemStack {
-    unsafe { (host().recipe_match)(Str::new(kind.name()), grid.as_ptr(), width, height) }
+    recipe_grid(kind, grid, width, height).map_or(ItemStack::EMPTY, |r| r.output_at(0).0)
 }
 
 /// Output and time of a processing recipe (smelting) for `input`.
@@ -2183,7 +2192,7 @@ impl DeclarationBuilder<'_> {
     }
 }
 
-/// One recipe of a kind, found by `recipe_find` (or shown by a kind's `layout`).
+/// One recipe of a kind, found by `recipe_find` or `recipe_grid`, or shown by a kind's `layout`.
 pub struct RecipeView {
     kind: String,
     index: u32,
@@ -2221,12 +2230,14 @@ impl RecipeView {
     /// Its results with their chances; a liquid's is its item by the millibucket.
     pub fn outputs(&self) -> Vec<(ItemStack, f32)> {
         (0..self.info().outputs)
-            .map(|i| {
-                let (mut s, mut chance) = (ItemStack::EMPTY, 1.0);
-                unsafe { (host().recipe_output)(Str::new(&self.kind), self.index, i, &mut s, &mut chance) };
-                (s, chance)
-            })
+            .map(|i| self.output_at(i))
             .collect()
+    }
+
+    fn output_at(&self, index: u32) -> (ItemStack, f32) {
+        let (mut stack, mut chance) = (ItemStack::EMPTY, 1.0);
+        unsafe { (host().recipe_output)(Str::new(&self.kind), self.index, index, &mut stack, &mut chance) };
+        (stack, chance)
     }
     /// What else one run of it gives this time, its pools rolled.
     pub fn roll(&self, w: &crate::World) -> Vec<ItemStack> {

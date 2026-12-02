@@ -1930,15 +1930,18 @@ unsafe extern "C" fn menu_set(m: *mut abi::MenuCtx, slot: u32, stack: ItemStack)
 
 // ---------------------------------------------------------------- lookups
 
-unsafe extern "C" fn recipe_match(kind: Str, grid: *const ItemStack, width: u32, height: u32) -> ItemStack {
+unsafe extern "C" fn recipe_match(kind: Str, grid: abi::Slice<ItemStack>, width: u32, height: u32) -> u32 {
     let kind = unsafe { kind.as_str() };
-    let cells: Vec<u32> = (0..(width * height) as usize)
-        .map(|i| unsafe { (*grid.add(i)).item })
+    let Some(count) = width.checked_mul(height) else { return 0 };
+    let Some(cells) = (unsafe { grid.as_slice() }).get(..count as usize) else { return 0 };
+    let ids: Vec<u32> = cells
+        .iter()
+        .map(|s| if s.is_empty() { 0 } else { s.item })
         .collect();
-    content()
-        .game
-        .match_grid(kind, &cells, width, height, &content().components, None)
-        .map_or(ItemStack::EMPTY, |r| r.result())
+    let c = content();
+    c.game
+        .match_grid(kind, &ids, width, height, &c.components, None)
+        .map_or(0, |(index, _)| index as u32 + 1)
 }
 
 fn recipe_at(kind: Str, recipe: u32) -> Option<&'static registry::Recipe> {
