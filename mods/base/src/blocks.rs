@@ -776,6 +776,21 @@ pub fn register(r: &mut Registry) {
         .tag("mossy_cobblestone")
         .tag("mossy_cobblestone/marble");
     generate_shapes(r, &MOSSY_MARBLE_COBBLESTONE);
+    stone(r, &SMOOTH_MARBLE)        .tag("smooth_rock")   .tag("smooth_rock/marble");
+    stone(r, &MARBLE_BRICKS)        .tag("bricks")        .tag("bricks/marble");
+    generate_shapes(r, &MARBLE_BRICKS);
+    stone(r, &CRACKED_MARBLE_BRICKS).tag("cracked_bricks").tag("cracked_bricks/marble");
+    generate_shapes(r, &CRACKED_MARBLE_BRICKS);
+    stone(r, &MOSSY_MARBLE_BRICKS)  .tag("mossy_bricks")  .tag("mossy_bricks/marble");
+    generate_shapes(r, &MOSSY_MARBLE_BRICKS);
+    stone(r, &MARBLE_TILES)         .tag("tiles")         .tag("tiles/marble");
+    generate_shapes(r, &MARBLE_TILES);
+    stone(r, &CRACKED_MARBLE_TILES) .tag("cracked_tiles") .tag("cracked_tiles/marble");
+    generate_shapes(r, &CRACKED_MARBLE_TILES);
+    stone(r, &MOSSY_MARBLE_TILES)   .tag("mossy_tiles")   .tag("mossy_tiles/marble");
+    generate_shapes(r, &MOSSY_MARBLE_TILES);
+    stone(r, &MARBLE_COLUMN)        .tag("rock_column")   .tag("rock_column/marble")
+        .top("marble_column_top").bottom("marble_column_top");
 
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
