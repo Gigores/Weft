@@ -346,10 +346,15 @@ fn subject_value(name: &str, cx: &Ctx) -> Option<f32> {
     } else if let Some(field) = name.strip_prefix("value.") {
         (subject.own?, Some(field))
     } else {
-        match name.rsplit_once('.') {
-            Some((comp, field)) if c.components.id(comp).is_some() => (c.components.id(comp)?, Some(field)),
-            _ => (c.components.id(name)?, None),
-        }
+        let id = |name: &str| {
+            c.components.id(name).or_else(|| {
+                let (namespace, path) = name.split_once('.')?;
+                c.components.id(&format!("{namespace}:{path}"))
+            })
+        };
+        name.rsplit_once('.')
+            .and_then(|(name, field)| id(name).map(|id| (id, Some(field))))
+            .or_else(|| id(name).map(|id| (id, None)))?
     };
     let schema = c.components.schemas.get(comp as usize)?;
     let bytes = crate::stack::value(subject.stack.data, comp).or_else(|| {

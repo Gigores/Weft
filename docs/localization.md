@@ -127,7 +127,7 @@ tagged.mymod.magic = {#ff60ff}Magical{/}
 ```
 `<name>` is the tag's or component's, with `.` for `:`.\
 `{value}` in it is that component's own number, `{value.field}` a field of it, and `/n` or `*n` scale it (`{value/200}`).\
-Anywhere in an item's tooltip `{value:food.hunger}` reads any component of the item by name. The stack's own value goes before its item's.\
+Anywhere in an item's tooltip `{value:food.hunger}` reads a component by name. The stack's own value goes before its item's. A namespaced component can use `{value:mymod:battery.stored}` or `{value:mymod.battery.stored}`.\
 Numbers come from the item, so nothing in the language file changes when a mod adds a stronger sword.
 
 A line all behind a condition (`{on_key:core:sneak}...{/on_key}`, `{if:..}`) leaves no empty line while hidden.\
