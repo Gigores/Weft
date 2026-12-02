@@ -3,16 +3,11 @@
 //pub mod consts;
 //mod decor;
 pub mod statics;
-//pub mod tree_algorythms;
-//pub mod tree_kinds;
 mod decor;
 use decor::*;
 
 use base_api::consts::*;
 use base_api::util::*;
-//use statics::*;
-//pub use tree_algorythms::grow_tree;
-//use tree_algorythms::register as register_trees;
 
 use weft_sdk::*;
 
@@ -59,7 +54,7 @@ fn snow_bands() -> Vec<(f64, f64, i32)> {
 pub fn register(r: &mut Registry) {
     add_tree(r, "base:oak", TreeKind::kind("base", "oak"));
     add_tree(r, "base:birch", TreeKind::kind("base", "birch"));
-    add_tree(r, "base:spruce", TreeKind::kind("base", "spruce"));
+    add_tree(r, "base:spruce", TreeKind::kind("base", "spruce").shape("cone"));
 
     // Tags say what a biome is (spawning, decoration and mods ask these, not names).
     let (grass, foliage, water) = (&tints::GRASS, &tints::FOLIAGE, &tints::WATER);

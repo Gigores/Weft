@@ -60,6 +60,7 @@ weft_sdk::abi::data! {
         pub leaves: String,
         pub hollow_log: String,
         pub wood: String,
+        pub shape: String,
     }
 }
 /// What a biome grows: tree kind names with weights.
@@ -74,17 +75,24 @@ impl TreeKind {
             leaves: format!("{namespace}:{block_kind}_leaves").to_string(),
             hollow_log: format!("{namespace}:{block_kind}_log_hollow").to_string(),
             wood: format!("{namespace}:{block_kind}_wood").to_string(),
+            shape: ""
         }
     }
 
     /// Creates a new TreeKind object.
     pub fn new(log: &str, leaves: &str, hollow_log: &str, wood: &str) -> TreeKind {
-        TreeKind { log: log.to_string(), leaves: leaves.to_string(), hollow_log: hollow_log.to_string(), wood: wood.to_string() }
+        TreeKind { log: log.to_string(), leaves: leaves.to_string(), hollow_log: hollow_log.to_string(), wood: wood.to_string(),shape: "" }
     }
 
     /// Creates a new TreeKind object, designed to be used inside of loops, for example.
     pub fn generated(log: String, leaves: String, hollow_log: String, wood: String) -> TreeKind {
-        TreeKind { log: log, leaves: leaves, hollow_log: hollow_log, wood: wood }
+        TreeKind { log: log, leaves: leaves, hollow_log: hollow_log, wood: wood,shape: "" }
+    }
+
+    /// Creates a new TreeKind object, designed to be used inside of loops, for example.
+    pub fn shape(self, shape: &str) -> TreeKind {
+        self.shape = shape.to_string();
+        self
     }
 
     /// Gets a random tree kind from a string. To be used during worldgen.
@@ -313,6 +321,20 @@ fn place_foliage(skeleton: &TreeSkeleton, d: &mut TreePlaceData, _height: u16, l
         }
     }
 }
+fn place_cone_foliage(d: &mut TreePlaceData, height: u16, leaves: u32) {
+    let (x, y, z) = d.pos;
+    for dy in 2..=(height as i32) + 1 {
+        let y = y + dy;
+        let r = if dy == (height as i32) + 1 { 0 } else { 1 + (((height as i32) + 1 - dy) % 3).min(2) };
+        for dz in -r..=r {
+            for dx in -r..=r {
+                if dx * dx + dz * dz <= r * r + 1 {
+                    (d.place)(x + dx, y, z + dz, leaves, false);
+                }
+            }
+        }
+    }
+}
 fn moss_on_side(side: Dir) -> u32 {
     let props: Vec<(&str, &str)> = Dir::ALL
         .iter()
@@ -469,7 +491,12 @@ fn place_tree_impl(data: &mut TreePlaceData, allow_stump: bool, kind: TreeKind) 
         return;
     }
     let skeleton = place_trunk(data, height, &log, &wood, true, ALLOW_ROOTS);
-    place_foliage(&skeleton, data, height, leaves.id());
+    if kind.shape == "cone".to_string() {
+        place_cone_foliage(data, height, leaves.id());
+    }
+    else {
+        place_foliage(&skeleton, data, height, leaves.id());
+    }
     decorate_trunk(&skeleton, data);
 }
 
