@@ -445,6 +445,8 @@ impl World {
     }
     /// The inventory of an entity, a block (`[x, y, z]`) or a held
     /// stack (`Holder::held(player, slot)`, a backpack).
+    /// Dropped item entities expose their stack in slot 0. Items can be moved out of that slot
+    /// through the ordinary inventory transfer API, and an emptied drop disappears.
     pub fn inventory(&self, h: impl Into<Holder>) -> Inventory {
         Inventory { world: *self, holder: h.into() }
     }
