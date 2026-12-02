@@ -51,7 +51,7 @@ pub fn register(r: &mut Registry) {
         h.homes[i] = Waypoint { pos: st.pos.into(), dim_key: dimension_key(w.dimension()), name: key, set: 1 };
         cmd.reply("command.base.sethome.done", &[Arg::Text(name)]);
     })
-    .permission(permission::EVERYONE);
+    .permission(permission::GAME_MASTER);
 
     r.command("home", "[name:word]", |cmd: &mut ServerCommand| {
         let (w, p) = (cmd.world(), cmd.player());
@@ -66,7 +66,7 @@ pub fn register(r: &mut Registry) {
         }
         cmd.reply("command.base.home.done", &[Arg::Text(name)]);
     })
-    .permission(permission::EVERYONE);
+    .permission(permission::GAME_MASTER);
 
     r.command("delhome", "<name:word>", |cmd: &mut ServerCommand| {
         let (w, p) = (cmd.world(), cmd.player());
@@ -81,7 +81,7 @@ pub fn register(r: &mut Registry) {
             None => cmd.reply("command.base.home.unset", &[Arg::Text(name)]),
         }
     })
-    .permission(permission::EVERYONE);
+    .permission(permission::GAME_MASTER);
 
     r.command("homes", "", |cmd: &mut ServerCommand| {
         let w = cmd.world();
@@ -98,7 +98,7 @@ pub fn register(r: &mut Registry) {
             cmd.reply("command.base.homes.list", &[Arg::Text(&names.join(", "))]);
         }
     })
-    .permission(permission::EVERYONE);
+    .permission(permission::GAME_MASTER);
 
     r.command("back", "", |cmd: &mut ServerCommand| {
         let (w, p) = (cmd.world(), cmd.player());
@@ -112,7 +112,7 @@ pub fn register(r: &mut Registry) {
         // `set` stays 1 so the spot can be returned to again.
         cmd.reply("command.base.back.done", &[]);
     })
-    .permission(permission::EVERYONE);
+    .permission(permission::GAME_MASTER);
 }
 
 /// Teleports to a saved waypoint. If its dimension is gone (its mod was removed) the home is dropped
