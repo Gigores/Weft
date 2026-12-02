@@ -1102,7 +1102,7 @@ pub fn push<'a>(
     (shift, crushes)
 }
 
-fn each_solid_with_state(c: &Content, block: &impl Cells, area: Aabb, mut f: impl FnMut(Aabb, u32) -> bool) -> bool {
+pub(crate) fn each_solid_with_state(c: &Content, block: &impl Cells, area: Aabb, mut f: impl FnMut(Aabb, u32) -> bool) -> bool {
     each_shape(c, block, area, |shape, state| f(shape.bounds(), state))
 }
 

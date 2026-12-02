@@ -2487,7 +2487,7 @@ impl Dim {
             })
             .take(PATHS_PER_TICK)
             .collect();
-        let found: Vec<(Option<DVec3>, Vec<IVec3>)> = due
+        let found: Vec<_> = due
             .par_iter()
             .map(|&i| {
                 let (e, nav) = (&list[i], list[i].nav.as_ref().unwrap());
@@ -2540,15 +2540,13 @@ impl Dim {
                 continue;
             }
             let pos = place.map_or(e.pos, |t| t.to_local(e.pos));
-            let dims = e.dims(c);
             let nav = e.nav.as_mut().unwrap();
             let swimming = nav.swimming();
             let blocked = e.blocked || e.moved < 0.0001;
             nav.stuck = if blocked { nav.stuck + 1 } else { 0 };
             if swimming {
                 let mut next = nav.end;
-                while let Some(&cell) = nav.path.get(nav.next) {
-                    let point = super::path::swim_point(cell, dims);
+                while let Some(&point) = nav.path.get(nav.next) {
                     if (point - pos).length_squared() >= 0.01 {
                         next = Some(point);
                         break;
@@ -2587,7 +2585,7 @@ impl Dim {
             let precise = nav.end == Some(nav.target)
                 && (nav.target - pos).with_y(0.0).length_squared() < 0.06_f64.powi(2)
                 && (nav.target.y - pos.y).abs() < 0.15;
-            match super::path::steer(nav, pos, dims, e.blocked) {
+            match super::path::steer(nav, pos, e.moves.step, e.blocked) {
                 _ if precise || nav.stuck > 40 => finish(e),
                 None if approximate => finish(e),
                 Some((delta, jump, terminal)) if delta.length_squared() > 1e-8 => {

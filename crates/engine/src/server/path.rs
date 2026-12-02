@@ -68,7 +68,7 @@ pub struct Nav {
     pub speed: f32,
     pub profile: Option<Profile>,
     pub end: Option<DVec3>,
-    pub path: Vec<IVec3>,
+    pub path: Vec<DVec3>,
     pub next: usize,
     /// Earliest age the path may be looked for again.
     pub repath: u64,
@@ -128,8 +128,22 @@ fn offset(dims: Dims) -> DVec3 {
     DVec3::new(half, 0.0, half)
 }
 
-pub(super) fn walk_point(cell: IVec3, dims: Dims) -> DVec3 {
-    cell.as_dvec3() + offset(dims)
+fn walk_point(c: &Content, block: &impl physics::Cells, cell: IVec3, dims: Dims) -> DVec3 {
+    let mut pos = cell.as_dvec3() + offset(dims);
+    let lo = pos.y - 0.50001;
+    let hi = pos.y + 1.0;
+    let size = DVec3::new(dims.half_width, 0.0, dims.half_width);
+    let area = Aabb { min: (pos - size).with_y(lo), max: (pos + size).with_y(hi) };
+    let mut floor = None::<f64>;
+    physics::each_solid_with_state(c, block, area, |solid, state| {
+        if state != crate::content::AIR && solid.intersects(&area) && (lo..hi).contains(&solid.max.y) {
+            let top = solid.max.y;
+            floor = Some(floor.map_or(top, |y| y.max(top)));
+        }
+        false
+    });
+    pos.y = floor.unwrap_or(pos.y);
+    pos
 }
 
 /// Positions a body can stand in, from `from` towards `to`: the whole way, or as far as
@@ -143,12 +157,19 @@ pub fn find(
     dims: Dims,
     drop: i32,
     profile: Option<&Profile>,
-) -> Vec<IVec3> {
+) -> Vec<DVec3> {
     let offset = offset(dims);
     let cell = |p: DVec3| (p - offset + DVec3::new(0.5, 0.0, 0.5)).floor().as_ivec3();
     let target = to;
     let (from, to) = (cell(from), cell(to));
-    let area = |p: IVec3| Aabb::around(p.as_dvec3() + offset, dims.half_width, dims.height);
+    let positions = std::cell::RefCell::new(FxHashMap::default());
+    let point = |p| {
+        *positions
+            .borrow_mut()
+            .entry(p)
+            .or_insert_with(|| walk_point(c, block, p, dims))
+    };
+    let area = |p: IVec3| Aabb::around(point(p), dims.half_width, dims.height);
     let burns = |s: u32| {
         profile.is_none()
             && c.states[s as usize]
@@ -197,7 +218,7 @@ pub fn find(
     };
     let standable = |p: IVec3| room(p) && ground(p);
     let wet = |p: IVec3| block.liquid(c, p).is_some();
-    let distance = |p: IVec3| (p.as_dvec3() + offset - target).length() as f32;
+    let distance = |p: IVec3| (point(p) - target).length() as f32;
     let minimum = profile.map_or(1.0, Profile::minimum);
     let h = |p| distance(p) * minimum;
     search(
@@ -236,15 +257,16 @@ pub fn find(
                     }
                 }
                 if let Some((n, cost)) = next {
-                    let cost = profile.map_or_else(
-                        || cost + if wet(n) { 2.0 } else { 0.0 },
-                        |profile| cost * profile.cost(c, block, n.as_dvec3() + offset, dims),
-                    );
+                    let cost = profile
+                        .map_or_else(|| cost + if wet(n) { 2.0 } else { 0.0 }, |profile| cost * profile.cost(c, block, point(n), dims));
                     edges.push((n, cost));
                 }
             }
         },
     )
+    .into_iter()
+    .map(point)
+    .collect()
 }
 
 /// Plan on the ground, keeping exact coordinates for clear legs and final approaches.
@@ -256,7 +278,7 @@ pub fn walk(
     dims: Dims,
     drop: i32,
     profile: Option<&Profile>,
-) -> (Option<DVec3>, Vec<IVec3>) {
+) -> (Option<DVec3>, Vec<DVec3>) {
     if walk_segment(c, block, from, to, dims, profile, true) {
         return (Some(to), Vec::new());
     }
@@ -264,7 +286,8 @@ pub fn walk(
     let last = path
         .last()
         .filter(|_| path.len() > 1)
-        .map_or(from, |&p| walk_point(p, dims));
+        .copied()
+        .unwrap_or(from);
     let end = (last.distance_squared(to) <= 1.0 && walk_segment(c, block, last, to, dims, profile, false)).then_some(to);
     (end, path)
 }
@@ -421,7 +444,7 @@ pub fn swim(
     to: DVec3,
     dims: Dims,
     profile: &Profile,
-) -> (Option<DVec3>, Vec<IVec3>) {
+) -> (Option<DVec3>, Vec<DVec3>) {
     let straight = from + (to - from).clamp_length_max(32.0);
     if profile.open_cost == 1.0 && swim_segment(c, block, from, straight, dims, profile, true) {
         return (Some(straight), Vec::new());
@@ -453,7 +476,7 @@ pub fn swim(
     let last = *path.last().unwrap();
     let last_pos = if last == from_cell { from } else { swim_point(last, dims) };
     let end = (last == goal && swim_segment(c, block, last_pos, to, dims, profile, false)).then_some(to);
-    (end, path)
+    (end, path.into_iter().map(|p| swim_point(p, dims)).collect())
 }
 
 fn search(
@@ -509,16 +532,15 @@ fn search(
 }
 
 /// Steering for this tick: walk direction, jump, and whether the target is reached.
-pub fn steer(nav: &mut Nav, pos: DVec3, dims: Dims, blocked: bool) -> Option<(DVec3, bool, bool)> {
-    let feet = pos.floor().as_ivec3();
-    while let Some(&w) = nav.path.get(nav.next) {
-        let center = walk_point(w, dims);
-        let flat = (center - pos).with_y(0.0);
-        if flat.length() < 0.35 && (w.y - feet.y).abs() <= 1 {
+pub fn steer(nav: &mut Nav, pos: DVec3, step: f64, blocked: bool) -> Option<(DVec3, bool, bool)> {
+    while let Some(&point) = nav.path.get(nav.next) {
+        let flat = (point - pos).with_y(0.0);
+        let rise = point.y - pos.y;
+        if flat.length() < 0.35 && (-1.0..=step + 1e-4).contains(&rise) {
             nav.next += 1;
             continue;
         }
-        return Some((flat, w.y > feet.y || blocked, false));
+        return Some((flat, rise > step + 1e-4 || blocked, false));
     }
     nav.end.map(|p| ((p - pos).with_y(0.0), false, true))
 }
