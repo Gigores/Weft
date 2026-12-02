@@ -70,11 +70,6 @@ use crate::gpu_layout::CORNERS;
 
 pub const NORMALS: [[i32; 3]; 6] = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]];
 
-#[cfg(test)]
-pub fn corners(dir: usize) -> [[i32; 3]; 4] {
-    CORNERS[dir]
-}
-
 #[inline]
 fn light16(l: u32) -> u32 {
     crate::gpu_layout::corner_light([l & 0xFF, (l >> 8) & 0xFF, (l >> 16) & 0xFF, l >> 24])
@@ -211,7 +206,7 @@ fn draw_block(
                 .enumerate()
             {
                 // Each layer connects by its own picture's rules.
-                let tex = ctm.resolve(c, n, x, y, z, dir, l.tex, [0; 3]);
+                let tex = ctm.resolve(c, n, x, y, z, dir, cube.turn[dir], l.tex, [0; 3]);
                 // All that is translucent is kept far to near as one list of quads.
                 if info.layer == RenderLayer::Translucent {
                     let corners = CORNERS[dir].map(|k| [(x + k[0]) as f32, (y + k[1]) as f32, (z + k[2]) as f32]);
@@ -276,7 +271,7 @@ fn draw_block(
                     .iter()
                     .enumerate()
                 {
-                    let tex = ctm.resolve(c, n, x, y, z, dir, l.tex, [sample[0] - x, sample[1] - y, sample[2] - z]);
+                    let tex = ctm.resolve(c, n, x, y, z, dir, bx.turn[dir], l.tex, [sample[0] - x, sample[1] - y, sample[2] - z]);
                     let tint = l.tint | if bx.flat { FLAT } else { 0 };
                     let to = if k == 0 || layer == RenderLayer::Translucent { layer as usize } else { UPPER };
                     if clip != 0 {

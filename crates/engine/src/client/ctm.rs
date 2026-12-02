@@ -201,16 +201,6 @@ const COMPACT: [[u8; 4]; 47] = [
     [4, 4, 4, 4],
 ];
 
-/// Texture u (right) and up directions of each face, matching the corner order in the mesher.
-const AXES: [([i32; 3], [i32; 3]); 6] = [
-    ([0, 0, 1], [0, 1, 0]),
-    ([0, 0, -1], [0, 1, 0]),
-    ([1, 0, 0], [0, 0, 1]),
-    ([1, 0, 0], [0, 0, -1]),
-    ([-1, 0, 0], [0, 1, 0]),
-    ([1, 0, 0], [0, 1, 0]),
-];
-
 fn faces(v: &str) -> u8 {
     v.split_whitespace().fold(0, |m, f| {
         m | match f {
@@ -560,6 +550,13 @@ impl Rule {
     }
 }
 
+fn face_axes(dir: usize, turn: u8) -> ([i32; 3], [i32; 3]) {
+    let c = &crate::gpu_layout::CORNERS[dir];
+    let start = (turn & 3) as usize;
+    let axis = |step: usize| std::array::from_fn(|i| c[(start + step) & 3][i] - c[start][i]);
+    (axis(1), axis(3))
+}
+
 impl Ctm {
     /// Works out what the rules mean for each block state.
     fn see_states(&mut self, c: &Content, looks: &Looks) {
@@ -659,7 +656,7 @@ impl Ctm {
             .get(state as usize)
             .filter(|f| f.1 != NO_MODEL)?;
         let &(start, len) = self.by_texture.get(tex as usize)?;
-        let (rule, tile) = self.pick(c, n, x, y, z, dir as usize, tex, start as usize..(start + len) as usize, [0; 3])?;
+        let (rule, tile) = self.pick(c, n, x, y, z, dir as usize, 0, tex, start as usize..(start + len) as usize, [0; 3])?;
         self.models
             .get(*rule.models.get(tile)? as usize)
             .map(Vec::as_slice)
@@ -668,10 +665,10 @@ impl Ctm {
     /// Texture for face `dir` of the block at `(x, y, z)` in the cube, `tex` being its plain one.
     #[inline]
     #[allow(clippy::too_many_arguments)]
-    pub fn resolve(&self, c: &Content, n: &Neighborhood, x: i32, y: i32, z: i32, dir: usize, tex: u32, offset: [i32; 3]) -> u32 {
+    pub fn resolve(&self, c: &Content, n: &Neighborhood, x: i32, y: i32, z: i32, dir: usize, turn: u8, tex: u32, offset: [i32; 3]) -> u32 {
         match self.by_texture.get(tex as usize) {
             Some(&(start, len)) if len > 0 => self
-                .pick(c, n, x, y, z, dir, tex, start as usize..(start + len) as usize, offset)
+                .pick(c, n, x, y, z, dir, turn, tex, start as usize..(start + len) as usize, offset)
                 .map_or(tex, |(rule, tile)| rule.tiles.get(tile).copied().unwrap_or(tex)),
             _ => tex,
         }
@@ -696,6 +693,7 @@ impl Ctm {
         y: i32,
         z: i32,
         dir: usize,
+        turn: u8,
         tex: u32,
         rules: std::ops::Range<usize>,
         offset: [i32; 3],
@@ -703,7 +701,7 @@ impl Ctm {
         let s = n.states[pidx(x, y, z)];
         let info = &c.states[s as usize];
         let world = [n.origin[0] + x + offset[0], n.origin[1] + y + offset[1], n.origin[2] + z + offset[2]];
-        let (r, u) = AXES[dir];
+        let (r, u) = face_axes(dir, turn);
         let nrm = NORMALS[dir];
         let at = |a: i32, b: i32, extra: [i32; 3]| {
             pidx(x + r[0] * a + u[0] * b + extra[0], y + r[1] * a + u[1] * b + extra[1], z + r[2] * a + u[2] * b + extra[2])
@@ -832,12 +830,14 @@ mod tests {
 
     #[test]
     fn axes_match_mesher_corners() {
-        // u runs from corner 0 to 1 and up from corner 0 to 3 (see mesher::CORNERS).
+        let mut model = crate::content::ModelBox::whole([1; 6]);
         for dir in 0..6 {
-            let c = super::super::mesher::corners(dir);
-            let sub = |a: [i32; 3], b: [i32; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-            assert_eq!(sub(c[1], c[0]), AXES[dir].0, "u of face {dir}");
-            assert_eq!(sub(c[3], c[0]), AXES[dir].1, "up of face {dir}");
+            for turn in 0..4 {
+                model.turn[dir] = turn;
+                let (corners, _) = super::super::mesher::box_face(&model, dir).unwrap();
+                let axis = |end: usize| std::array::from_fn(|i| (corners[end][i] - corners[0][i]) as i32);
+                assert_eq!(face_axes(dir, turn), (axis(1), axis(3)), "face {dir}, turn {turn}");
+            }
         }
     }
 
