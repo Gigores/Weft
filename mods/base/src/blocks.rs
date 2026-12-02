@@ -277,6 +277,68 @@ fn stone_blockset(r: &mut Registry, set_name: &str,
         .top(&format!("{}_column_top", set_name)).bottom(&format!("{}_column_top", set_name))
         .tag(set_name);
 }
+fn side_plate(d: Dir, thickness: f32) -> ([f32; 3], [f32; 3]) {
+    let (mut min, mut max) = ([0.0; 3], [16.0; 3]);
+    let axis = d.face() as usize / 2;
+    if d.face() % 2 == 0 {
+        max[axis] = thickness;
+    } else {
+        min[axis] = 16.0 - thickness;
+    }
+    (min, max)
+}
+fn board<'a>(r: &'a mut Registry, block: &'static Block, thickness: f32) -> BlockBuilder<'a> {
+    let sides: Vec<Dir> = Facings::ALL.dirs().collect();
+    let mut b = r.block(block).grid_placement();
+    for (i, d) in sides.iter().enumerate() {
+        b = b.prop(
+            d.name(),
+            if i == 0 { ["true", "false"] } else { ["false", "true"] },
+        );
+    }
+    b = b
+        .placement(|place, props| {
+            let look = place.look_dir();
+            let on = Dir::nearest(
+                [look.x as f32, look.y as f32, look.z as f32],
+                Facings::ALL,
+            );
+            for d in Facings::ALL.dirs() {
+                props.set(d.name(), if d == on { "true" } else { "false" });
+            }
+        })
+        .merge(|place, props| {
+            for d in Facings::ALL.dirs() {
+                if place.placed(d.name()) == Some("true") {
+                    props.set(d.name(), "true");
+                }
+            }
+        });
+    for &d in &sides {
+        let (min, max) = side_plate(d, thickness);
+        let left = format!("{}=false", d.name());
+        let alone = sides
+            .iter()
+            .filter(|&&o| o != d)
+            .map(|o| format!("{}=false", o.name()))
+            .collect::<Vec<_>>()
+            .join(",");
+        // let off = Rule::neighbor()
+        //     .when(Cond::new(&format!("!side({})", d.name())))
+        //     .sheds(&left);
+        b = b.state_where(&format!("{}=true", d.name()), move |s| {
+            s.piece(min, max, &left, &alone)
+                .model_box(min, max)
+        });
+    }
+    let all_off = sides
+        .iter()
+        .map(|d| format!("{}=false", d.name()))
+        .collect::<Vec<_>>()
+        .join(",");
+    b.state_where(&all_off, |s| s.air())
+        .tag(abi::comp::block::ON_SIDES)
+}
 
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
@@ -437,10 +499,10 @@ pub fn register(r: &mut Registry) {
         ("{}_tiles", "tiles"),
         ("large_{}_planks", "large_planks"),
     ];
-    for (hs, window, wood) in [
-        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, "oak"),
-        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, "birch"),
-        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, "spruce")
+    for (hs, window, board_block, wood) in [
+        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, "oak"),
+        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, "birch"),
+        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, "spruce")
     ] {
         for (i, h) in hs.into_iter().enumerate() {
             let mut tag = String::from(forms[i].1);
@@ -466,6 +528,11 @@ pub fn register(r: &mut Registry) {
         glass(r, window)
             .tag("window")
             .tag(&format!("window/{wood}"));
+        board(r, board_block, 4.0)
+            .texture(&format!("planks_{}", wood))
+            .tag("board")
+            .tag(&format!("board/{}", wood))
+            .tab(&crate::tabs::BUILDING);
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);
