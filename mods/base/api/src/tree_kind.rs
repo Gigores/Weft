@@ -8,7 +8,6 @@ use weft_sdk::*;
 
 use crate::blocks::*;
 
-// From statics.rs
 pub static TREES: Component<f32> = Component::named("trees");
 pub static GRASS_COVER: Component<f32> = Component::named("grass");
 pub static TALL_GRASS_COVER: Component<f32> = Component::named("tall_grass");
@@ -29,22 +28,6 @@ pub static FLOWERS: Component<BlockList> = Component::named("flowers");
 pub static FROZEN: Tag = Tag::named("frozen");
 pub static DRY: Tag = Tag::named("dry");
 pub static AIR_LIKE: Tag = Tag::named("air_like");
-
-pub static PLAINS: Biome = Biome::named("plains");
-pub static LAVENDER_FIELDS: Biome = Biome::named("lavender_fields");
-pub static HILLS: Biome = Biome::named("hills");
-pub static TALLGRASS_MEADOW: Biome = Biome::named("tallgrass_meadow");
-pub static CLOVER_MEADOW: Biome = Biome::named("clover_meadow");
-pub static FOREST: Biome = Biome::named("forest");
-pub static BIRCH_FOREST: Biome = Biome::named("birch_forest");
-pub static TAIGA: Biome = Biome::named("taiga");
-pub static SNOWY: Biome = Biome::named("snowy_plains");
-pub static DESERT: Biome = Biome::named("desert");
-pub static MOUNTAINS: Biome = Biome::named("mountains");
-pub static SNOWY_PEAKS: Biome = Biome::named("snowy_peaks");
-pub static OCEAN: Biome = Biome::named("ocean");
-pub static BEACH: Biome = Biome::named("beach");
-pub static DEEP_CAVES: Biome = Biome::named("deep_caves");
 
 pub static PLANT_SOIL: Tag = Tag::named("plant_soil");
 pub static CACTUS_SOIL: Tag = Tag::named("cactus_soil");

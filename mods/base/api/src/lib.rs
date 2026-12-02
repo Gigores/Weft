@@ -54,6 +54,9 @@ pub mod tabs;
 /// Vanilla's tree generation helper.
 pub mod tree_kind;
 
+/// Vanilla's biomes.
+pub mod biomes;
+
 /// Utility functions.
 pub mod util;
 

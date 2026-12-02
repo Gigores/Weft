@@ -3,7 +3,6 @@
 //pub mod consts;
 //mod decor;
 mod decor;
-pub mod statics;
 use decor::*;
 
 use base_api::consts::*;
@@ -17,6 +16,7 @@ use weft_sdk::noise::*;
 use weft_sdk::terrain::*;
 
 use base_api::tree_kind::*;
+use base_api::biomes::*;
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -232,7 +232,7 @@ pub fn register(r: &mut Registry) {
         .set(&GRASS_COVER, 0.3)
         .set(&TALL_GRASS_COVER, 0.03)
         .set(&BOULDER_COVER, 0.03)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
+        .set(&TREE_KINDS, "base:spruce".to_string())
         .erosion(chain_relief(), 117.0, 0.22, 0.5);
     r.biome(&PEAKS)
         .surface("stone", "stone", 0)
@@ -251,7 +251,7 @@ pub fn register(r: &mut Registry) {
         .set(&GRASS_COVER, 0.35)
         .set(&TALL_GRASS_COVER, 0.04)
         .set(&BOULDER_COVER, 0.04)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 2), ("base:oak", 1)]))
+        .set(&TREE_KINDS, "base:oak;4 base:birch;1".to_string())
         .erosion(foot_relief(), 153.0, 0.22, 0.5);
     r.biome(&SNOWY_PEAKS)
         .snows()
