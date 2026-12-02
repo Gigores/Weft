@@ -260,8 +260,16 @@ fn draw_block(
                     && within
                     && if dir % 2 == 0 { bx.min[axis] == 0.0 } else { bx.max[axis] == 1.0 };
                 let (ns, nl) = (n.states[pidx(x + dx, y + dy, z + dz)], n.light[pidx(x + dx, y + dy, z + dz)]);
-                if at_edge && !n.extras.contains_key(&pidx(x + dx, y + dy, z + dz)) && ctm.hides(c.states[ns as usize].flags, ns) {
-                    continue;
+                if ns != 0 && at_edge && !n.extras.contains_key(&pidx(x + dx, y + dy, z + dz)) {
+                    let neighbor = &c.states[ns as usize];
+                    let same = info.flags & bf::CULL_SAME != 0 && neighbor.block == info.block;
+                    if ctm.hides(neighbor.flags, ns)
+                        || ((same || neighbor.layer == RenderLayer::Opaque)
+                            && ctm.model_source(ns).is_none()
+                            && face_covered(bx, dir, looks.drawn(ns, neighbor).boxes))
+                    {
+                        continue;
+                    }
                 }
                 let fl = if at_edge && !dark_inside { light16(nl) } else { l };
                 let Some((corners, uv)) = box_face(bx, dir) else { continue };
@@ -396,6 +404,39 @@ pub const DIR_RANK: [u8; 6] = [3, 0, 4, 1, 5, 2];
 pub fn face_hidden(c: &Content, ctm: &super::ctm::Ctm, state: u32, neighbor: u32) -> bool {
     let (info, n) = (&c.states[state as usize], &c.states[neighbor as usize]);
     ctm.hides(n.flags, neighbor) || n.block == info.block && info.layer != RenderLayer::Opaque && info.flags & bf::CULL_SAME != 0
+}
+
+fn face_covered(bx: &crate::content::ModelBox, dir: usize, other: &[crate::content::ModelBox]) -> bool {
+    let axis = dir / 2;
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    let face = dir ^ 1;
+    let touching = || {
+        other.iter().filter(|b| {
+            b.tilt.degrees == 0.0
+                && b.uv[face][0] > weft_abi::UV_NO_FACE[0]
+                && if face % 2 == 0 { b.min[axis] == 0.0 } else { b.max[axis] == 1.0 }
+        })
+    };
+    let mut x = bx.min[u];
+    while x < bx.max[u] {
+        let next = touching()
+            .flat_map(|b| [b.min[u], b.max[u]])
+            .filter(|&edge| edge > x)
+            .fold(bx.max[u], f32::min);
+        let mut y = bx.min[v];
+        while y < bx.max[v] {
+            let top = touching()
+                .filter(|b| b.min[u] <= x && b.max[u] >= next && b.min[v] <= y)
+                .map(|b| b.max[v])
+                .fold(y, f32::max);
+            if top <= y {
+                return false;
+            }
+            y = top;
+        }
+        x = next;
+    }
+    true
 }
 
 pub fn box_face(bx: &crate::content::ModelBox, dir: usize) -> Option<([[f32; 3]; 4], [f32; 4])> {

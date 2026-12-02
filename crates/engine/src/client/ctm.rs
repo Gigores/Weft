@@ -651,15 +651,19 @@ impl Ctm {
     /// The model a rule picks for the block at `(x, y, z)` in the cube, if any.
     #[inline]
     pub fn model(&self, c: &Content, n: &Neighborhood, x: i32, y: i32, z: i32, state: u32) -> Option<&[ModelBox]> {
-        let &(dir, tex) = self
-            .model_from
-            .get(state as usize)
-            .filter(|f| f.1 != NO_MODEL)?;
+        let (dir, tex) = self.model_source(state)?;
         let &(start, len) = self.by_texture.get(tex as usize)?;
         let (rule, tile) = self.pick(c, n, x, y, z, dir as usize, 0, tex, start as usize..(start + len) as usize, [0; 3])?;
         self.models
             .get(*rule.models.get(tile)? as usize)
             .map(Vec::as_slice)
+    }
+
+    pub fn model_source(&self, state: u32) -> Option<(u8, u32)> {
+        self.model_from
+            .get(state as usize)
+            .copied()
+            .filter(|f| f.1 != NO_MODEL)
     }
 
     /// Texture for face `dir` of the block at `(x, y, z)` in the cube, `tex` being its plain one.
