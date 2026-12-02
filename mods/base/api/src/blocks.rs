@@ -132,15 +132,23 @@ pub static STONE: Block = Block::named("base:stone");
 pub static COBBLESTONE: Block = Block::named("base:cobblestone");
 pub static MOSSY_COBBLESTONE: Block = Block::named("base:mossy_cobblestone");
 pub static SMOOTH_STONE: Block = Block::named("base:smooth_stone");
-pub static STONE_COLUMN: Block = Block::named("base:stone_column");
 pub static STONE_BRICKS: Block = Block::named("base:stone_bricks");
 pub static CRACKED_STONE_BRICKS: Block = Block::named("base:cracked_stone_bricks");
 pub static MOSSY_STONE_BRICKS: Block = Block::named("base:mossy_stone_bricks");
 pub static STONE_TILES: Block = Block::named("base:stone_tiles");
 pub static CRACKED_STONE_TILES: Block = Block::named("base:cracked_stone_tiles");
 pub static MOSSY_STONE_TILES: Block = Block::named("base:mossy_stone_tiles");
+pub static STONE_COLUMN: Block = Block::named("base:stone_column");
 
 // basalt blockset
 pub static BASALT: Block = Block::named("base:basalt");
 pub static BASALT_COBBLESTONE: Block = Block::named("base:basalt_cobblestone");
 pub static MOSSY_BASALT_COBBLESTONE: Block = Block::named("base:mossy_basalt_cobblestone");
+pub static SMOOTH_BASALT: Block = Block::named("base:smooth_basalt");
+pub static BASALT_BRICKS: Block = Block::named("base:basalt_bricks");
+pub static CRACKED_BASALT_BRICKS: Block = Block::named("base:cracked_basalt_bricks");
+pub static MOSSY_BASALT_BRICKS: Block = Block::named("base:mossy_basalt_bricks");
+pub static BASALT_TILES: Block = Block::named("base:basalt_tiles");
+pub static CRACKED_BASALT_TILES: Block = Block::named("base:cracked_basalt_tiles");
+pub static MOSSY_BASALT_TILES: Block = Block::named("base:mossy_basalt_tiles");
+pub static BASALT_COLUMN: Block = Block::named("base:basalt_column");

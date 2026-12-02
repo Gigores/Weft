@@ -742,6 +742,21 @@ pub fn register(r: &mut Registry) {
         .tag("mossy_cobblestone")
         .tag("mossy_cobblestone/basalt");
     generate_shapes(r, &MOSSY_BASALT_COBBLESTONE);
+    stone(r, &SMOOTH_BASALT)        .tag("smooth_rock")   .tag("smooth_rock/basalt");
+    stone(r, &BASALT_BRICKS)        .tag("bricks")        .tag("bricks/basalt");
+    generate_shapes(r, &BASALT_BRICKS);
+    stone(r, &CRACKED_BASALT_BRICKS).tag("cracked_bricks").tag("cracked_bricks/basalt");
+    generate_shapes(r, &CRACKED_BASALT_BRICKS);
+    stone(r, &MOSSY_BASALT_BRICKS)  .tag("mossy_bricks")  .tag("mossy_bricks/basalt");
+    generate_shapes(r, &MOSSY_BASALT_BRICKS);
+    stone(r, &BASALT_TILES)         .tag("tiles")         .tag("tiles/basalt");
+    generate_shapes(r, &BASALT_TILES);
+    stone(r, &CRACKED_BASALT_TILES) .tag("cracked_tiles") .tag("cracked_tiles/basalt");
+    generate_shapes(r, &CRACKED_BASALT_TILES);
+    stone(r, &MOSSY_BASALT_TILES)   .tag("mossy_tiles")   .tag("mossy_tiles/basalt");
+    generate_shapes(r, &MOSSY_BASALT_TILES);
+    stone(r, &BASALT_COLUMN)        .tag("rock_column")   .tag("rock_column/basalt")
+        .top("basalt_column_top").bottom("basalt_column_top");
 
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
