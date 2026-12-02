@@ -565,6 +565,11 @@ pub struct BlockInfo {
     pub liquid: u32,
     /// The item that places it, `u32::MAX` for none.
     pub item: u32,
+    /// The menu it opens, `u32::MAX` for none.
+    pub menu: u32,
+    pub inventory_slots: u32,
+    pub falls: u8,
+    pub adhesive_faces: u8,
 }
 
 /// What an item is, everything its builder set that isn't a component. `Host::item_info`.

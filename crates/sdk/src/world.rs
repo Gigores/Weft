@@ -410,6 +410,13 @@ pub struct BlockInfo {
     pub liquid: Option<u32>,
     /// The item that places it.
     pub item: Option<u32>,
+    /// The menu opened by the block's built-in interaction.
+    pub menu: Option<u32>,
+    pub inventory_slots: u32,
+    /// Whether a falling rule is defined for this state.
+    pub falls: bool,
+    /// Faces with an outgoing adhesion rule, which may restrict the attached blocks.
+    pub adhesive_faces: crate::Facings,
 }
 
 impl BlockInfo {
@@ -446,6 +453,10 @@ pub fn block_info(state: u32) -> Option<BlockInfo> {
         textures: d.textures.map(|t| unsafe { t.as_str() }),
         liquid: some(d.liquid),
         item: some(d.item),
+        menu: some(d.menu),
+        inventory_slots: d.inventory_slots,
+        falls: d.falls != 0,
+        adhesive_faces: crate::Facings(d.adhesive_faces),
     })
 }
 

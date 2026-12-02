@@ -1711,6 +1711,17 @@ unsafe extern "C" fn block_info(state: u32, out: *mut abi::BlockInfo) -> u32 {
             textures: s.textures.map(tex),
             liquid: s.liquid.map_or(u32::MAX, |l| l as u32),
             item,
+            menu: b.opens.unwrap_or(u32::MAX),
+            inventory_slots: c.game.block_data.get(&s.block).map_or(0, |d| d.slots),
+            falls: u8::from(
+                s.rules
+                    .iter()
+                    .any(|r| matches!(r.then, crate::content::Then::Fall)),
+            ),
+            adhesive_faces: c
+                .adhesion
+                .get(&state)
+                .map_or(0, |rules| rules.iter().fold(0, |mask, rule| mask | rule.faces)),
         };
     }
     1
