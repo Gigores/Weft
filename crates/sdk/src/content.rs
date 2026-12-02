@@ -2430,7 +2430,14 @@ impl<'a> BlockBuilder<'a> {
 
     /// Always places this block on the local grid, including in the player's by-face mode.
     pub fn grid_placement(self) -> Self {
-        self.tag(abi::comp::block::GRID_PLACEMENT)
+        self.placement_mode(abi::PlacementMode::Grid)
+    }
+
+    /// Where this block attaches on placement. `Hit` centers its placed bounds on the clicked
+    /// point along the face and rests the nearest edge against it.
+    pub fn placement_mode(self, mode: abi::PlacementMode) -> Self {
+        static MODE: Component<u8> = Component::named(abi::comp::block::PLACEMENT_MODE);
+        self.set(&MODE, mode as u8)
     }
 
     /// A `facing` property with the directions in `allowed` (`p.facing()` in `.states`), set by

@@ -92,7 +92,7 @@ pub(crate) fn freeze(
     let mut out = Blocks {
         states: vec![air()],
         block_defs: vec![BlockDef {
-            grid_placement: false,
+            placement_mode: abi::PlacementMode::Player,
             name: "core:air".into(),
             owner: crate::registry::ENGINE,
             first_state: 0,
@@ -266,7 +266,15 @@ pub(crate) fn freeze(
             signal_gate: e.callback(b::SIGNAL_GATE),
         };
         let sneak_use = e.or(b::SNEAK_USE, abi::sneak_use::EMPTY_HANDS);
-        let grid_placement = e.has(b::GRID_PLACEMENT) || e.has("plantable");
+        use abi::PlacementMode;
+        let placement_mode = match e.get::<u8>(b::PLACEMENT_MODE) {
+            Some(mode) if mode == PlacementMode::Grid as u8 => PlacementMode::Grid,
+            Some(mode) if mode == PlacementMode::Face as u8 => PlacementMode::Face,
+            Some(mode) if mode == PlacementMode::Hit as u8 => PlacementMode::Hit,
+            Some(_) => PlacementMode::Player,
+            None if e.has(b::GRID_PLACEMENT) || e.has("plantable") => PlacementMode::Grid,
+            None => PlacementMode::Player,
+        };
         let def = BlockDef {
             name: e.name,
             owner: e.owner,
@@ -277,7 +285,7 @@ pub(crate) fn freeze(
             opens: None,
             sneak_use,
             sides,
-            grid_placement,
+            placement_mode,
         };
         // A piece's properties are of the state it is in.
         for (state, raw) in pieces {
@@ -423,7 +431,7 @@ fn full_key(props: &[Prop], s: u32) -> String {
 }
 
 /// What only a block as a whole has: its states leave it out.
-const BLOCK_ONLY: [&str; 24] = [
+const BLOCK_ONLY: [&str; 25] = [
     b::INSTANCE_DATA,
     b::INSTANCE_ATTACH,
     b::INSTANCE_SLOTS,
@@ -439,6 +447,7 @@ const BLOCK_ONLY: [&str; 24] = [
     b::ON_GROW,
     b::PLACEMENT,
     b::GRID_PLACEMENT,
+    b::PLACEMENT_MODE,
     b::MERGE,
     b::ON_SIGNAL,
     b::SIGNAL_GATE,

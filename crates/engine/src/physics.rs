@@ -52,7 +52,12 @@ pub(crate) fn placement(
     let axis = face as usize / 2;
     let positive = face % 2 == 1;
     let def = c.block_of(state);
-    let by_face = by_face && !def.grid_placement;
+    use weft_abi::PlacementMode;
+    let by_face = match def.placement_mode {
+        PlacementMode::Player => by_face,
+        PlacementMode::Grid => false,
+        PlacementMode::Face | PlacementMode::Hit => true,
+    };
     // Find the clicked unit of the supporting instance's grid, even in a covered cell.
     let shift = if by_face && !replacing { surface.shift().rem_euclid(DVec3::ONE) } else { DVec3::ZERO };
     let local = DVec3::from_array(hit.map(f64::from)) - shift;
@@ -89,7 +94,17 @@ pub(crate) fn placement(
         return Some((cell, aligned, hit));
     }
     let mut offset = shift;
-    if inner {
+    if def.placement_mode == PlacementMode::Hit {
+        let bounds = Part::aligned(state)
+            .bounds(c)
+            .reduce(|a, b| Aabb { min: a.min.min(b.min), max: a.max.max(b.max) })?;
+        let mut anchor = (bounds.min + bounds.max) * 0.5;
+        anchor[axis] = if positive { bounds.min[axis] } else { bounds.max[axis] };
+        offset += local - anchor;
+        if !inner && !replacing {
+            offset -= normal.as_dvec3();
+        }
+    } else if inner {
         let mount = Part::aligned(state)
             .bounds(c)
             .map(|b| if positive { b.min[axis] } else { b.max[axis] })

@@ -337,7 +337,7 @@ pub struct BlockCallbacks {
 }
 
 pub struct BlockDef {
-    pub grid_placement: bool,
+    pub placement_mode: abi::PlacementMode,
     pub name: String,
     pub owner: ModId,
     pub first_state: u32,

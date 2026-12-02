@@ -1278,6 +1278,7 @@ pub mod comp {
         pub const PLACEMENT: &str = "block.placement";
         /// The block's origin always snaps to its space's grid when placed by a player.
         pub const GRID_PLACEMENT: &str = "block.grid_placement";
+        pub const PLACEMENT_MODE: &str = "block.placement_mode";
         pub const MERGE: &str = "block.merge";
         pub const ON_SIGNAL: &str = "block.on_signal";
         pub const SIGNAL_GATE: &str = "block.signal_gate";
@@ -1736,6 +1737,15 @@ pub mod block_flags {
     /// On a moving body it shoves, but can't be stood on and be taken along by: a piston's head
     /// sliding out from under whoever stands on the piston.
     pub const NOT_STOOD_ON: u32 = 2048;
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PlacementMode {
+    Player,
+    Grid,
+    Face,
+    Hit,
 }
 
 #[repr(u32)]
