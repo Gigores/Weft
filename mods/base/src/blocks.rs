@@ -1,9 +1,9 @@
 use weft_sdk::*;
 
 use crate::items::{FLAMMABLE, FUEL};
-use crate::worldgen;
 
 pub use base_api::blocks::*;
+use base_api::tree_kind::*;
 
 /// What a cactus does to who touches it.
 pub static PRICKED: DamageCause = DamageCause::named("cactus");

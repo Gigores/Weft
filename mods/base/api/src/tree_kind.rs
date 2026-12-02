@@ -75,22 +75,28 @@ impl TreeKind {
             leaves: format!("{namespace}:{block_kind}_leaves").to_string(),
             hollow_log: format!("{namespace}:{block_kind}_log_hollow").to_string(),
             wood: format!("{namespace}:{block_kind}_wood").to_string(),
-            shape: "",
+            shape: "".to_string(),
         }
     }
 
     /// Creates a new TreeKind object.
     pub fn new(log: &str, leaves: &str, hollow_log: &str, wood: &str) -> TreeKind {
-        TreeKind { log: log.to_string(), leaves: leaves.to_string(), hollow_log: hollow_log.to_string(), wood: wood.to_string(), shape: "" }
+        TreeKind {
+            log: log.to_string(),
+            leaves: leaves.to_string(),
+            hollow_log: hollow_log.to_string(),
+            wood: wood.to_string(),
+            shape: "".to_string(),
+        }
     }
 
     /// Creates a new TreeKind object, designed to be used inside of loops, for example.
     pub fn generated(log: String, leaves: String, hollow_log: String, wood: String) -> TreeKind {
-        TreeKind { log: log, leaves: leaves, hollow_log: hollow_log, wood: wood, shape: "" }
+        TreeKind { log: log, leaves: leaves, hollow_log: hollow_log, wood: wood, shape: "".to_string() }
     }
 
     /// Creates a new TreeKind object, designed to be used inside of loops, for example.
-    pub fn shape(self, shape: &str) -> TreeKind {
+    pub fn shape(mut self, shape: &str) -> TreeKind {
         self.shape = shape.to_string();
         self
     }
