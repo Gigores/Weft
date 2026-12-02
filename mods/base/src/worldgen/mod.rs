@@ -2,8 +2,8 @@
 //! places in every dimension whose biomes ask for them) and plants (a decoration).
 //pub mod consts;
 //mod decor;
-pub mod statics;
 mod decor;
+pub mod statics;
 use decor::*;
 
 use base_api::consts::*;

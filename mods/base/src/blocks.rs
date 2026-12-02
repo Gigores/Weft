@@ -573,16 +573,20 @@ pub fn register(r: &mut Registry) {
         .not_solid()
         .tab(&crate::tabs::NATURAL);
 
-    for (sapling, texture, tree_kind, shape) in
-        [(&SAPLING, "sapling_oak", "oak", ""), (&BIRCH_SAPLING, "sapling_birch", "birch", ""), (&SPRUCE_SAPLING, "sapling_spruce", "spruce", "cone")]
-    {
+    for (sapling, texture, tree_kind, shape) in [
+        (&SAPLING, "sapling_oak", "oak", ""),
+        (&BIRCH_SAPLING, "sapling_birch", "birch", ""),
+        (&SPRUCE_SAPLING, "sapling_spruce", "spruce", "cone"),
+    ] {
         r.block(sapling)
             .sound_group("grass")
             .texture(texture)
             .plant()
             .needs_below("#plant_soil")
             .grows(470.0, 9)
-            .on_grow(move |e| base_api::tree_kind::grow_tree(e.world(), e.pos().to_array(), sapling, TreeKind::kind("base", tree_kind).shape(shape)))
+            .on_grow(move |e| {
+                base_api::tree_kind::grow_tree(e.world(), e.pos().to_array(), sapling, TreeKind::kind("base", tree_kind).shape(shape))
+            })
             .tab(&crate::tabs::NATURAL);
     }
     for (sapling, texture, bush_kind, has_berries) in [

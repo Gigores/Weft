@@ -75,18 +75,18 @@ impl TreeKind {
             leaves: format!("{namespace}:{block_kind}_leaves").to_string(),
             hollow_log: format!("{namespace}:{block_kind}_log_hollow").to_string(),
             wood: format!("{namespace}:{block_kind}_wood").to_string(),
-            shape: ""
+            shape: "",
         }
     }
 
     /// Creates a new TreeKind object.
     pub fn new(log: &str, leaves: &str, hollow_log: &str, wood: &str) -> TreeKind {
-        TreeKind { log: log.to_string(), leaves: leaves.to_string(), hollow_log: hollow_log.to_string(), wood: wood.to_string(),shape: "" }
+        TreeKind { log: log.to_string(), leaves: leaves.to_string(), hollow_log: hollow_log.to_string(), wood: wood.to_string(), shape: "" }
     }
 
     /// Creates a new TreeKind object, designed to be used inside of loops, for example.
     pub fn generated(log: String, leaves: String, hollow_log: String, wood: String) -> TreeKind {
-        TreeKind { log: log, leaves: leaves, hollow_log: hollow_log, wood: wood,shape: "" }
+        TreeKind { log: log, leaves: leaves, hollow_log: hollow_log, wood: wood, shape: "" }
     }
 
     /// Creates a new TreeKind object, designed to be used inside of loops, for example.
@@ -189,6 +189,31 @@ struct TreeSkeleton {
     bottom: (i32, i32, i32),
     branch_tips: Vec<(i32, i32, i32)>,
 }
+
+// TODO
+// struct TreeAge {
+//     trunk_height: &mut dyn FnMut(&mut Rng) -> u16,
+//     allow_branching: bool,
+//     thin_trunk: bool,
+// }
+// impl TreeAge {
+//     const YOUNG = Config {
+//         trunk_height: |rng| 4u16 + (rng.next() as u16) % 2u16,
+//         allow_branching: false,
+//         thin_trunk: true,
+//     };
+//     const MATURE = Config {
+//         trunk_height: |rng| 6u16 + (rng.next() as u16) % 3u16,
+//         allow_branching: false,
+//         thin_trunk: false,
+//     };
+//     const OLD = Config {
+//         trunk_height: |rng| 6u16 + (rng.next() as u16) % 3u16,
+//         allow_branching: true,
+//         thin_trunk: false,
+//     };
+//     const ALL = [&YOUNG, &MATURE, &OLD];
+// }
 
 const DIRECTIONS: [(i32, i32, &str); 4] = [(1, 0, "east"), (-1, 0, "west"), (0, 1, "south"), (0, -1, "north")];
 
@@ -493,8 +518,7 @@ fn place_tree_impl(data: &mut TreePlaceData, allow_stump: bool, kind: TreeKind) 
     let skeleton = place_trunk(data, height, &log, &wood, true, ALLOW_ROOTS);
     if kind.shape == "cone".to_string() {
         place_cone_foliage(data, height, leaves.id());
-    }
-    else {
+    } else {
         place_foliage(&skeleton, data, height, leaves.id());
     }
     decorate_trunk(&skeleton, data);
