@@ -848,11 +848,10 @@ fn bake_state(
     };
     // Offsets in coverage records use signed 16.16 coordinates. Bound the indexing work
     // before enumerating cells, including malformed bounds read from a model file.
-    let valid = selection
-        .iter()
-        .all(|b| b.iter().all(|v| v.is_finite() && v.abs() < 32767.0) && (0..3).all(|i| b[i] <= b[i + 3]))
-        && selection
-            .iter()
+    let target = if flags & bf::TARGET_OUTLINE != 0 { outline.as_slice() } else { &[] };
+    let bounds = || selection.iter().chain(target);
+    let valid = bounds().all(|b| b.iter().all(|v| v.is_finite() && v.abs() < 32767.0) && (0..3).all(|i| b[i] <= b[i + 3]))
+        && bounds()
             .map(|b| {
                 (0..3)
                     .map(|i| f64::from(b[i + 3].ceil() - b[i].floor()))
@@ -863,8 +862,10 @@ fn bake_state(
     if !valid {
         errors.push(format!("{name}: invalid or excessively large block hitbox"));
     }
-    let cells = if valid { crate::world::placement::covered_cells(&selection, cylinder, glam::IVec3::ZERO) } else { Vec::new() };
-    let tall = cells.contains(&IVec3::Y);
+    use crate::world::placement::covered_cells;
+    let cells = if valid { covered_cells(&selection, cylinder, target, IVec3::ZERO) } else { Vec::new() };
+    let tall = cells.contains(&IVec3::Y)
+        && (target.is_empty() || model != BlockModel::Cross || covered_cells(&selection, cylinder, &[], IVec3::ZERO).contains(&IVec3::Y));
     let own: [u32; 6] = if model == BlockModel::None { [0; 6] } else { std::array::from_fn(|i| tex(&faces[i])) };
     let item_face = match s.get::<u8>(b::ITEM_FACE) {
         Some(f) => Some(f),

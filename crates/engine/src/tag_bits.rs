@@ -53,6 +53,7 @@ pub mod block {
         (b::REPLACEABLE, f::REPLACEABLE),
         (b::CLIMBABLE, f::CLIMBABLE),
         (b::NOT_TARGETABLE, f::NOT_TARGETABLE),
+        (b::TARGET_OUTLINE, f::TARGET_OUTLINE),
         (b::CULL_SAME, f::CULL_SAME),
         (b::IMMOVABLE, f::IMMOVABLE),
         (b::SIGNAL_BLOCKER, f::SIGNAL_BLOCKER),

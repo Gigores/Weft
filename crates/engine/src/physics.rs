@@ -1525,7 +1525,8 @@ pub fn raycast(c: &Content, block: &impl Cells, origin: DVec3, dir: DVec3, max: 
                     && s.collision
                         .iter()
                         .any(|b| (0..3).all(|i| (b[i] as f64..b[i + 3] as f64).contains(&local[i])));
-                let near = if let Some(cylinder) = s.cylinder {
+                let target = if solid && !wanted { &[] } else { s.target_outline() };
+                let near = if let Some(cylinder) = s.cylinder.filter(|_| target.is_empty()) {
                     convex::cylinder_ray(cylinder, local, dir, max)
                 } else if stuck {
                     // Entered, as it were, through the face it looks most toward.
@@ -1534,7 +1535,13 @@ pub fn raycast(c: &Content, block: &impl Cells, origin: DVec3, dir: DVec3, max: 
                         .unwrap_or(0);
                     Some((0.0, (axis * 2) as u8 + (dir[axis] < 0.0) as u8))
                 } else {
-                    let boxes = if solid && !wanted { &s.collision } else { &s.selection };
+                    let boxes = if solid && !wanted {
+                        &s.collision
+                    } else if target.is_empty() {
+                        &s.selection
+                    } else {
+                        target
+                    };
                     boxes
                         .iter()
                         .filter_map(|b| ray_box(local, dir, b, max))

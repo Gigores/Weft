@@ -1870,6 +1870,10 @@ macro_rules! state_setters {
         pub fn outline(self, min: [f32; 3], max: [f32; 3]) -> Self {
             self.push(&bc::OUTLINE, [min[0], min[1], min[2], max[0], max[1], max[2]])
         }
+        /// Use the explicit `outline` for crosshair hits as well as drawing it.
+        pub fn target_outline(self) -> Self {
+            self.tag(abi::comp::block::TARGET_OUTLINE)
+        }
         /// A piece a player breaks off alone (in 1/16, like the boxes): a hit inside it leaves
         /// this state with the properties `left` sets and drops what the state with those `alone`
         /// sets would. A double slab's lower half: `.piece([0.0; 3], [16.0, 8.0, 16.0],

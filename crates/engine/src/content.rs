@@ -282,6 +282,10 @@ pub struct Piece {
 }
 
 impl StateInfo {
+    pub fn target_outline(&self) -> &[[f32; 6]] {
+        if self.flags & abi::block_flags::TARGET_OUTLINE != 0 { &self.outline } else { &[] }
+    }
+
     pub fn solid(&self) -> bool {
         self.flags & abi::block_flags::SOLID != 0
     }

@@ -1309,6 +1309,7 @@ pub mod comp {
         pub const HITBOX: &str = "block.hitbox";
         pub const CYLINDER: &str = "block.cylinder";
         pub const OUTLINE: &str = "block.outline";
+        pub const TARGET_OUTLINE: &str = "block.target_outline";
         pub const SIGNAL: &str = "block.signal";
         pub const LIQUID_WALLS: &str = "block.liquid_walls";
         pub const NOT_SOLID: &str = "block.not_solid";
@@ -1721,6 +1722,8 @@ pub mod block_flags {
     pub const CLIMBABLE: u32 = 16;
     /// Raycasts pass through (air, liquids for normal interaction).
     pub const NOT_TARGETABLE: u32 = 32;
+    /// Interaction rays use the explicitly defined outline.
+    pub const TARGET_OUTLINE: u32 = 64;
     /// Hide faces between two blocks of this kind (glass). Without it see-through blocks keep
     /// their inner faces, which is what makes leaves look dense.
     pub const CULL_SAME: u32 = 128;
