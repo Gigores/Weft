@@ -133,6 +133,46 @@ pub enum Arg<'a> {
     Name(&'a str),
 }
 
+/// A stack's tooltip, after the game has assembled its title and description lines.
+pub struct Tooltip<'a>(&'a mut abi::TooltipArgs);
+
+impl Tooltip<'_> {
+    pub fn stack(&self) -> ItemStack {
+        self.0.stack
+    }
+
+    pub fn len(&self) -> u32 {
+        self.0.lines
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Replace `count` entries starting at `first` with a localized line. Entry 0 is the title.
+    /// A blank key removes the selected entries. Zero `count` inserts at `first`.
+    pub fn replace(&mut self, first: u32, count: u32, key: &str, args: &[Arg]) {
+        let args = raw_args(args);
+        self.0.lines = unsafe { (host().tooltip_edit)(self.0.tooltip, first, count, Str::new(key), abi::Slice::new(&args)) };
+    }
+
+    pub fn add(&mut self, key: &str, args: &[Arg]) {
+        self.replace(self.len(), 0, key, args);
+    }
+
+    pub fn clear(&mut self) {
+        self.replace(0, self.len(), "", &[]);
+    }
+}
+
+impl crate::Registry {
+    /// Edits item tooltips in menus and the recipe viewer, in mod load order.
+    pub fn tooltip(&mut self, f: impl Fn(&mut Tooltip<'_>) + Send + Sync + 'static) {
+        let cb = crate::callback(move |args: &mut abi::TooltipArgs| f(&mut Tooltip(args)));
+        unsafe { (host().reg_tooltip)(self.raw, cb) }
+    }
+}
+
 pub(crate) fn raw_args<'a>(args: &'a [Arg<'a>]) -> Vec<abi::UiArg> {
     args.iter()
         .map(|a| match a {

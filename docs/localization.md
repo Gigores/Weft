@@ -88,6 +88,8 @@ The name line is white, the tooltip lines are gray by default (a color you set w
 The same tooltip shows in the inventory, the creative list and the recipe viewer. A block's is
 `block.<modname>.<name>.tooltip`.
 
+Register `r.tooltip(|tip| { ... })` to edit the lines after the game assembles them. The callback receives the public stack and can replace a range of entries, append a localized line or clear the tooltip. Use `r.screen_part(&MENU, "corner", order, ...)` to add controls to an existing menu.
+
 ```
 item.examplemod.ruby = Ruby
 item.examplemod.ruby.tooltip = A red gem that smelts {#ffe070}8{/} items.

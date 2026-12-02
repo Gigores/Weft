@@ -1424,33 +1424,78 @@ pub fn stack_name(lang: &Lang, input: Option<&crate::input::Input>, stack: weft_
     }
 }
 
-/// The name, then the `<name key>.tooltip` translation in gray (details usually behind
-/// `{on_key:core:sneak}`) and the mods' own lines under it, then durability for damaged tools.
-pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::ItemStack) -> Vec<text::Span> {
-    let gray = lang.color("color.tooltip_dim").map(|c| c >> 8);
-    let name = text::Name::Item(stack.item);
-    let stack = crate::stack::for_client(stack);
-    let mut out = stack_name(lang, Some(input), stack);
-    let line = |template: &str, args: &[text::Arg], own: Option<u32>, out: &mut Vec<text::Span>| {
-        let mut cx = text::Ctx::new(lang, Some(input));
-        cx.subject = Some(text::Subject { stack, own });
+struct Tooltip<'a> {
+    lang: &'a Lang,
+    input: &'a crate::input::Input,
+    stack: weft_abi::ItemStack,
+    gray: Option<u32>,
+    lines: Vec<Vec<text::Span>>,
+}
+
+impl Tooltip<'_> {
+    fn line(&self, template: &str, args: &[text::Arg], own: Option<u32>) -> Vec<text::Span> {
+        let mut cx = text::Ctx::new(self.lang, Some(self.input));
+        cx.subject = Some(text::Subject { stack: self.stack, own });
         let mut spans = Vec::new();
         text::format(template, args, &cx, &mut spans);
-        let Some(first) = spans.first() else { return };
-        let mut newline = text::Span::text("\n", None);
-        // A line hidden as a whole leaves no empty line behind.
-        newline.when.extend(
-            first
-                .when
-                .iter()
-                .filter(|c| spans.iter().all(|s| s.when.contains(c)))
-                .cloned(),
-        );
-        out.push(newline);
         for s in &mut spans {
-            s.color = s.color.or(gray);
+            s.color = s.color.or(self.gray);
         }
-        out.extend(spans);
+        spans
+    }
+
+    fn spans(self) -> Vec<text::Span> {
+        let mut out = Vec::new();
+        for line in self.lines {
+            let Some(first) = line.first() else { continue };
+            if !out.is_empty() {
+                let mut newline = text::Span::text("\n", None);
+                newline.when.extend(
+                    first
+                        .when
+                        .iter()
+                        .filter(|c| line.iter().all(|s| s.when.contains(c)))
+                        .cloned(),
+                );
+                out.push(newline);
+            }
+            out.extend(line);
+        }
+        out
+    }
+}
+
+pub unsafe extern "C" fn tooltip_edit(
+    tooltip: *mut weft_abi::TooltipCtx,
+    first: u32,
+    count: u32,
+    key: weft_abi::Str,
+    args: weft_abi::Slice<weft_abi::UiArg>,
+) -> u32 {
+    let tooltip = unsafe { &mut *tooltip.cast::<Tooltip<'_>>() };
+    let key = unsafe { key.as_str() };
+    let first = first.min(tooltip.lines.len() as u32) as usize;
+    let end = first
+        .saturating_add(count as usize)
+        .min(tooltip.lines.len());
+    let line = tooltip.line(tooltip.lang.get(key), &crate::client::modui::args(args), None);
+    tooltip
+        .lines
+        .splice(first..end, (!line.is_empty()).then_some(line));
+    tooltip.lines.len() as u32
+}
+
+/// A stack's name, descriptions, attributes and durability, formatted for the local player.
+pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::ItemStack) -> Vec<text::Span> {
+    let name = text::Name::Item(stack.item);
+    let stack = crate::stack::for_client(stack);
+    let mut tooltip = Tooltip { lang, input, stack, gray: lang.color("color.tooltip_dim").map(|c| c >> 8), lines: Vec::new() };
+    let mut out = vec![stack_name(lang, Some(input), stack)];
+    let line = |template: &str, args: &[text::Arg], own: Option<u32>, out: &mut Vec<Vec<text::Span>>| {
+        let spans = tooltip.line(template, args, own);
+        if !spans.is_empty() {
+            out.push(spans);
+        }
     };
     if !crate::content::fits_one_hand(content(), stack.item) {
         line(lang.get("tooltip.both_hands"), &[], None, &mut out);
@@ -1458,7 +1503,7 @@ pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::I
     // With additions by mods, one group per mod in load order: `<key>.<mod id>`.
     let mut mods: Vec<_> = content().mods.iter().collect();
     mods.sort_by_key(|m| m.order);
-    let group = |key: &str, own: Option<u32>, out: &mut Vec<text::Span>| {
+    let group = |key: &str, own: Option<u32>, out: &mut Vec<Vec<text::Span>>| {
         let mut defined = lang.has(key);
         if defined {
             line(lang.get(key), &[], own, out);
@@ -1544,7 +1589,13 @@ pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::I
             line("{#5555ff}{0}{/}", &[text::Arg::Name(text::Name::Mod(ns.to_string()))], None, &mut out);
         }
     }
-    out
+    tooltip.lines = out;
+    for &(owner, callback) in &c.game.tooltips {
+        let lines = tooltip.lines.len() as u32;
+        let mut args = weft_abi::TooltipArgs { tooltip: (&mut tooltip as *mut Tooltip<'_>).cast(), stack, lines };
+        crate::host::invoke(owner, callback, &mut args);
+    }
+    tooltip.spans()
 }
 
 type ModPart = (weft_abi::ModId, weft_abi::Callback);

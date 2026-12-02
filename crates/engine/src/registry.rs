@@ -503,6 +503,7 @@ pub struct Game {
     /// `Host::reg_client_frame`, in mod order.
     pub client_frames: Vec<(ModId, Callback)>,
     pub after_init: Vec<(ModId, Callback)>,
+    pub tooltips: Vec<(ModId, Callback)>,
     /// Camera modifiers after the active mode, in mod order.
     pub camera_frames: Vec<(ModId, Callback)>,
     /// (model, bone, how it moves), from `entry_kind::BONE_MOTION`.
@@ -912,6 +913,7 @@ pub struct RawGame {
     pub command_extensions: Vec<(ModId, CommandExtension)>,
     pub client_frames: Vec<(ModId, Callback)>,
     pub after_init: Vec<(ModId, Callback)>,
+    pub tooltips: Vec<(ModId, Callback)>,
     pub camera_frames: Vec<(ModId, Callback)>,
     /// (owner, name, side, callback).
     /// (owner, channel, schema, side, callback).
@@ -2238,6 +2240,7 @@ pub fn freeze(
     for r in raws {
         g.client_frames.extend(r.client_frames);
         g.after_init.extend(r.after_init);
+        g.tooltips.extend(r.tooltips);
         g.camera_frames.extend(r.camera_frames);
         packets.extend(r.packets);
         event_handlers.extend(r.event_handlers);
@@ -2255,6 +2258,7 @@ pub fn freeze(
     g.ship_kind = tables.1.ids(ek::ENTITY)[SHIP];
     g.client_frames.sort_by_key(|h| order(h.0));
     g.after_init.sort_by_key(|h| order(h.0));
+    g.tooltips.sort_by_key(|h| order(h.0));
     g.camera_frames.sort_by_key(|h| order(h.0));
     let configs = take_kind(&mut entries, ek::CONFIG);
     let mut kind = |kind: u32| {
