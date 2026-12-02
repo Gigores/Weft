@@ -191,7 +191,6 @@ fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
 }
 
 fn generate_shapes(r: &mut Registry, block: &'static Block) {
-    return;
     r.stairs(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tab(&crate::tabs::BUILDING);
@@ -207,6 +206,53 @@ fn generate_shapes(r: &mut Registry, block: &'static Block) {
     r.eighths(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tab(&crate::tabs::BUILDING);
+}
+
+fn stone_blockset(r: &mut Registry, set_name: &str,
+    stone_block: &'static Block,
+    cobblestone: &'static Block,
+    mossy_cobblestone: &'static Block,
+    smooth: &'static Block,
+    bricks: &'static Block,
+    cracked_bricks: &'static Block,
+    mossy_bricks: &'static Block,
+    tiles: &'static Block,
+    cracked_tiles: &'static Block,
+    mossy_tiles: &'static Block,
+    pillar: &'static Block,
+) {
+    stone(r, stone_block)
+        .drops("cobblestone", 1)
+        .tag("stone")
+        .tag("smooth_stone")
+        .tag("stone_ore_replaceables")
+        .tag("rock")
+        .tag(&format!("rock/{}", set_name));
+    generate_shapes(r, stone_block);
+    stone(r, cobblestone)
+        .tag("stone")
+        .tag("cobblestone")
+        .tag(&format!("cobblestone/{}", set_name));
+    generate_shapes(r, cobblestone);
+    stone(r, mossy_cobblestone)
+        .tag("mossy_cobblestone")
+        .tag(&format!("mossy_cobblestone/{}", set_name));
+    generate_shapes(r, mossy_cobblestone);
+    stone(r, smooth)        .tag("smooth_rock")   .tag(&format!("smooth_rock/{}", set_name));
+    stone(r, bricks)        .tag("bricks")        .tag(&format!("bricks/{}", set_name));
+    generate_shapes(r, bricks);
+    stone(r, cracked_bricks).tag("cracked_bricks").tag(&format!("cracked_bricks/{}", set_name));
+    generate_shapes(r, cracked_bricks);
+    stone(r, mossy_bricks)  .tag("mossy_bricks")  .tag(&format!("mossy_bricks/{}", set_name));
+    generate_shapes(r, mossy_bricks);
+    stone(r, tiles)         .tag("tiles")         .tag(&format!("tiles/{}", set_name));
+    generate_shapes(r, tiles);
+    stone(r, cracked_tiles) .tag("cracked_tiles") .tag(&format!("cracked_tiles/{}", set_name));
+    generate_shapes(r, cracked_tiles);
+    stone(r, mossy_tiles)   .tag("mossy_tiles")   .tag(&format!("mossy_tiles/{}", set_name));
+    generate_shapes(r, mossy_tiles);
+    stone(r, pillar)        .tag("rock_pillar")   .tag(&format!("rock_pillar/{}", set_name))
+        .top(&format!("{}_column_top", set_name)).bottom(&format!("{}_column_top", set_name));
 }
 
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
@@ -693,108 +739,45 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::BUILDING);
     generate_shapes(r, &BRICKS);
 
-    // stone blockset
-    stone(r, &STONE)
-        .drops("cobblestone", 1)
-        .tag("stone")
-        .tag("smooth_stone")
-        .tag("stone_ore_replaceables")
-        .tag("rock")
-        .tag("rock/stone");
-    generate_shapes(r, &STONE);
-    stone(r, &COBBLESTONE)
-        .tag("stone")
-        .tag("cobblestone")
-        .tag("cobblestone/stone");
-    generate_shapes(r, &COBBLESTONE);
-    stone(r, &MOSSY_COBBLESTONE)
-        .tag("mossy_cobblestone")
-        .tag("mossy_cobblestone/stone");
-    generate_shapes(r, &MOSSY_COBBLESTONE);
-    stone(r, &SMOOTH_STONE)        .tag("smooth_rock")   .tag("smooth_rock/stone");
-    stone(r, &STONE_BRICKS)        .tag("bricks")        .tag("bricks/stone");
-    generate_shapes(r, &STONE_BRICKS);
-    stone(r, &CRACKED_STONE_BRICKS).tag("cracked_bricks").tag("cracked_bricks/stone");
-    generate_shapes(r, &CRACKED_STONE_BRICKS);
-    stone(r, &MOSSY_STONE_BRICKS)  .tag("mossy_bricks")  .tag("mossy_bricks/stone");
-    generate_shapes(r, &MOSSY_STONE_BRICKS);
-    stone(r, &STONE_TILES)         .tag("tiles")         .tag("tiles/stone");
-    generate_shapes(r, &STONE_TILES);
-    stone(r, &CRACKED_STONE_TILES) .tag("cracked_tiles") .tag("cracked_tiles/stone");
-    generate_shapes(r, &CRACKED_STONE_TILES);
-    stone(r, &MOSSY_STONE_TILES)   .tag("mossy_tiles")   .tag("mossy_tiles/stone");
-    generate_shapes(r, &MOSSY_STONE_TILES);
-    stone(r, &STONE_COLUMN)        .tag("rock_column")   .tag("rock_column/stone")
-        .top("stone_column_top").bottom("stone_column_top");
-
-    // basalt blockset
-    stone(r, &BASALT)
-        .drops("basalt_cobblestone", 1)
-        .tag("stone")
-        .tag("smooth_stone")
-        .tag("stone_ore_replaceables")
-        .tag("rock")
-        .tag("rock/basalt");
-    generate_shapes(r, &BASALT);
-    stone(r, &BASALT_COBBLESTONE)
-        .tag("stone")
-        .tag("cobblestone")
-        .tag("cobblestone/basalt");
-    generate_shapes(r, &BASALT_COBBLESTONE);
-    stone(r, &MOSSY_BASALT_COBBLESTONE)
-        .tag("mossy_cobblestone")
-        .tag("mossy_cobblestone/basalt");
-    generate_shapes(r, &MOSSY_BASALT_COBBLESTONE);
-    stone(r, &SMOOTH_BASALT)        .tag("smooth_rock")   .tag("smooth_rock/basalt");
-    stone(r, &BASALT_BRICKS)        .tag("bricks")        .tag("bricks/basalt");
-    generate_shapes(r, &BASALT_BRICKS);
-    stone(r, &CRACKED_BASALT_BRICKS).tag("cracked_bricks").tag("cracked_bricks/basalt");
-    generate_shapes(r, &CRACKED_BASALT_BRICKS);
-    stone(r, &MOSSY_BASALT_BRICKS)  .tag("mossy_bricks")  .tag("mossy_bricks/basalt");
-    generate_shapes(r, &MOSSY_BASALT_BRICKS);
-    stone(r, &BASALT_TILES)         .tag("tiles")         .tag("tiles/basalt");
-    generate_shapes(r, &BASALT_TILES);
-    stone(r, &CRACKED_BASALT_TILES) .tag("cracked_tiles") .tag("cracked_tiles/basalt");
-    generate_shapes(r, &CRACKED_BASALT_TILES);
-    stone(r, &MOSSY_BASALT_TILES)   .tag("mossy_tiles")   .tag("mossy_tiles/basalt");
-    generate_shapes(r, &MOSSY_BASALT_TILES);
-    stone(r, &BASALT_COLUMN)        .tag("rock_column")   .tag("rock_column/basalt")
-        .top("basalt_column_top").bottom("basalt_column_top");
-
-    // marble blockset
-    stone(r, &MARBLE)
-        // .drops("basalt_cobblestone", 1)
-        .tag("stone")
-        .tag("smooth_stone")
-        .tag("stone_ore_replaceables")
-        .tag("rock")
-        .tag("rock/marble");
-    generate_shapes(r, &MARBLE);
-    stone(r, &MARBLE_COBBLESTONE)
-        .tag("stone")
-        .tag("cobblestone")
-        .tag("cobblestone/marble");
-    generate_shapes(r, &MARBLE_COBBLESTONE);
-    stone(r, &MOSSY_MARBLE_COBBLESTONE)
-        .tag("mossy_cobblestone")
-        .tag("mossy_cobblestone/marble");
-    generate_shapes(r, &MOSSY_MARBLE_COBBLESTONE);
-    stone(r, &SMOOTH_MARBLE)        .tag("smooth_rock")   .tag("smooth_rock/marble");
-    stone(r, &MARBLE_BRICKS)        .tag("bricks")        .tag("bricks/marble");
-    generate_shapes(r, &MARBLE_BRICKS);
-    stone(r, &CRACKED_MARBLE_BRICKS).tag("cracked_bricks").tag("cracked_bricks/marble");
-    generate_shapes(r, &CRACKED_MARBLE_BRICKS);
-    stone(r, &MOSSY_MARBLE_BRICKS)  .tag("mossy_bricks")  .tag("mossy_bricks/marble");
-    generate_shapes(r, &MOSSY_MARBLE_BRICKS);
-    stone(r, &MARBLE_TILES)         .tag("tiles")         .tag("tiles/marble");
-    generate_shapes(r, &MARBLE_TILES);
-    stone(r, &CRACKED_MARBLE_TILES) .tag("cracked_tiles") .tag("cracked_tiles/marble");
-    generate_shapes(r, &CRACKED_MARBLE_TILES);
-    stone(r, &MOSSY_MARBLE_TILES)   .tag("mossy_tiles")   .tag("mossy_tiles/marble");
-    generate_shapes(r, &MOSSY_MARBLE_TILES);
-    stone(r, &MARBLE_COLUMN)        .tag("rock_column")   .tag("rock_column/marble")
-        .top("marble_column_top").bottom("marble_column_top");
-
+    stone_blockset(r, "stone",
+        &STONE,
+        &COBBLESTONE,
+        &MOSSY_COBBLESTONE,
+        &SMOOTH_STONE,
+        &STONE_BRICKS,
+        &CRACKED_STONE_BRICKS,
+        &MOSSY_STONE_BRICKS,
+        &STONE_TILES,
+        &CRACKED_STONE_TILES,
+        &MOSSY_STONE_TILES,
+        &STONE_COLUMN,
+    );
+    stone_blockset(r, "basalt",
+        &BASALT,
+        &BASALT_COBBLESTONE,
+        &MOSSY_BASALT_COBBLESTONE,
+        &SMOOTH_BASALT,
+        &BASALT_BRICKS,
+        &CRACKED_BASALT_BRICKS,
+        &MOSSY_BASALT_BRICKS,
+        &BASALT_TILES,
+        &CRACKED_BASALT_TILES,
+        &MOSSY_BASALT_TILES,
+        &BASALT_COLUMN,
+    );
+    stone_blockset(r, "marble",
+        &MARBLE,
+        &MARBLE_COBBLESTONE,
+        &MOSSY_MARBLE_COBBLESTONE,
+        &SMOOTH_MARBLE,
+        &MARBLE_BRICKS,
+        &CRACKED_MARBLE_BRICKS,
+        &MOSSY_MARBLE_BRICKS,
+        &MARBLE_TILES,
+        &CRACKED_MARBLE_TILES,
+        &MOSSY_MARBLE_TILES,
+        &MARBLE_COLUMN,
+    );
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);
