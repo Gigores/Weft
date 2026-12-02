@@ -115,6 +115,7 @@ struct Scratch {
     came: FxHashMap<IVec3, (IVec3, f32)>,
     queue: BinaryHeap<Reverse<(u32, i32, i32, i32)>>,
     edges: Vec<(IVec3, f32)>,
+    walk_points: FxHashMap<IVec3, DVec3>,
 }
 
 thread_local! {
@@ -128,21 +129,31 @@ fn offset(dims: Dims) -> DVec3 {
     DVec3::new(half, 0.0, half)
 }
 
-fn walk_point(c: &Content, block: &impl physics::Cells, cell: IVec3, dims: Dims) -> DVec3 {
-    let mut pos = cell.as_dvec3() + offset(dims);
+fn walk_point(c: &Content, block: &impl physics::Cells, mut pos: DVec3, dims: Dims) -> DVec3 {
     let lo = pos.y - 0.50001;
     let hi = pos.y + 1.0;
     let size = DVec3::new(dims.half_width, 0.0, dims.half_width);
     let area = Aabb { min: (pos - size).with_y(lo), max: (pos + size).with_y(hi) };
-    let mut floor = None::<f64>;
+    let mut highest = None::<f64>;
+    let mut clear = None::<f64>;
     physics::each_solid_with_state(c, block, area, |solid, state| {
         if state != crate::content::AIR && solid.intersects(&area) && (lo..hi).contains(&solid.max.y) {
             let top = solid.max.y;
-            floor = Some(floor.map_or(top, |y| y.max(top)));
+            if let Some(other) = highest.filter(|&y| y != top) {
+                // A low ceiling and the floor beneath may both have a top in this cell.
+                for y in [other.min(top), other.max(top)] {
+                    if clear.is_none_or(|floor| y < floor)
+                        && !physics::collides(c, block, Aabb::around(pos.with_y(y), dims.half_width, dims.height))
+                    {
+                        clear = Some(y);
+                    }
+                }
+            }
+            highest = Some(highest.map_or(top, |y| y.max(top)));
         }
         false
     });
-    pos.y = floor.unwrap_or(pos.y);
+    pos.y = clear.or(highest).unwrap_or(pos.y);
     pos
 }
 
@@ -162,12 +173,14 @@ pub fn find(
     let cell = |p: DVec3| (p - offset + DVec3::new(0.5, 0.0, 0.5)).floor().as_ivec3();
     let target = to;
     let (from, to) = (cell(from), cell(to));
-    let positions = std::cell::RefCell::new(FxHashMap::default());
+    let mut points = SCRATCH.with_borrow_mut(|s| std::mem::take(&mut s.walk_points));
+    points.clear();
+    let positions = std::cell::RefCell::new(points);
     let point = |p| {
         *positions
             .borrow_mut()
             .entry(p)
-            .or_insert_with(|| walk_point(c, block, p, dims))
+            .or_insert_with(|| walk_point(c, block, p.as_dvec3() + offset, dims))
     };
     let area = |p: IVec3| Aabb::around(point(p), dims.half_width, dims.height);
     let burns = |s: u32| {
@@ -221,7 +234,7 @@ pub fn find(
     let distance = |p: IVec3| (point(p) - target).length() as f32;
     let minimum = profile.map_or(1.0, Profile::minimum);
     let h = |p| distance(p) * minimum;
-    search(
+    let path = search(
         from,
         h,
         |p| p == to,
@@ -266,7 +279,9 @@ pub fn find(
     )
     .into_iter()
     .map(point)
-    .collect()
+    .collect();
+    SCRATCH.with_borrow_mut(|s| s.walk_points = positions.into_inner());
+    path
 }
 
 /// Plan on the ground, keeping exact coordinates for clear legs and final approaches.
@@ -485,7 +500,7 @@ fn search(
     arrived: impl Fn(IVec3) -> bool,
     mut neighbors: impl FnMut(IVec3, &mut Vec<(IVec3, f32)>),
 ) -> Vec<IVec3> {
-    let Scratch { mut came, mut queue, mut edges } = SCRATCH.with_borrow_mut(std::mem::take);
+    let Scratch { mut came, mut queue, mut edges, walk_points } = SCRATCH.with_borrow_mut(std::mem::take);
     came.clear();
     queue.clear();
     came.insert(from, (from, 0.0));
@@ -527,7 +542,7 @@ fn search(
         path.push(prev);
     }
     path.reverse();
-    SCRATCH.with_borrow_mut(|s| *s = Scratch { came, queue, edges });
+    SCRATCH.with_borrow_mut(|s| *s = Scratch { came, queue, edges, walk_points });
     path
 }
 
