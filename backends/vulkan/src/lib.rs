@@ -264,10 +264,18 @@ impl VulkanBackend {
             if portability {
                 exts.push(khr::portability_enumeration::NAME.as_ptr());
             }
+            let api = entry
+                .try_enumerate_instance_version()
+                .map_err(err("vkEnumerateInstanceVersion"))?
+                .unwrap_or(vk::API_VERSION_1_0)
+                .min(vk::API_VERSION_1_2);
+            if api < vk::API_VERSION_1_1 {
+                return Err(Error("the Vulkan loader needs to support 1.1".into()));
+            }
             let app = vk::ApplicationInfo::default()
                 .application_name(c"Weft")
                 .engine_name(c"Weft")
-                .api_version(vk::API_VERSION_1_1);
+                .api_version(api);
             let instance = entry
                 .create_instance(
                     &vk::InstanceCreateInfo::default()
@@ -338,7 +346,11 @@ impl VulkanBackend {
                 .device_name_as_c_str()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            log::info!("GPU: {device_name}");
+            log::info!(
+                "GPU: {device_name} (Vulkan {}.{})",
+                vk::api_version_major(props.api_version),
+                vk::api_version_minor(props.api_version)
+            );
             let available: Vec<_> = instance
                 .enumerate_device_extension_properties(pdev)
                 .unwrap_or_default()
@@ -346,7 +358,10 @@ impl VulkanBackend {
                 .filter_map(|e| e.extension_name_as_c_str().ok().map(|n| n.to_owned()))
                 .collect();
             let has_ext = |name: &std::ffi::CStr| available.iter().any(|e| e.as_c_str() == name);
-            let required = [khr::swapchain::NAME, ext::descriptor_indexing::NAME, ext::scalar_block_layout::NAME];
+            let mut required = vec![khr::swapchain::NAME];
+            if api.min(props.api_version) < vk::API_VERSION_1_2 {
+                required.extend([ext::descriptor_indexing::NAME, ext::scalar_block_layout::NAME]);
+            }
             let missing: Vec<_> = required
                 .iter()
                 .filter(|&&e| !has_ext(e))
