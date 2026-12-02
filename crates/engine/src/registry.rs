@@ -958,7 +958,7 @@ impl RawGame {
                 packets.is_empty()
                     && entries
                         .iter()
-                        .all(|e| matches!(e.kind, ek::SCREEN_PART | ek::HUD_ELEMENT | ek::KEY))
+                        .all(|e| matches!(e.kind, ek::SCREEN_PART | ek::HUD_ELEMENT))
                     && world_ticks.is_empty()
                     && chat_format.is_none()
                     && commands.is_empty()

@@ -49,7 +49,7 @@ To send the mod to someone, or to get it into the launcher, see [Packaging and p
 
 ## Where to go next
 
-Mods are shared by default. In `declare_mod!`, add `side: Client` for local screen parts, HUD, keys, client commands or frame hooks. Use `side: Server` for server commands, world ticks, events and systems. Both sides include the local world when you play alone. Shared mods provide blocks, items and other registered content that clients and servers must agree on. A server sends its command syntax to clients for completion when they join.
+Mods are shared by default. In `declare_mod!`, add `side: Client` for local screen parts, HUD, client commands or frame hooks. Use `side: Server` for server commands, world ticks, events and systems. Both sides include the local world when you play alone. Shared mods provide blocks, items and other registered content that clients and servers must agree on. A server sends its command syntax to clients for completion when they join.
 
 New to Weft? Read [blocks](blocks.md), then [items](items.md), then [registration](registration.md).
 
