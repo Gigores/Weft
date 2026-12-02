@@ -280,24 +280,6 @@ fn stone_blockset(r: &mut Registry, set_name: &str,
 
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
-    // Any block of any mod tagged so comes in these too.
-    // r.tag(
-    //     "has_shapes",
-    //     &[
-    //         "base:stone",
-    //         // "base:smooth_stone",
-    //         "base:stone_bricks",
-    //         "base:cracked_stone_bricks",
-    //         "base:mossy_stone_bricks",
-    //         "base:cobblestone",
-    //         "base:mossy_cobblestone",
-    //         "base:sandstone",
-    //         "base:bricks",
-    //         "base:oak_planks",
-    //         "base:birch_planks",
-    //         "base:spruce_planks",
-    //     ],
-    // );
     r.condition(&GRASS_COVER, |ctx| {
         let Some(w) = ctx.world() else { return false };
         let frame = w.frame().unwrap_or(0);
