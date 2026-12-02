@@ -193,18 +193,23 @@ fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
 fn generate_shapes(r: &mut Registry, block: &'static Block) {
     r.stairs(block.name())
         .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("stairs/{}", block.path()))
         .tab(&crate::tabs::BUILDING);
     r.slabs(block.name())
         .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("slab/{}", block.path()))
         .tab(&crate::tabs::BUILDING);
     r.vertical_slabs(block.name())
         .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("vertical_slab/{}", block.path()))
         .tab(&crate::tabs::BUILDING);
     r.beams(block.name())
         .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("beam/{}", block.path()))
         .tab(&crate::tabs::BUILDING);
     r.eighths(block.name())
         .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("eighth/{}", block.path()))
         .tab(&crate::tabs::BUILDING);
 }
 
