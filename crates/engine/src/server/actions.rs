@@ -12,7 +12,9 @@ use weft_abi::entry_kind as ek;
 impl Server {
     pub(super) fn handle_messages(&mut self, c: &'static Content) {
         for pi in 0..self.players.len() {
-            while let Some(msg) = self.players[pi].conn.recv() {
+            while !self.players[pi].conn.is_closed()
+                && let Some(msg) = self.players[pi].conn.recv()
+            {
                 let request = match &msg {
                     ToServer::Use { menu_request, .. } => *menu_request,
                     _ => 0,
@@ -27,7 +29,54 @@ impl Server {
                     player.conn.send(ToClient::MenuRefused(request));
                 }
             }
+            if self.players[pi].conn.is_closed() && self.players[pi].streams_world() {
+                self.leave(c, pi);
+                self.settle(c);
+            }
         }
+        self.players.retain(|p| !p.conn.is_closed());
+    }
+
+    fn leave(&mut self, c: &'static Content, pi: usize) {
+        if !self.players[pi].joined {
+            let p = &mut self.players[pi];
+            p.arrival = None;
+            p.conn.send(ToClient::Disconnect("bye".into()));
+            p.conn.close();
+            return;
+        }
+        log::info!("{} left", self.players[pi].identity.name);
+        let line = Msg::new("multiplayer.left", vec![Arg::Text(self.players[pi].identity.name.clone())]);
+        let entity = self.players[pi].entity;
+        for q in self.players.iter_mut().filter(|q| q.joined) {
+            q.conn
+                .send(ToClient::Show(crate::net::Shown::chat(line.clone())));
+            q.conn.send(ToClient::PlayerGone { entity });
+        }
+        let Server { players, dims, storage, identities, .. } = self;
+        let p = &mut players[pi];
+        if let Some(r) = dims[p.dim as usize].entity_region(p.entity) {
+            if let Some(m) = p.menu.take() {
+                menu::close(m, r, c, p.entity);
+            }
+            if let Some(s) = storage {
+                save_player(&s.lock(), p, r);
+            }
+            // What it held it lets go of as it leaves.
+            let held = r
+                .entities
+                .get(p.entity)
+                .map_or(Vec::new(), |e| e.keys.clone());
+            for (key, since) in held {
+                let up = abi::KeyChange { player: p.entity, key, down: 0, held_ticks: r.time.saturating_sub(since) as u32, pad: 0 };
+                r.emit_engine(0, c, abi::event::KEY, &up);
+            }
+            r.entities.remove(p.entity, abi::removal::LEFT);
+        }
+        p.conn.send(ToClient::Disconnect("bye".into()));
+        p.conn.close();
+        identities.write().remove(&p.entity);
+        p.joined = false;
     }
 
     /// The hands to try, in order, for the player's right click.
@@ -768,47 +817,7 @@ impl Server {
                 names.truncate(64);
                 self.players[pi].gizmos = names;
             }
-            ToServer::Leave => {
-                if !self.players[pi].joined {
-                    let p = &mut self.players[pi];
-                    if p.arrival.take().is_some() {
-                        p.conn.send(ToClient::Disconnect("bye".into()));
-                        p.conn.close();
-                    }
-                    return;
-                }
-                log::info!("{} left", self.players[pi].identity.name);
-                let line = Msg::new("multiplayer.left", vec![Arg::Text(self.players[pi].identity.name.clone())]);
-                let entity = self.players[pi].entity;
-                for q in self.players.iter_mut().filter(|q| q.joined) {
-                    q.conn
-                        .send(ToClient::Show(crate::net::Shown::chat(line.clone())));
-                    q.conn.send(ToClient::PlayerGone { entity });
-                }
-                let Server { players, dims, storage, identities, .. } = self;
-                let p = &mut players[pi];
-                if let Some(r) = dims[p.dim as usize].entity_region(p.entity) {
-                    if let Some(m) = p.menu.take() {
-                        menu::close(m, r, c, p.entity);
-                    }
-                    if let Some(s) = storage {
-                        save_player(&s.lock(), p, r);
-                    }
-                    // What it held it lets go of as it leaves.
-                    let held = r
-                        .entities
-                        .get(p.entity)
-                        .map_or(Vec::new(), |e| e.keys.clone());
-                    for (key, since) in held {
-                        let up = abi::KeyChange { player: p.entity, key, down: 0, held_ticks: r.time.saturating_sub(since) as u32, pad: 0 };
-                        r.emit_engine(0, c, abi::event::KEY, &up);
-                    }
-                    r.entities.remove(p.entity, abi::removal::LEFT);
-                }
-                p.conn.send(ToClient::Disconnect("bye".into()));
-                identities.write().remove(&p.entity);
-                p.joined = false;
-            }
+            ToServer::Leave => self.leave(c, pi),
         }
     }
 }

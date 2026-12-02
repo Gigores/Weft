@@ -714,14 +714,6 @@ impl Server {
         lap(3, &self.shared);
         self.sync_players(c);
         lap(4, &self.shared);
-        self.players.retain(|p| {
-            if p.conn.is_closed() {
-                self.identities.write().remove(&p.entity);
-                false
-            } else {
-                true
-            }
-        });
         if self.tick % 20 == 0 || self.online.len() != self.players.iter().filter(|p| p.joined).count() {
             let online: Vec<_> = self
                 .players
