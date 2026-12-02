@@ -509,6 +509,7 @@ command.structure.undone = отменено
 command.structure.nothing = здесь нечего отменять
 command.structure.found = {0} в {1}
 command.structure.none = нет {0} ближе {1} блоков
+command.unknown_biome = неизвестный биом {0}
 command.rule.value = {0} = {1}
 command.rule.unknown = нет правила {0}
 command.rule.locked = правила этого мира заблокированы

@@ -2283,6 +2283,10 @@ pub fn freeze(
             }
         })
         .collect();
+    word_sets
+        .entry("core:biomes".into())
+        .or_default()
+        .extend(biome_defs.iter().map(|b| b.name.clone()));
     word_sets.entry("core:effects".into()).or_default().extend(
         game.entity_effects
             .iter()

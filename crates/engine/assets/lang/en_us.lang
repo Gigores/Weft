@@ -564,6 +564,7 @@ command.structure.undone = undone
 command.structure.nothing = nothing to undo here
 command.structure.found = {0} at {1}
 command.structure.none = no {0} within {1} blocks
+command.unknown_biome = unknown biome {0}
 command.rule.value = {0} = {1}
 command.rule.unknown = no rule {0}
 command.rule.locked = the rules of this world are locked
