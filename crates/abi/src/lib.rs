@@ -2278,7 +2278,15 @@ crate::data! {
     /// (names and `#tags`, space separated, `!` leaving out), named as that one plus `suffix`.
     /// Texts in its values may say `{source}` and `{source.side}` (its texture there), `a | b` for
     /// the first texture that exists.
-    pub struct ShapesOf { pub sources: alloc::string::String, pub suffix: alloc::string::String }
+    pub struct ShapesOf { pub kind: alloc::string::String, pub sources: alloc::string::String, pub suffix: alloc::string::String }
+}
+
+impl ShapesOf {
+    pub fn single_source(&self) -> Option<&str> {
+        let mut terms = matcher_terms(&self.sources);
+        let source = terms.next()?;
+        (terms.next().is_none() && !source.starts_with(['#', '!']) && !source.contains(['*', '['])).then_some(source)
+    }
 }
 
 crate::data! {

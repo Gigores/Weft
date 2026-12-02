@@ -1039,13 +1039,15 @@ fn expand_templates(
     items: &mut Folded,
     errors: &mut Vec<String>,
 ) -> (Vec<Entry>, Vec<(String, String, String)>) {
-    let mut templates: Vec<usize> = (0..blocks.len())
-        .filter(|&i| blocks[i].has(b::SHAPES_OF))
+    let mut templates: Vec<(usize, abi::ShapesOf)> = blocks
+        .iter()
+        .enumerate()
+        .filter_map(|(i, entry)| Some((i, entry.get(b::SHAPES_OF)?)))
         .collect();
     if templates.is_empty() {
         return (Vec::new(), Vec::new());
     }
-    templates.sort_by(|&a, &b| blocks[a].name.cmp(&blocks[b].name));
+    templates.sort_by_key(|(i, of)| (of.single_source().is_none(), blocks[*i].name.as_str()));
     // Geometry comes from the source registration. Material values include edits to the source.
     let firsts: Vec<Option<(Values, Values)>> = blocks
         .iter()
@@ -1069,13 +1071,9 @@ fn expand_templates(
     let mut made_items: FxHashMap<String, Vec<Entry>> = FxHashMap::default();
     let mut source_tags: Vec<(usize, String)> = Vec::new();
     let mut shapes = Vec::new();
-    for &t in &templates {
-        let template = &blocks[t];
-        let of: abi::ShapesOf = template.or(b::SHAPES_OF, abi::ShapesOf::default());
-        let short = template
-            .name
-            .split_once(':')
-            .map_or(template.name.as_str(), |x| x.1);
+    for (t, of) in &templates {
+        let template = &blocks[*t];
+        let short = &of.kind;
         let item = items
             .entries
             .iter()
@@ -1159,7 +1157,10 @@ fn expand_templates(
             .parts
             .push((String::new(), vec![set_op(RawValue::tag(&tag))]));
     }
-    let names: Vec<String> = templates.iter().map(|&t| blocks[t].name.clone()).collect();
+    let names: Vec<String> = templates
+        .iter()
+        .map(|(t, _)| blocks[*t].name.clone())
+        .collect();
     blocks.retain(|e| !e.has(b::SHAPES_OF));
     items.entries = std::mem::take(&mut items.entries)
         .into_iter()
@@ -1306,7 +1307,10 @@ mod tests {
         let block = |name| RawEntry::engine(abi::entry_kind::BLOCK, name);
         let edit = |name| RawEntry { mode: abi::entry_mode::EDIT, ..block(name) };
         let shape = |name: &'static str, suffix: &str| {
-            block(name).set(b::SHAPES_OF, abi::ShapesOf { sources: "#shape_source".into(), suffix: suffix.into() })
+            block(name).set(
+                b::SHAPES_OF,
+                abi::ShapesOf { kind: name.trim_start_matches("m:").into(), sources: "#shape_source".into(), suffix: suffix.into() },
+            )
         };
         let mut errors = Vec::new();
         let mod_name = |_: ModId| "m".into();
@@ -1320,6 +1324,9 @@ mod tests {
                     .set(b::TEXTURES, ["m:block/grain"; 6].map(str::to_string)),
                 edit("#wood").tag("shape_source").set(b::DENSITY, 0.55f32),
                 shape("m:first", "_first"),
+                block("m:first/source/m/wood")
+                    .set(b::SHAPES_OF, abi::ShapesOf { kind: "first".into(), sources: "m:wood".into(), suffix: "_first".into() })
+                    .set(b::DENSITY, 0.6f32),
                 shape("m:second", "_second")
                     .set(b::DENSITY, 0.7f32)
                     .set(b::TEXTURES, abi::FACE_NAMES.map(|face| format!("{{source.{face}}} m:block/overlay"))),
@@ -1337,7 +1344,7 @@ mod tests {
             &mut errors,
         );
         assert!(errors.is_empty(), "{errors:?}");
-        for (name, density, hardness) in [("m:wood", 0.55f32, 3.0f32), ("m:wood_first", 0.55, 2.0), ("m:wood_second", 0.7, 3.0)] {
+        for (name, density, hardness) in [("m:wood", 0.55f32, 3.0f32), ("m:wood_first", 0.6, 2.0), ("m:wood_second", 0.7, 3.0)] {
             let block = blocks.block_names[name] as usize;
             let (_, states) = &blocks.block_values[block];
             let values = Values(states[0].iter().map(Cow::Borrowed).collect());

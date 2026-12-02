@@ -2651,8 +2651,8 @@ impl<'a> BlockBuilder<'a> {
     }
 
     /// Not a block but a template: see `Registry::shapes_of`.
-    pub(crate) fn shapes_of(self, sources: &str, suffix: &str) -> Self {
-        self.set(&bc::SHAPES_OF, abi::ShapesOf { sources: sources.to_string(), suffix: suffix.to_string() })
+    pub(crate) fn shapes_of(self, spec: abi::ShapesOf) -> Self {
+        self.set(&bc::SHAPES_OF, spec)
     }
 
     /// Chooses property values when a player places it (after `facing`):
