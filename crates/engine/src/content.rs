@@ -267,6 +267,7 @@ pub enum When {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Then {
     Become(u32),
+    TryBecome(u32),
     Grow,
     Break,
     Fall,
@@ -914,6 +915,7 @@ impl DimensionDef {
 pub struct Spread {
     /// Matcher of the targets.
     pub to: u32,
+    pub kind: Option<u32>,
     pub mean: f64,
     /// What has to hold for the target (`Content::conds`).
     pub when: Option<u32>,
@@ -1069,6 +1071,7 @@ pub struct Content {
     pub dims: Vec<DimensionDef>,
     /// A bit per state some block spreads onto (`StateInfo::spread`).
     pub spread_targets: Vec<u64>,
+    pub spread_results: FxHashMap<(u32, u32), u32>,
     /// From a target, the box holding everything that may spread onto it.
     pub spread_search: (IVec3, IVec3),
     pub templates: Vec<crate::template::TemplateDef>,
@@ -1307,7 +1310,7 @@ impl Content {
         match then {
             Then::Grow => self.block_of(state).cb.on_grow.is_some() || self.grown(state).is_some(),
             // Becoming what it is changes nothing, and leaves the next rule its turn.
-            Then::Become(s) | Then::Shed(s) => s != state,
+            Then::Become(s) | Then::TryBecome(s) | Then::Shed(s) => s != state,
             _ => true,
         }
     }
@@ -2153,6 +2156,7 @@ pub fn freeze(
         biome_names: &biome_names,
         components: &components,
     };
+    let spread_results = resolve_spread(&mut states, look, &mut errors);
     let adhesion = raw_adhesion
         .into_iter()
         .map(|(state, rules)| {
@@ -2342,6 +2346,7 @@ pub fn freeze(
     Ok(Content {
         liquid_walls,
         spread_targets,
+        spread_results,
         spread_search,
         mods,
         tight,
@@ -2944,9 +2949,40 @@ fn flatten_components(states: &mut [StateInfo], components: &Components, ids: &I
                 .and_then(|w| components.bytes(comps::BLOCK, st, w))
                 .and_then(|b| abi::data::from_bytes::<Vec<String>>(b))
                 .unwrap_or_else(|| vec!["light(9.., up)".into(), "!covered".into()]);
-            s.spread = Some(Spread { to, mean: secs as f64 * crate::world::TPS as f64, when: conds.all(&when), min, max });
+            if secs.is_finite() && secs > 0.0 {
+                s.spread = Some(Spread { to, kind: None, mean: secs as f64 * crate::world::TPS as f64, when: conds.all(&when), min, max });
+            }
         }
     }
+}
+
+fn resolve_spread(states: &mut [StateInfo], look: Lookups<'_>, errors: &mut Vec<String>) -> FxHashMap<(u32, u32), u32> {
+    let c = look.components;
+    let mut names = Interner::default();
+    let mut results = FxHashMap::default();
+    let kind_id = c.id(abi::comp::SPREAD_KIND);
+    let results_id = c.id(abi::comp::SPREAD_RESULTS);
+    for (index, s) in states.iter_mut().enumerate() {
+        let state = index as u32;
+        if let Some(spread) = &mut s.spread {
+            spread.kind = kind_id
+                .and_then(|id| c.text(comps::BLOCK, state, id))
+                .map(|kind| names.id(kind));
+        }
+        let targets = results_id
+            .and_then(|id| c.bytes(comps::BLOCK, state, id))
+            .and_then(abi::data::from_bytes::<Vec<abi::SpreadResult>>)
+            .unwrap_or_default();
+        for target in targets {
+            match crate::refs::state(&target.result, look.block_names, look.block_defs) {
+                Ok(result) => {
+                    results.insert((state, names.id(&target.kind)), result);
+                }
+                Err(error) => errors.push(format!("{}: {error}", look.block_defs[s.block as usize].name)),
+            }
+        }
+    }
+    results
 }
 
 fn tool_classes(components: &Components) -> Vec<(u32, Option<u32>)> {

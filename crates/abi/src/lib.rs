@@ -1678,6 +1678,8 @@ pub mod comp {
     /// `[str]`: conditions about the target (`condition`), by default `light(9.., up)` and
     /// `!covered` (vanilla grass); moss up a wall takes `light(9.., any)`.
     pub const SPREAD_WHEN: &str = "spread_when";
+    pub const SPREAD_KIND: &str = "spread_kind";
+    pub const SPREAD_RESULTS: &str = "spread_results";
     /// Block: a particle kind (`str`) clients show around it now and then, near the player only
     /// (vanilla's torch smoke); nothing of it reaches the server.
     pub const AMBIENT_PARTICLE: &str = "ambient_particle";
@@ -2277,6 +2279,10 @@ crate::data! {
     /// Texts in its values may say `{source}` and `{source.side}` (its texture there), `a | b` for
     /// the first texture that exists.
     pub struct ShapesOf { pub sources: alloc::string::String, pub suffix: alloc::string::String }
+}
+
+crate::data! {
+    pub struct SpreadResult { pub kind: alloc::string::String, pub result: alloc::string::String }
 }
 
 crate::data! {

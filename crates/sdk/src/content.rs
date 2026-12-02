@@ -2221,6 +2221,16 @@ impl<'a> BlockBuilder<'a> {
         self.set(&c::SPREAD_WHEN, vec![when.into().0])
     }
 
+    /// Name of the conversion this block spreads. The target may supply its own result.
+    pub fn spread_kind(self, kind: &str) -> Self {
+        self.set_text(&c::SPREAD_KIND, kind)
+    }
+
+    /// The state this block turns into when a nearby block spreads `kind` onto it.
+    pub fn spread_result(self, kind: &str, result: &str) -> Self {
+        self.push(&c::SPREAD_RESULTS, abi::SpreadResult { kind: kind.into(), result: crate::full_name(result) })
+    }
+
     /// Where `spreads` reaches, from this block to the target: min and max offsets, at most 4
     /// each way (grass: `[-1, -3, -1]` to `[1, 1, 1]`, the default).
     pub fn spread_reach(self, min: impl Into<BlockPos>, max: impl Into<BlockPos>) -> Self {

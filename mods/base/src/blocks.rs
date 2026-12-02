@@ -229,6 +229,7 @@ pub fn register(r: &mut Registry) {
         .mined_by("shovel", tool_tier::HAND)
         .tag("dirt")
         .tag("tillable")
+        .spread_result("grass_grow", GRASS.name())
         .tab(&crate::tabs::NATURAL);
     r.block(&COARSE_DIRT)
         .sound_group("gravel")
@@ -252,6 +253,7 @@ pub fn register(r: &mut Registry) {
         .tag("tillable")
         // Vanilla's pace: a minute or so under a block, many minutes to cover bare dirt.
         .spreads("#grass_spreads_to", 765.0, 9)
+        .spread_kind("grass_grow")
         .spread_when(Cond::new("light(9.., up)") & Cond::from(&GRASS_COVER))
         .smothered_into("dirt", 68.0)
         .tab(&crate::tabs::NATURAL);
