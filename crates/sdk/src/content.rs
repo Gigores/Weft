@@ -1923,6 +1923,9 @@ impl BlockBuilder<'_> {
         &mut self.picked
     }
     fn own_faces(&self) -> [String; 6] {
+        if self.e.ops.iter().any(|op| op.name == bc::SHAPES_OF.name()) {
+            return abi::FACE_NAMES.map(|face| format!("{{source.{face}}}"));
+        }
         let own = crate::asset("block", &self.e.name);
         std::array::from_fn(|_| own.clone())
     }

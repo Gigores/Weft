@@ -1122,7 +1122,7 @@ fn expand_templates(
             }
             let id = source.name.replace(':', ".");
             source_tags.push((s, format!("{short}_of/{id}")));
-            let mut textures: [String; 6] = first
+            let mut textures: [String; 6] = edited
                 .get(b::TEXTURES)
                 .unwrap_or_else(|| own_textures(&source.name));
             for r in source.or::<Vec<abi::Retexture>>(b::RETEXTURE, Vec::new()) {
@@ -1210,6 +1210,9 @@ fn of_source(v: RawValue, source: &str, textures: &[String; 6]) -> RawValue {
         if !t.contains("{source") {
             return t.to_string();
         }
+        if !t.contains('|') {
+            return one(t);
+        }
         let all: Vec<String> = t.split('|').map(one).collect();
         let exists = |n: &&String| crate::modloader::asset_exists(n, "textures", "png");
         all.iter()
@@ -1229,28 +1232,29 @@ fn of_source(v: RawValue, source: &str, textures: &[String; 6]) -> RawValue {
 /// A template's state `own` made of `source`'s first state: its textures and light filter; for a
 /// cube its look and flags too, for another shape a translucent source's layer; its values (but
 /// how it grows) unless the template sets them; and the tag `tag` naming the source.
-fn shaped(own: Vec<RawValue>, source: &Values, material: &Values, textures: &[String; 6], tag: &str) -> Vec<RawValue> {
-    let set = |own: &mut Vec<RawValue>, name: &str, v: Option<&RawValue>| {
-        own.retain(|x| x.name != name);
-        own.extend(v.cloned());
+fn shaped(mut own: Vec<RawValue>, source: &Values, material: &Values, textures: &[String; 6], tag: &str) -> Vec<RawValue> {
+    let inherit = |own: &mut Vec<RawValue>, name: &str| {
+        if !own.iter().any(|v| v.name == name) {
+            own.extend(source.value(name).cloned());
+        }
     };
-    let mut e = Entry { values: own, ..Entry::default() };
-    e.set(b::TEXTURES, textures.clone());
-    let mut own = e.values;
-    set(&mut own, b::LIGHT_FILTER, source.value(b::LIGHT_FILTER));
+    if !own.iter().any(|v| v.name == b::TEXTURES) {
+        let mut e = Entry { values: own, ..Entry::default() };
+        e.set(b::TEXTURES, textures.clone());
+        own = e.values;
+    }
+    inherit(&mut own, b::LIGHT_FILTER);
     let model = model_of(Entry { values: own.clone(), ..Entry::default() }.or(b::MODEL, BlockModel::Cube as u32));
     if model == BlockModel::Cube {
         for name in [b::LAYER, b::LIGHT_OPACITY, b::NOT_SOLID]
             .into_iter()
             .chain(crate::tag_bits::block::TAGS.iter().map(|f| f.0))
         {
-            set(&mut own, name, source.value(name));
+            inherit(&mut own, name);
         }
     } else if layer_of(source.or(b::LAYER, 0)) == RenderLayer::Translucent {
-        set(&mut own, b::LAYER, source.value(b::LAYER));
-        if source.has(b::CULL_SAME) {
-            set(&mut own, b::CULL_SAME, source.value(b::CULL_SAME));
-        }
+        inherit(&mut own, b::LAYER);
+        inherit(&mut own, b::CULL_SAME);
     }
     let carried: Vec<RawValue> = material
         .0
@@ -1306,29 +1310,42 @@ mod tests {
         let mut errors = Vec::new();
         let mod_name = |_: ModId| "m".into();
         let mut items = entries::fold("item", Vec::new(), &mod_name, &mut errors);
+        let mut textures = Vec::new();
         let blocks = freeze(
             vec![
                 block("m:wood").tag("wood").set(b::DENSITY, 1.0f32),
-                edit("m:wood[]").set(abi::comp::HARDNESS, 3.0f32),
+                edit("m:wood[]")
+                    .set(abi::comp::HARDNESS, 3.0f32)
+                    .set(b::TEXTURES, ["m:block/grain"; 6].map(str::to_string)),
                 edit("#wood").tag("shape_source").set(b::DENSITY, 0.55f32),
                 shape("m:first", "_first"),
-                shape("m:second", "_second").set(b::DENSITY, 0.7f32),
+                shape("m:second", "_second")
+                    .set(b::DENSITY, 0.7f32)
+                    .set(b::TEXTURES, abi::FACE_NAMES.map(|face| format!("{{source.{face}}} m:block/overlay"))),
                 edit("#first/*").set(abi::comp::HARDNESS, 2.0f32),
             ],
             &mut items,
             &[],
             &[],
             &|_| None,
-            &mut |_| 0,
+            &mut |face| {
+                textures.push(face.to_owned());
+                textures.len() as u32
+            },
             &mod_name,
             &mut errors,
         );
         assert!(errors.is_empty(), "{errors:?}");
         for (name, density, hardness) in [("m:wood", 0.55f32, 3.0f32), ("m:wood_first", 0.55, 2.0), ("m:wood_second", 0.7, 3.0)] {
-            let (_, states) = &blocks.block_values[blocks.block_names[name] as usize];
+            let block = blocks.block_names[name] as usize;
+            let (_, states) = &blocks.block_values[block];
             let values = Values(states[0].iter().map(Cow::Borrowed).collect());
             assert_eq!(values.get(b::DENSITY), Some(density), "{name}");
             assert_eq!(values.get(abi::comp::HARDNESS), Some(hardness), "{name}");
+            let want = if name == "m:wood_second" { "m:block/grain m:block/overlay" } else { "m:block/grain" };
+            for face in blocks.states[blocks.block_defs[block].first_state as usize].textures {
+                assert_eq!(textures[(face - 1) as usize], want, "{name}");
+            }
         }
     }
 }
