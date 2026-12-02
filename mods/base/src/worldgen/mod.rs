@@ -1,19 +1,13 @@
 //! Base's worldgen as data: biomes, the overworld's terrain, ores, trees (a scatter the engine
 //! places in every dimension whose biomes ask for them) and plants (a decoration).
-pub mod consts;
+//pub mod consts;
+//mod decor;
 mod decor;
 pub mod statics;
-pub mod tree_algorythms;
-pub mod tree_kinds;
-mod util;
-
-use consts::*;
 use decor::*;
-use statics::*;
-pub use tree_algorythms::grow_tree;
-use tree_algorythms::register as register_trees;
-use tree_kinds::*;
-use util::gentle;
+
+use base_api::consts::*;
+use base_api::util::*;
 
 use weft_sdk::*;
 
@@ -21,6 +15,8 @@ use crate::blocks::*;
 
 use weft_sdk::noise::*;
 use weft_sdk::terrain::*;
+
+use base_api::tree_kind::*;
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -91,9 +87,12 @@ fn snow_bands() -> Vec<(f64, f64, i32)> {
 /// `.frozen(..)`), `dry` (cacti).
 
 pub fn register(r: &mut Registry) {
+    add_tree(r, "base:oak", TreeKind::kind("base", "oak"));
+    add_tree(r, "base:birch", TreeKind::kind("base", "birch"));
+    add_tree(r, "base:spruce", TreeKind::kind("base", "spruce").shape("cone"));
+
     // Tags say what a biome is (spawning, decoration and mods ask these, not names).
     let (grass, foliage, water) = (&tints::GRASS, &tints::FOLIAGE, &tints::WATER);
-    register_trees();
     r.biome(&PLAINS)
         .surface("grass", "dirt", 3)
         .tag("animals")
@@ -126,7 +125,7 @@ pub fn register(r: &mut Registry) {
         .tint(grass, 0x88bb67)
         .tint(foliage, 0x6ba941)
         .set(&TREES, 0.025)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
+        .set(&TREE_KINDS, "base:spruce".to_string())
         .set(&GRASS_COVER, 0.5)
         .set(&TALL_GRASS_COVER, 0.05)
         .set(&BOULDER_COVER, 0.06)
@@ -172,7 +171,7 @@ pub fn register(r: &mut Registry) {
         .set(&COARSE_DIRT_COVER, 0.4)
         // .set_text(&FLOWERS, "base:rose base:dandelion base:fern base:fern")
         // .set(&FLOWER_COVER, 0.02)
-        .set(&TREE_KINDS, TreeKinds::from([("base:oak", 4), ("base:birch", 1)]));
+        .set(&TREE_KINDS, "base:oak;4 base:birch;1".to_string());
     r.biome(&BIRCH_FOREST)
         .temperature(..0.1)
         .humidity(0.05..)
@@ -189,7 +188,7 @@ pub fn register(r: &mut Registry) {
         .set(&FUNGI_COVER, 0.001)
         // .set_text(&FLOWERS, "base:rose base:dandelion base:fern base:fern")
         // .set(&FLOWER_COVER, 0.02)
-        .set(&TREE_KINDS, TreeKinds::from([("base:birch", 1)]));
+        .set(&TREE_KINDS, "base:birch".to_string());
     r.biome(&TAIGA)
         .temperature(..-0.15)
         .surface("grass", "dirt", 3)
@@ -201,7 +200,7 @@ pub fn register(r: &mut Registry) {
         .tag("animals")
         .set(&TREES, 0.45)
         .set(&GRASS_COVER, 0.08)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+        .set(&TREE_KINDS, "base:spruce".to_string());
     r.biome(&SNOWY)
         .snows()
         .temperature(..-0.25)
@@ -213,7 +212,7 @@ pub fn register(r: &mut Registry) {
         .tag("cold")
         .tag("animals")
         .set(&TREES, 0.03)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+        .set(&TREE_KINDS, "base:spruce".to_string());
     r.biome(&DESERT)
         .temperature(0.25..)
         .humidity(..0.1)
@@ -277,6 +276,7 @@ pub fn register(r: &mut Registry) {
         (&GOLD_ORE, 32, 2, 7, 0.5),
         (&crate::redstone::REDSTONE_ORE, 16, 4, 8, 0.0),
         (&DIAMOND_ORE, 16, 1, 6, 0.5),
+        (&COPPER_ORE, 96, 5, 10, 0.0),
     ] {
         r.ore(ore)
             .y(i32::MIN, max_y)
@@ -504,20 +504,17 @@ pub fn register(r: &mut Registry) {
         .reach(20)
         .density(&TREES)
         .ground("#plant_soil")
-        .plan(|s| {
+        .plan(|s: &mut Plan| {
             if COARSE_DIRT.is(s.read(s.pos().below())) {
                 return;
             }
-            let kinds = TREE_KINDS.on_biome(s.biome());
-            let mut rng = Rng(s.random());
-            // Biomes that ask for trees without naming kinds grow oaks, as they always did.
-            let name = match &kinds {
-                Some(kinds) => kinds.pick(rng.next()),
-                None => Some("base:oak"),
-            };
-            let Some(name) = name else { return };
-            let Some(place_tree) = tree_place(name) else { return };
-            place_tree(&mut TreePlaceData::new(s));
+            let kind_id = TREE_KINDS.on_biome(s.biome()).unwrap_or_default();
+
+            let tree = TreeKind::pick_worldgen(s, kind_id);
+            if tree.is_none() {
+                return;
+            }
+            place_tree(&mut TreePlaceData::new(s), tree.unwrap());
         });
     r.scatter(&BOULDER_SITES)
         .impostor()
@@ -610,6 +607,7 @@ pub fn register(r: &mut Registry) {
             let mut rng = Rng(s.random());
             s.put(s.pos(), fungi[rng.next() as usize % fungi.len()].id());
         });
+
     r.decoration(decorate).surface_cover(plant_at);
 }
 

@@ -267,6 +267,7 @@ pub enum When {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Then {
     Become(u32),
+    TryBecome(u32),
     Grow,
     Break,
     Fall,
@@ -282,6 +283,10 @@ pub struct Piece {
 }
 
 impl StateInfo {
+    pub fn target_outline(&self) -> &[[f32; 6]] {
+        if self.flags & abi::block_flags::TARGET_OUTLINE != 0 { &self.outline } else { &[] }
+    }
+
     pub fn solid(&self) -> bool {
         self.flags & abi::block_flags::SOLID != 0
     }
@@ -332,7 +337,7 @@ pub struct BlockCallbacks {
 }
 
 pub struct BlockDef {
-    pub grid_placement: bool,
+    pub placement_mode: abi::PlacementMode,
     pub name: String,
     pub owner: ModId,
     pub first_state: u32,
@@ -910,6 +915,7 @@ impl DimensionDef {
 pub struct Spread {
     /// Matcher of the targets.
     pub to: u32,
+    pub kind: Option<u32>,
     pub mean: f64,
     /// What has to hold for the target (`Content::conds`).
     pub when: Option<u32>,
@@ -925,6 +931,7 @@ pub struct PaletteDef {
 }
 
 pub struct ModMeta {
+    pub side: abi::ModSide,
     pub revision: u64,
     pub id: String,
     pub version: String,
@@ -1065,6 +1072,7 @@ pub struct Content {
     pub dims: Vec<DimensionDef>,
     /// A bit per state some block spreads onto (`StateInfo::spread`).
     pub spread_targets: Vec<u64>,
+    pub spread_results: FxHashMap<(u32, u32), u32>,
     /// From a target, the box holding everything that may spread onto it.
     pub spread_search: (IVec3, IVec3),
     pub templates: Vec<crate::template::TemplateDef>,
@@ -1303,7 +1311,7 @@ impl Content {
         match then {
             Then::Grow => self.block_of(state).cb.on_grow.is_some() || self.grown(state).is_some(),
             // Becoming what it is changes nothing, and leaves the next rule its turn.
-            Then::Become(s) | Then::Shed(s) => s != state,
+            Then::Become(s) | Then::TryBecome(s) | Then::Shed(s) => s != state,
             _ => true,
         }
     }
@@ -1801,6 +1809,10 @@ fn debug_blocks(c: &Content, cube: glam::IVec3, blocks: &mut [u32]) {
 pub fn load_order(mods: &[ModMeta]) -> Vec<u32> {
     dependency_order(mods.len(), |i: usize, j: usize| {
         let (a, b) = (&mods[i], &mods[j]);
+        let shared = |m: &ModMeta| m.side == abi::ModSide::Both;
+        if shared(a) != shared(b) {
+            return shared(a);
+        }
         b.deps.contains(&a.id) || b.after.contains(&a.id) || a.before.contains(&b.id)
     })
 }
@@ -1835,6 +1847,7 @@ fn creative_tabs(
     raw: Vec<RawEntry>,
     items: &[ItemDef],
     item_names: &FxHashMap<String, u32>,
+    shapes: &[(String, String, String)],
     c: &Components,
     tables: &mut crate::entries::Tables,
     mod_name: &dyn Fn(ModId) -> String,
@@ -1907,6 +1920,27 @@ fn creative_tabs(
     for (m, list) in leftover {
         let name = format!("{}:misc", mods.get(m).map_or("core", |m| m.id.as_str()));
         tab(&mut tabs, &name, list[0]).items.extend(list);
+    }
+    let sources: FxHashMap<_, _> = shapes
+        .iter()
+        .filter_map(|(shape, source, _)| Some((*item_names.get(shape)?, *item_names.get(source)?)))
+        .collect();
+    for tab in tabs
+        .iter_mut()
+        .filter(|tab| tab.items.iter().any(|i| sources.contains_key(i)))
+    {
+        let order: FxHashMap<_, _> = tab
+            .items
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(index, item)| (item, index))
+            .collect();
+        tab.items
+            .sort_by_key(|item| match sources.get(item).and_then(|source| order.get(source)) {
+                Some(&index) => (index, true),
+                None => (order[item], false),
+            });
     }
     tabs.retain(|t| !t.items.is_empty());
     for t in tabs
@@ -2128,6 +2162,7 @@ pub fn freeze(
         biome_names: &biome_names,
         components: &components,
     };
+    let spread_results = resolve_spread(&mut states, look, &mut errors);
     let adhesion = raw_adhesion
         .into_iter()
         .map(|(state, rules)| {
@@ -2164,7 +2199,7 @@ pub fn freeze(
     let (item_liquid, containers) = item_containers(&item_defs, &liquids, &components, &mut errors);
     let (fluid_items, item_fluid) = fluid_items(&item_defs, &liquids, &components, &mut errors);
     let tabs = entries_of(&mut games, abi::entry_kind::CREATIVE_TAB);
-    let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &components, &mut tables, &mod_name, &mut errors);
+    let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &shapes, &components, &mut tables, &mod_name, &mut errors);
     let loot = freeze_loot(&mut games, &item_defs, &item_names, look, &mut tables, &mut conds, &mod_name, &mut errors);
     let stack_flags = collect_stack_flags(&decls, &components);
     let order_of = |m: ModId| mods.get(m.0 as usize).map_or(u32::MAX, |m| m.order);
@@ -2254,6 +2289,10 @@ pub fn freeze(
             }
         })
         .collect();
+    word_sets
+        .entry("core:biomes".into())
+        .or_default()
+        .extend(biome_defs.iter().map(|b| b.name.clone()));
     word_sets.entry("core:effects".into()).or_default().extend(
         game.entity_effects
             .iter()
@@ -2317,6 +2356,7 @@ pub fn freeze(
     Ok(Content {
         liquid_walls,
         spread_targets,
+        spread_results,
         spread_search,
         mods,
         tight,
@@ -2921,9 +2961,40 @@ fn flatten_components(states: &mut [StateInfo], components: &Components, ids: &I
                 .and_then(|w| components.bytes(comps::BLOCK, st, w))
                 .and_then(|b| abi::data::from_bytes::<Vec<String>>(b))
                 .unwrap_or_else(|| vec!["light(9.., up)".into(), "!covered".into()]);
-            s.spread = Some(Spread { to, mean: secs as f64 * crate::world::TPS as f64, when: conds.all(&when), min, max });
+            if secs.is_finite() && secs > 0.0 {
+                s.spread = Some(Spread { to, kind: None, mean: secs as f64 * crate::world::TPS as f64, when: conds.all(&when), min, max });
+            }
         }
     }
+}
+
+fn resolve_spread(states: &mut [StateInfo], look: Lookups<'_>, errors: &mut Vec<String>) -> FxHashMap<(u32, u32), u32> {
+    let c = look.components;
+    let mut names = Interner::default();
+    let mut results = FxHashMap::default();
+    let kind_id = c.id(abi::comp::SPREAD_KIND);
+    let results_id = c.id(abi::comp::SPREAD_RESULTS);
+    for (index, s) in states.iter_mut().enumerate() {
+        let state = index as u32;
+        if let Some(spread) = &mut s.spread {
+            spread.kind = kind_id
+                .and_then(|id| c.text(comps::BLOCK, state, id))
+                .map(|kind| names.id(kind));
+        }
+        let targets = results_id
+            .and_then(|id| c.bytes(comps::BLOCK, state, id))
+            .and_then(abi::data::from_bytes::<Vec<abi::SpreadResult>>)
+            .unwrap_or_default();
+        for target in targets {
+            match crate::refs::state(&target.result, look.block_names, look.block_defs) {
+                Ok(result) => {
+                    results.insert((state, names.id(&target.kind)), result);
+                }
+                Err(error) => errors.push(format!("{}: {error}", look.block_defs[s.block as usize].name)),
+            }
+        }
+    }
+    results
 }
 
 fn tool_classes(components: &Components) -> Vec<(u32, Option<u32>)> {
@@ -4179,6 +4250,7 @@ mod tests {
 
     fn meta(id: &str, deps: &[&str]) -> ModMeta {
         ModMeta {
+            side: abi::ModSide::Both,
             revision: 0,
             id: id.into(),
             version: "1".into(),

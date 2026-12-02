@@ -1870,6 +1870,10 @@ macro_rules! state_setters {
         pub fn outline(self, min: [f32; 3], max: [f32; 3]) -> Self {
             self.push(&bc::OUTLINE, [min[0], min[1], min[2], max[0], max[1], max[2]])
         }
+        /// Use the explicit `outline` for crosshair hits as well as drawing it.
+        pub fn target_outline(self) -> Self {
+            self.tag(abi::comp::block::TARGET_OUTLINE)
+        }
         /// A piece a player breaks off alone (in 1/16, like the boxes): a hit inside it leaves
         /// this state with the properties `left` sets and drops what the state with those `alone`
         /// sets would. A double slab's lower half: `.piece([0.0; 3], [16.0, 8.0, 16.0],
@@ -1923,6 +1927,9 @@ impl BlockBuilder<'_> {
         &mut self.picked
     }
     fn own_faces(&self) -> [String; 6] {
+        if self.e.ops.iter().any(|op| op.name == bc::SHAPES_OF.name()) {
+            return abi::FACE_NAMES.map(|face| format!("{{source.{face}}}"));
+        }
         let own = crate::asset("block", &self.e.name);
         std::array::from_fn(|_| own.clone())
     }
@@ -2214,6 +2221,16 @@ impl<'a> BlockBuilder<'a> {
         self.set(&c::SPREAD_WHEN, vec![when.into().0])
     }
 
+    /// Name of the conversion this block spreads. The target may supply its own result.
+    pub fn spread_kind(self, kind: &str) -> Self {
+        self.set_text(&c::SPREAD_KIND, kind)
+    }
+
+    /// The state this block turns into when a nearby block spreads `kind` onto it.
+    pub fn spread_result(self, kind: &str, result: &str) -> Self {
+        self.push(&c::SPREAD_RESULTS, abi::SpreadResult { kind: kind.into(), result: crate::full_name(result) })
+    }
+
     /// Where `spreads` reaches, from this block to the target: min and max offsets, at most 4
     /// each way (grass: `[-1, -3, -1]` to `[1, 1, 1]`, the default).
     pub fn spread_reach(self, min: impl Into<BlockPos>, max: impl Into<BlockPos>) -> Self {
@@ -2413,7 +2430,14 @@ impl<'a> BlockBuilder<'a> {
 
     /// Always places this block on the local grid, including in the player's by-face mode.
     pub fn grid_placement(self) -> Self {
-        self.tag(abi::comp::block::GRID_PLACEMENT)
+        self.placement_mode(abi::PlacementMode::Grid)
+    }
+
+    /// Where this block attaches on placement. `Hit` centers its placed bounds on the clicked
+    /// point along the face and rests the nearest edge against it.
+    pub fn placement_mode(self, mode: abi::PlacementMode) -> Self {
+        static MODE: Component<u8> = Component::named(abi::comp::block::PLACEMENT_MODE);
+        self.set(&MODE, mode as u8)
     }
 
     /// A `facing` property with the directions in `allowed` (`p.facing()` in `.states`), set by
@@ -2634,8 +2658,8 @@ impl<'a> BlockBuilder<'a> {
     }
 
     /// Not a block but a template: see `Registry::shapes_of`.
-    pub(crate) fn shapes_of(self, sources: &str, suffix: &str) -> Self {
-        self.set(&bc::SHAPES_OF, abi::ShapesOf { sources: sources.to_string(), suffix: suffix.to_string() })
+    pub(crate) fn shapes_of(self, spec: abi::ShapesOf) -> Self {
+        self.set(&bc::SHAPES_OF, spec)
     }
 
     /// Chooses property values when a player places it (after `facing`):

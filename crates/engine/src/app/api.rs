@@ -443,13 +443,18 @@ pub unsafe extern "C" fn client_command(c: *mut abi::ClientCtx, op: u32, text: S
             op_::MENU_SORT => {
                 let Some(g) = r.game.as_mut().filter(|g| g.client.menu.is_some()) else { return 0 };
                 let slot = if num < 0.0 { u32::MAX } else { num as u32 };
-                g.client
-                    .send(crate::net::ToServer::Click { slot, button: crate::server::menu::SORT, shift: false });
+                g.client.click_menu(slot, crate::server::menu::SORT, false);
             }
             _ => return 0,
         }
         1
     }
+}
+
+pub unsafe extern "C" fn client_translate(c: *mut abi::ClientCtx, key: Str, args: Slice<abi::UiArg>) -> Str {
+    let Some(r) = (unsafe { run(c) }) else { return Str::EMPTY };
+    let msg = crate::ui::text::Msg::new(unsafe { key.as_str() }, crate::client::modui::args(args));
+    text_out(&msg.text(&r.lang))
 }
 
 pub unsafe extern "C" fn client_text(c: *mut abi::ClientCtx, which: u32, index: u32) -> Str {

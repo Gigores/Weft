@@ -383,20 +383,20 @@ struct ChatState {
 
 impl Chat {
     /// Opened with `/` the command list shows at once.
-    pub fn new(text: &str) -> Chat {
+    pub fn new(text: &str, client: Option<&crate::client::Client>) -> Chat {
         let mut st = ChatState::default();
-        st.update(text, &[], weft_abi::permission::OWNER);
+        st.update(text, client);
         Chat { state: Rc::new(RefCell::new(st)) }
     }
 }
 
 impl ChatState {
-    fn update(&mut self, text: &str, players: &[String], permission: u32) {
+    fn update(&mut self, text: &str, client: Option<&crate::client::Client>) {
         self.text = text.to_string();
         self.selected = 0;
         self.stem = None;
-        self.completion = text.strip_prefix('/').map(|line| {
-            let mut comp = crate::commands::complete(content(), line, players, permission);
+        self.completion = text.strip_prefix('/').zip(client).map(|(line, c)| {
+            let mut comp = crate::commands::complete(content(), &c.server_commands, line, &c.players, c.permission);
             comp.from += 1;
             comp
         });
@@ -468,14 +468,8 @@ impl Screen for Chat {
                         max: 256,
                         area: None,
                         on_change: Some(Rc::new(move |ctx: &mut Ctx, v: &str| {
-                            let players = ctx
-                                .client
-                                .as_ref()
-                                .map(|c| c.players.clone())
-                                .unwrap_or_default();
-                            let permission = ctx.client.as_ref().map_or(0, |c| c.permission);
                             let mut s = state.borrow_mut();
-                            s.update(v, &players, permission);
+                            s.update(v, ctx.client.as_deref());
                             s.history = None;
                             ctx.requests.push(Request::Rebuild);
                         })),
@@ -489,12 +483,6 @@ impl Screen for Chat {
     }
 
     fn key(&mut self, key: Key, ctx: &mut Ctx) -> bool {
-        let players = ctx
-            .client
-            .as_ref()
-            .map(|c| c.players.clone())
-            .unwrap_or_default();
-        let permission = ctx.client.as_ref().map_or(0, |c| c.permission);
         let sent = ctx
             .client
             .as_ref()
@@ -503,7 +491,7 @@ impl Screen for Chat {
         let mut st = self.state.borrow_mut();
         let n = st.completion.as_ref().map_or(0, |c| c.suggestions.len());
         let set = |st: &mut ChatState, text: String, ctx: &mut Ctx| {
-            st.update(&text, &players, permission);
+            st.update(&text, ctx.client.as_deref());
             ctx.set_input("chat", text);
             ctx.requests.push(Request::Rebuild);
         };
@@ -621,37 +609,23 @@ pub fn hovered_item(ui: &Ui, client: Option<&crate::client::Client>) -> Option<u
 
 /// Recipe numbers per kind the query finds, kinds by name, hidden recipes left out.
 fn found_recipes(q: &RecipeQuery) -> Vec<(&'static str, Vec<usize>)> {
-    use crate::registry::Ingredient;
     let c = content();
-    let mut kinds: Vec<&String> = c.game.recipes.keys().collect();
-    kinds.sort();
-    let mut out = Vec::new();
-    let hidden = c.components.id(weft_abi::comp::recipe::HIDDEN);
-    for kind in kinds {
-        let list: Vec<usize> = c.game.recipes[kind]
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| {
-                hidden.is_none_or(|h| {
-                    !c.components
-                        .has(weft_abi::entry_kind::RECIPE as usize, r.entry, h)
-                })
-            })
-            .filter(|(_, r)| match q {
-                RecipeQuery::MadeBy(item) => r.outputs.iter().any(|o| o.what == Ingredient::Item(*item)),
-                RecipeQuery::UsedIn(item) => r
-                    .inputs
-                    .iter()
-                    .chain(r.shaped.iter().flat_map(|s| s.2.iter()))
-                    .any(|i| !matches!(i, Ingredient::Empty) && i.matches(*item, &c.components)),
-                RecipeQuery::Kinds(k) => k.iter().any(|k| k == kind),
-            })
-            .map(|(i, _)| i)
-            .collect();
-        if !list.is_empty() {
-            out.push((kind.as_str(), list));
-        }
-    }
+    let (item, flags) = match q {
+        RecipeQuery::MadeBy(item) => (*item, weft_abi::recipe_query::OUTPUT),
+        RecipeQuery::UsedIn(item) => (*item, weft_abi::recipe_query::INPUT),
+        RecipeQuery::Kinds(_) => (0, 0),
+    };
+    let mut out: Vec<_> = c
+        .game
+        .recipes
+        .iter()
+        .filter(|(kind, _)| !matches!(q, RecipeQuery::Kinds(kinds) if !kinds.contains(kind)))
+        .filter_map(|(kind, recipes)| {
+            let list: Vec<_> = crate::registry::recipe_indices(recipes, &c.components, item, flags).collect();
+            (!list.is_empty()).then_some((kind.as_str(), list))
+        })
+        .collect();
+    out.sort_by_key(|(kind, _)| *kind);
     out
 }
 

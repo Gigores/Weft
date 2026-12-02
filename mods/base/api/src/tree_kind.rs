@@ -1,21 +1,201 @@
-// use crate::worldgen::tree_kinds;
+pub use std::cell::RefCell;
+use std::collections::HashMap;
+pub use std::rc::Rc;
+use std::sync::{LazyLock, RwLock};
 
-use crate::blocks::{DRYADS_SADDLE_MUSHROOM, MUSHROOMS};
-use crate::worldgen::util::sphere;
-use crate::worldgen::{TreePlaceData, register_tree};
-
+use weft_sdk::noise::*;
 use weft_sdk::*;
 
 use crate::blocks::*;
 
-use weft_sdk::noise::*;
+// From statics.rs
+pub static TREES: Component<f32> = Component::named("trees");
+pub static GRASS_COVER: Component<f32> = Component::named("grass");
+pub static TALL_GRASS_COVER: Component<f32> = Component::named("tall_grass");
+pub static BOULDER_COVER: Component<f32> = Component::named("boulder");
+pub static RASPBERRY_COVER: Component<f32> = Component::named("raspberry");
+pub static SNOWBERRY_COVER: Component<f32> = Component::named("snowberry");
+pub static BUSH_COVER: Component<f32> = Component::named("bush");
+pub static FUNGI_COVER: Component<f32> = Component::named("fungi");
+pub static FLOWER_COVER: Component<f32> = Component::named("flower");
+pub static FERN_COVER: Component<f32> = Component::named("fern");
+pub static BLUEGRASS_COVER: Component<f32> = Component::named("bluegrass");
+pub static SHORT_GRASS_COVER: Component<f32> = Component::named("short_grass");
+pub static CLOVER_COVER: Component<f32> = Component::named("clover");
+pub static COARSE_DIRT_COVER: Component<f32> = Component::named("coarse_dirt");
+/// Flowers a biome grows, picked evenly (`"base:dandelion base:rose"` where unset).
+pub static FLOWERS: Component<BlockList> = Component::named("flowers");
 
+pub static FROZEN: Tag = Tag::named("frozen");
+pub static DRY: Tag = Tag::named("dry");
+pub static AIR_LIKE: Tag = Tag::named("air_like");
+
+pub static PLAINS: Biome = Biome::named("plains");
+pub static LAVENDER_FIELDS: Biome = Biome::named("lavender_fields");
+pub static HILLS: Biome = Biome::named("hills");
+pub static TALLGRASS_MEADOW: Biome = Biome::named("tallgrass_meadow");
+pub static CLOVER_MEADOW: Biome = Biome::named("clover_meadow");
+pub static FOREST: Biome = Biome::named("forest");
+pub static BIRCH_FOREST: Biome = Biome::named("birch_forest");
+pub static TAIGA: Biome = Biome::named("taiga");
+pub static SNOWY: Biome = Biome::named("snowy_plains");
+pub static DESERT: Biome = Biome::named("desert");
+pub static MOUNTAINS: Biome = Biome::named("mountains");
+pub static SNOWY_PEAKS: Biome = Biome::named("snowy_peaks");
+pub static OCEAN: Biome = Biome::named("ocean");
+pub static BEACH: Biome = Biome::named("beach");
+pub static DEEP_CAVES: Biome = Biome::named("deep_caves");
+
+pub static PLANT_SOIL: Tag = Tag::named("plant_soil");
+pub static CACTUS_SOIL: Tag = Tag::named("cactus_soil");
+pub static SUGAR_CANE_SOIL: Tag = Tag::named("sugar_cane_soil");
+
+// Tree decorations
+static MUSHROOMS: [&Block; 3] = [&PORCINI_MUSHROOM, &CHANTERELLE_MUSHROOM, &TOADSTOOL_MUSHROOM];
+
+// Trees
+weft_sdk::abi::data! {
+    pub struct TreeKind {
+        pub log: String,
+        pub leaves: String,
+        pub hollow_log: String,
+        pub wood: String,
+        pub shape: String,
+    }
+}
+/// What a biome grows: tree kind names with weights.
+pub static TREE_KINDS: Component<String> = Component::named("tree_kinds");
+pub static TREE_KINDS_RECORD: Component<TreeKind> = Component::named("base:tree_kinds_record");
+
+impl TreeKind {
+    /// Creates a new TreeKind, where every block uses the same block type.
+    pub fn kind(namespace: &str, block_kind: &str) -> TreeKind {
+        TreeKind {
+            log: format!("{namespace}:{block_kind}_log").to_string(),
+            leaves: format!("{namespace}:{block_kind}_leaves").to_string(),
+            hollow_log: format!("{namespace}:{block_kind}_log_hollow").to_string(),
+            wood: format!("{namespace}:{block_kind}_wood").to_string(),
+            shape: "".to_string(),
+        }
+    }
+
+    /// Creates a new TreeKind object.
+    pub fn new(log: &str, leaves: &str, hollow_log: &str, wood: &str) -> TreeKind {
+        TreeKind {
+            log: log.to_string(),
+            leaves: leaves.to_string(),
+            hollow_log: hollow_log.to_string(),
+            wood: wood.to_string(),
+            shape: "".to_string(),
+        }
+    }
+
+    /// Creates a new TreeKind object, designed to be used inside of loops, for example.
+    pub fn generated(log: String, leaves: String, hollow_log: String, wood: String) -> TreeKind {
+        TreeKind { log: log, leaves: leaves, hollow_log: hollow_log, wood: wood, shape: "".to_string() }
+    }
+
+    /// Creates a new TreeKind object, designed to be used inside of loops, for example.
+    pub fn shape(mut self, shape: &str) -> TreeKind {
+        self.shape = shape.to_string();
+        self
+    }
+
+    /// Gets a random tree kind from a string. To be used during worldgen.
+    pub fn pick_worldgen(p: &mut Plan, kinds: String) -> Option<TreeKind> {
+        if kinds.is_empty() {
+            return None;
+        }
+
+        let choices: Vec<(&str, u32)> = kinds
+            .split(' ')
+            .filter_map(|entry| {
+                let (id, weight) = match entry.split_once(';') {
+                    Some((id, weight)) => (id.trim(), weight.trim().parse::<u32>().ok()?),
+                    None => (entry.trim(), 1),
+                };
+
+                (!id.is_empty() && weight > 0).then_some((id, weight))
+            })
+            .collect();
+
+        let total_weight: u32 = choices.iter().map(|(_, weight)| weight).sum();
+        if total_weight == 0 {
+            return None;
+        }
+
+        let mut pick = (p.random() as u32) % total_weight;
+        let selected_id = choices
+            .iter()
+            .find_map(|(id, weight)| {
+                if pick < *weight {
+                    Some(*id)
+                } else {
+                    pick -= *weight;
+                    None
+                }
+            })
+            .unwrap();
+
+        let record = Record::lookup(&format!("worldgen_tree:{selected_id}"))
+            .or_else(|| Record::lookup("worldgen_tree:base:oak"))
+            .unwrap();
+
+        TREE_KINDS_RECORD.on_record(record)
+    }
+}
+
+pub struct TreePlaceData<'a> {
+    pub pos: (i32, i32, i32),
+    pub rng: Rng,
+    pub place: Box<dyn FnMut(i32, i32, i32, u32, bool) + 'a>,
+    pub ground: Box<dyn FnMut(i32, i32) -> i32 + 'a>,
+}
+impl<'a> TreePlaceData<'a> {
+    pub fn new(plan: &'a mut Plan) -> TreePlaceData<'a> {
+        let s = Rc::new(RefCell::new(plan));
+        let BlockPos { x, y, z } = s.borrow().pos();
+        let rng = Rng(s.borrow_mut().random());
+        let s_place = Rc::clone(&s);
+        let place = Box::new(move |x: i32, y: i32, z: i32, state: u32, force: bool| {
+            let mut s = s_place.borrow_mut();
+            if force {
+                s.set([x, y, z], state);
+            } else {
+                s.put([x, y, z], state);
+            }
+        });
+        let ground = Box::new(move |x: i32, z: i32| -> i32 { s.borrow().ground(x, z).height });
+        TreePlaceData { pos: (x, y, z), rng, place, ground }
+    }
+}
+pub type TreePlace = fn(&mut TreePlaceData, kind: &str);
+static TREE_DB: LazyLock<RwLock<HashMap<String, (String, TreePlace)>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
+pub fn register_tree(name: String, kind: String, place: TreePlace) {
+    TREE_DB
+        .write()
+        .expect("tree registry poisoned")
+        .insert(name, (kind, place));
+}
+pub fn get_tree(name: &str) -> Option<(String, TreePlace)> {
+    TREE_DB
+        .read()
+        .ok()?
+        .get(name)
+        .map(|(kind, place)| (kind.clone(), *place))
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////////////////////////////
+// PLACE TREES
 struct TreeSkeleton {
     height: i32,
     top: (i32, i32, i32),
     bottom: (i32, i32, i32),
     branch_tips: Vec<(i32, i32, i32)>,
 }
+
 // TODO
 // struct TreeAge {
 //     trunk_height: &mut dyn FnMut(&mut Rng) -> u16,
@@ -42,6 +222,7 @@ struct TreeSkeleton {
 // }
 
 const DIRECTIONS: [(i32, i32, &str); 4] = [(1, 0, "east"), (-1, 0, "west"), (0, 1, "south"), (0, -1, "north")];
+
 fn random_direction(rng: &mut Rng) -> (i32, i32, &str) {
     DIRECTIONS[rng.next() as usize % 4usize]
 }
@@ -126,20 +307,6 @@ fn place_trunk(
 
     TreeSkeleton { height: top - y, top: (x, top, z), bottom: (x, y, z), branch_tips }
 }
-fn place_cone_foliage(d: &mut TreePlaceData, height: u16, leaves: u32) {
-    let (x, y, z) = d.pos;
-    for dy in 2..=(height as i32) + 1 {
-        let y = y + dy;
-        let r = if dy == (height as i32) + 1 { 0 } else { 1 + (((height as i32) + 1 - dy) % 3).min(2) };
-        for dz in -r..=r {
-            for dx in -r..=r {
-                if dx * dx + dz * dz <= r * r + 1 {
-                    (d.place)(x + dx, y, z + dz, leaves, false);
-                }
-            }
-        }
-    }
-}
 fn place_foliage(skeleton: &TreeSkeleton, d: &mut TreePlaceData, _height: u16, leaves: u32) {
     fn leaf_kept(rx: f32, ry: f32, rz: f32, dx: i32, dy: i32, dz: i32, wx: i32, wy: i32, wz: i32, salt: u64) -> bool {
         let q = (dx as f32 / rx).powi(2) + (dy as f32 / ry).powi(2) + (dz as f32 / rz).powi(2);
@@ -163,7 +330,7 @@ fn place_foliage(skeleton: &TreeSkeleton, d: &mut TreePlaceData, _height: u16, l
     let ry = rx * 0.75;
     let rz = rx;
     let salt = hash(0x1EAF, x as i64, y as i64, z as i64);
-    for (dx, dy, dz) in sphere(rx) {
+    for (dx, dy, dz) in super::util::sphere(rx) {
         let bx = x + dx;
         let by = y + dy;
         let bz = z + dz;
@@ -175,12 +342,26 @@ fn place_foliage(skeleton: &TreeSkeleton, d: &mut TreePlaceData, _height: u16, l
         let rx = 2.0 + d.rng.float();
         let ry = rx * 0.75;
         let rz = rx;
-        for (dx, dy, dz) in sphere(rx) {
+        for (dx, dy, dz) in super::util::sphere(rx) {
             let bx = x + dx;
             let by = y + dy;
             let bz = z + dz;
             if leaf_kept(rx, ry, rz, dx, dy, dz, bx, by, bz, salt) {
                 (d.place)(bx, by, bz, leaves, false);
+            }
+        }
+    }
+}
+fn place_cone_foliage(d: &mut TreePlaceData, height: u16, leaves: u32) {
+    let (x, y, z) = d.pos;
+    for dy in 2..=(height as i32) + 1 {
+        let y = y + dy;
+        let r = if dy == (height as i32) + 1 { 0 } else { 1 + (((height as i32) + 1 - dy) % 3).min(2) };
+        for dz in -r..=r {
+            for dx in -r..=r {
+                if dx * dx + dz * dz <= r * r + 1 {
+                    (d.place)(x + dx, y, z + dz, leaves, false);
+                }
             }
         }
     }
@@ -326,66 +507,52 @@ fn place_stump(d: &mut TreePlaceData, log_block: &Block, hollow_log_block: &Bloc
     let log = if d.rng.float() > 0.5 { log_block } else { hollow_log_block };
     place_log(d, log, log_length);
 }
-fn place_oak_impl(data: &mut TreePlaceData, allow_stump: bool) {
-    static LOG: &Block = &OAK_LOG;
-    static HOLLOW_LOG: Block = Block::named("oak_log_hollow");
-    static WOOD: &Block = &OAK_WOOD;
+
+fn place_tree_impl(data: &mut TreePlaceData, allow_stump: bool, kind: TreeKind) {
+    let log = Block::generated(kind.log);
+    let hollow_log = Block::generated(kind.hollow_log);
+    let wood = Block::generated(kind.wood);
+    let leaves = Block::generated(kind.leaves);
+
     static ALLOW_ROOTS: bool = true;
+
     let height = 6u16 + (data.rng.next() as u16) % 3u16;
     if allow_stump && check_stump(data, height) {
-        place_stump(data, LOG, &HOLLOW_LOG, WOOD, height, ALLOW_ROOTS);
+        place_stump(data, &log, &hollow_log, &wood, height, ALLOW_ROOTS);
         return;
     }
-    let skeleton = place_trunk(data, height, LOG, WOOD, true, ALLOW_ROOTS);
-    place_foliage(&skeleton, data, height, OAK_LEAVES.id());
-    decorate_trunk(&skeleton, data);
-}
-fn place_oak(data: &mut TreePlaceData) {
-    place_oak_impl(data, true)
-}
-fn place_birch(data: &mut TreePlaceData) {
-    place_birch_impl(data, true);
-}
-fn place_birch_impl(data: &mut TreePlaceData, allow_stump: bool) {
-    static LOG: &Block = &BIRCH_LOG;
-    static HOLLOW_LOG: Block = Block::named("birch_log_hollow");
-    static WOOD: &Block = &BIRCH_WOOD;
-    static ALLOW_ROOTS: bool = false;
-    let height = 6u16 + (data.rng.next() as u16) % 4u16;
-    if allow_stump && check_stump(data, height) {
-        place_stump(data, LOG, &HOLLOW_LOG, WOOD, height, ALLOW_ROOTS);
-        return;
+    let skeleton = place_trunk(data, height, &log, &wood, true, ALLOW_ROOTS);
+    if kind.shape == "cone".to_string() {
+        place_cone_foliage(data, height, leaves.id());
+    } else {
+        place_foliage(&skeleton, data, height, leaves.id());
     }
-    let skeleton = place_trunk(data, height, LOG, WOOD, true, ALLOW_ROOTS);
-    place_foliage(&skeleton, data, height, BIRCH_LEAVES.id());
     decorate_trunk(&skeleton, data);
 }
-fn place_spruce(data: &mut TreePlaceData) {
-    let height = 6u16 + (data.rng.next() as u16) % 4u16;
-    place_trunk(data, height, &SPRUCE_LOG, &SPRUCE_WOOD, false, false);
-    place_cone_foliage(data, height, SPRUCE_LEAVES.id());
+
+pub fn place_tree(data: &mut TreePlaceData, kind: TreeKind) {
+    place_tree_impl(data, true, kind)
 }
-pub fn register() {
-    register_tree("base:oak", place_oak);
-    register_tree("base:birch", place_birch);
-    register_tree("base:spruce", place_spruce);
+
+pub fn add_tree(r: &mut Registry, name: &str, tree: TreeKind) {
+    r.record(Record::generated(format!("worldgen_tree:{name}")))
+        .set(&TREE_KINDS_RECORD, tree);
+    //register_tree(name.to_owned(), kind.to_owned(), place_tree);
 }
+
 /// Places a tree into a live world (saplings). Checks for room first.
-pub fn grow_tree(w: World, p: [i32; 3], sapling: &Block) {
-    grow_plant(w, p, sapling, |data| match sapling.name() {
-        "base:sapling" => place_oak_impl(data, false),
-        "base:birch_sapling" => place_birch_impl(data, false),
-        "base:spruce_sapling" => place_spruce(data),
-        _ => {
-            let (leaves, berries) = match sapling.name() {
-                "base:raspberry_sapling" => (&RASPBERRY_LEAVES, true),
-                "base:snowberry_sapling" => (&SNOWBERRY_LEAVES, true),
-                _ => (&BUSH_LEAVES, false),
-            };
-            let plain = leaves.id();
-            let berried = if berries { leaves.with(&[("berried", "true")]) } else { plain };
-            super::decor::bush(data, |rng| if berries && rng.float() >= 0.5 { berried } else { plain }, BUSH_STEM.id());
-        }
+pub fn grow_tree(w: World, p: [i32; 3], sapling: &Block, tree_kind: TreeKind) {
+    grow_plant(w, p, sapling, |data| place_tree_impl(data, false, tree_kind));
+}
+
+/// Places a bush into a live world (saplings). Checks for room first.
+pub fn grow_bush(w: World, p: [i32; 3], sapling: &Block, bush_kind: &str, has_berries: bool) {
+    grow_plant(w, p, sapling, |data| {
+        let leaves = Block::generated(format!("{bush_kind}_leaves"));
+        let plain = leaves.id();
+        let berried = if has_berries { leaves.with(&[("berried", "true")]) } else { plain };
+
+        bush(data, |rng| if has_berries && rng.float() >= 0.5 { berried } else { plain }, BUSH_STEM.id());
     });
 }
 
@@ -421,4 +588,29 @@ pub(super) fn grow_plant(w: World, p: [i32; 3], sapling: &Block, plan: impl FnOn
             w.set_block(at, state);
         }
     }
+}
+
+pub fn bush(d: &mut TreePlaceData, leaf: impl Fn(&mut Rng) -> u32, stem: u32) {
+    let (x, y, z) = d.pos;
+    let rng = &mut d.rng;
+    let bush_size = {
+        let mut result = rng.float() + 0.7;
+        if result < 1.0 {
+            result = 1.0;
+        }
+        result
+    };
+    (d.place)(x, y, z, stem, false);
+    let mut place_ball = |mut rng: &mut Rng, ox, oy, oz, size| {
+        for (dx, dy, dz) in super::util::sphere(size) {
+            (d.place)(ox + dx, oy + dy, oz + dz, leaf(&mut rng), false);
+        }
+    };
+    place_ball(rng, x, y, z, bush_size);
+    if bush_size < 1.5 {
+        return;
+    }
+    let dx = x + (rng.float() * 2.0) as i32;
+    let dz = z + (rng.float() * 2.0) as i32;
+    place_ball(rng, dx, y, dz, bush_size - 0.5);
 }

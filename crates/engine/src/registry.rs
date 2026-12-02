@@ -267,6 +267,10 @@ impl GroupDef {
                     .is_none_or(|bits| crate::refs::has(bits, item)))
     }
 
+    pub fn prediction_limit(&self) -> u32 {
+        if self.accepted.is_none() { self.capacity(u32::MAX) } else { 0 }
+    }
+
     pub fn capacity(&self, max_stack: u32) -> u32 {
         if self.limit == 0 { max_stack } else { self.limit.min(max_stack) }
     }
@@ -411,6 +415,32 @@ impl Recipe {
     }
 }
 
+/// Recipes exposed by a kind, optionally restricted to an item's uses or outputs.
+pub fn recipe_indices<'a>(list: &'a [Recipe], c: &'a Components, item: u32, flags: u32) -> impl Iterator<Item = usize> + 'a {
+    use weft_abi::recipe_query as q;
+    let hidden = c
+        .id(weft_abi::comp::recipe::HIDDEN)
+        .filter(|_| flags & q::INCLUDE_HIDDEN == 0);
+    list.iter().enumerate().filter_map(move |(index, recipe)| {
+        if hidden.is_some_and(|h| c.has(weft_abi::entry_kind::RECIPE as usize, recipe.entry, h)) {
+            return None;
+        }
+        let matches = flags & (q::INPUT | q::OUTPUT) == 0
+            || flags & q::OUTPUT != 0
+                && recipe
+                    .outputs
+                    .iter()
+                    .any(|o| o.what == Ingredient::Item(item))
+            || flags & q::INPUT != 0
+                && recipe
+                    .inputs
+                    .iter()
+                    .chain(recipe.shaped.iter().flat_map(|s| s.2.iter()))
+                    .any(|i| !matches!(i, Ingredient::Empty) && i.matches(item, c));
+        matches.then_some(index)
+    })
+}
+
 /// How the recipe viewer shows a kind of recipe (`abi::comp::recipe_kind`).
 pub struct RecipeKindDef {
     pub owner: ModId,
@@ -472,6 +502,8 @@ pub struct Game {
     pub resource_conduits: FxHashMap<u32, Vec<usize>>,
     /// `Host::reg_client_frame`, in mod order.
     pub client_frames: Vec<(ModId, Callback)>,
+    pub after_init: Vec<(ModId, Callback)>,
+    pub tooltips: Vec<(ModId, Callback)>,
     /// Camera modifiers after the active mode, in mod order.
     pub camera_frames: Vec<(ModId, Callback)>,
     /// (model, bone, how it moves), from `entry_kind::BONE_MOTION`.
@@ -880,6 +912,8 @@ pub struct RawGame {
     pub client_commands: Vec<(ModId, String, String, Callback)>,
     pub command_extensions: Vec<(ModId, CommandExtension)>,
     pub client_frames: Vec<(ModId, Callback)>,
+    pub after_init: Vec<(ModId, Callback)>,
+    pub tooltips: Vec<(ModId, Callback)>,
     pub camera_frames: Vec<(ModId, Callback)>,
     /// (owner, name, side, callback).
     /// (owner, channel, schema, side, callback).
@@ -890,6 +924,60 @@ pub struct RawGame {
     pub event_handlers: Vec<(ModId, String, String, Callback)>,
     /// (owner, component, schema, system).
     pub systems: Vec<(ModId, String, String, Callback)>,
+}
+
+impl RawGame {
+    /// Only shared mods may change registries whose ids or definitions both peers use.
+    pub fn allowed_on(&self, side: abi::ModSide) -> bool {
+        use abi::ModSide::*;
+        let Self {
+            entries,
+            world_ticks,
+            chat_format,
+            commands,
+            client_commands,
+            command_extensions,
+            client_frames,
+            after_init: _,
+            tooltips,
+            camera_frames,
+            packets,
+            command_permissions,
+            event_handlers,
+            systems,
+        } = self;
+        let branches_are_client = |want_client| {
+            command_extensions.iter().all(|(_, branch)| {
+                let CommandExtension::Branch { client, .. } = branch;
+                *client == want_client
+            })
+        };
+        match side {
+            Both => true,
+            Client => {
+                packets.is_empty()
+                    && entries
+                        .iter()
+                        .all(|e| matches!(e.kind, ek::SCREEN_PART | ek::HUD_ELEMENT))
+                    && world_ticks.is_empty()
+                    && chat_format.is_none()
+                    && commands.is_empty()
+                    && command_permissions.is_empty()
+                    && event_handlers.is_empty()
+                    && systems.is_empty()
+                    && branches_are_client(true)
+            }
+            Server => {
+                packets.is_empty()
+                    && entries.is_empty()
+                    && client_commands.is_empty()
+                    && client_frames.is_empty()
+                    && tooltips.is_empty()
+                    && camera_frames.is_empty()
+                    && branches_are_client(false)
+            }
+        }
+    }
 }
 
 /// A spawning rule with its names resolved (see `abi::comp::spawn`).
@@ -2205,6 +2293,8 @@ pub fn freeze(
         .collect();
     for r in raws {
         g.client_frames.extend(r.client_frames);
+        g.after_init.extend(r.after_init);
+        g.tooltips.extend(r.tooltips);
         g.camera_frames.extend(r.camera_frames);
         packets.extend(r.packets);
         event_handlers.extend(r.event_handlers);
@@ -2221,6 +2311,8 @@ pub fn freeze(
     g.platform_kind = tables.1.ids(ek::ENTITY)[PLATFORM];
     g.ship_kind = tables.1.ids(ek::ENTITY)[SHIP];
     g.client_frames.sort_by_key(|h| order(h.0));
+    g.after_init.sort_by_key(|h| order(h.0));
+    g.tooltips.sort_by_key(|h| order(h.0));
     g.camera_frames.sort_by_key(|h| order(h.0));
     let configs = take_kind(&mut entries, ek::CONFIG);
     let mut kind = |kind: u32| {
@@ -3065,7 +3157,7 @@ impl Game {
         h: u32,
         tags: &Components,
         mapping: Option<&mut Vec<Option<usize>>>,
-    ) -> Option<&Recipe> {
+    ) -> Option<(usize, &Recipe)> {
         let list = self.recipes.get(kind)?;
         let filled: Vec<usize> = (0..grid.len()).filter(|&i| grid[i] != 0).collect();
         let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
@@ -3084,7 +3176,7 @@ impl Game {
         let mapped = mapping.is_some();
         let mut scratch = Vec::new();
         let cells = mapping.unwrap_or(&mut scratch);
-        list.iter().find_map(|r| {
+        list.iter().enumerate().find_map(|(index, r)| {
             match &r.shaped {
                 Some((rw, rh, pattern)) => {
                     if *rw != bw || *rh != bh {
@@ -3125,7 +3217,7 @@ impl Game {
                     }
                 }
             }
-            Some(r)
+            Some((index, r))
         })
     }
 

@@ -429,7 +429,7 @@ impl App {
         // Mods first: the engine's settings are `core:` configs like theirs.
         let off = modloader::off_file(&self.opts.run_dir, self.opts.automated);
         let core_assets = engine_assets(self.opts.dev);
-        let mods = modloader::load(&self.opts.mod_dirs, &self.opts.cache_dir, &off, &self.opts.mods_off, &core_assets)?;
+        let mods = modloader::load(&self.opts.mod_dirs, &self.opts.cache_dir, &off, &self.opts.mods_off, &core_assets, false)?;
         crate::config::set_automated(self.opts.automated);
         crate::config::load(&self.opts.run_dir);
         if self.opts.no_vsync {
@@ -441,6 +441,7 @@ impl App {
         if let Some(r) = &self.opts.renderer {
             crate::config::override_for_run("core:renderer", r);
         }
+        modloader::after_init(&self.opts.run_dir, false);
         let mut settings = Settings::new(&self.opts.run_dir);
         let icon = crate::assets::decode_png_file(&core_assets.join("icon.png"))
             .and_then(|(w, h, px)| winit::window::Icon::from_rgba(px, w, h).ok());
@@ -1240,10 +1241,9 @@ impl Running {
             {
                 let (button, slots) = g.client.drag.take().unwrap();
                 if slots.len() == 1 {
-                    g.client
-                        .send(net::ToServer::Click { slot: slots[0], button, shift: false });
+                    g.client.click_menu(slots[0], button, false);
                 } else {
-                    g.client.send(net::ToServer::Drag { slots, button });
+                    g.client.drag_menu(slots, button);
                 }
                 self.quads_dirty = true;
             }
@@ -1255,8 +1255,7 @@ impl Running {
             if let Some(s) = slot.filter(|_| self.input.scroll() != 0.0) {
                 let button = if self.input.scroll() > 0.0 { WHEEL_UP } else { WHEEL_DOWN };
                 for _ in 0..(self.input.scroll().abs().round() as u32).max(1) {
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button, shift });
+                    g.client.click_menu(s, button, shift);
                 }
             }
             for button in [0u8, 1] {
@@ -1278,8 +1277,7 @@ impl Running {
                     match slot {
                         // The server tries to gather or applies a normal click with its cursor state.
                         Some(s) if double && !shift => {
-                            g.client
-                                .send(net::ToServer::Click { slot: s, button: GATHER, shift: false });
+                            g.client.click_menu(s, GATHER, false);
                             g.client.last_click = None;
                         }
                         Some(s) if holding && !shift && self.input.held_button(button) && g.client.drag.is_none() => {
@@ -1287,29 +1285,24 @@ impl Running {
                             self.quads_dirty = true;
                         }
                         Some(s) => {
-                            g.client
-                                .send(net::ToServer::Click { slot: s, button, shift });
+                            g.client.click_menu(s, button, shift);
                             if button == 0 && !shift {
                                 g.client.picking = vec![s];
                             }
                         }
-                        None if !inside => g
-                            .client
-                            .send(net::ToServer::Click { slot: u32::MAX, button, shift: false }),
+                        None if !inside => g.client.click_menu(u32::MAX, button, false),
                         None => {}
                     }
                 }
             }
             if let Some(s) = slot.filter(|_| self.input.pressed_button(2)) {
-                g.client
-                    .send(net::ToServer::Click { slot: s, button: CLONE, shift: false });
+                g.client.click_menu(s, CLONE, false);
             }
             // Shift with the left button held: every slot swept over is shift-clicked.
             if shift && self.input.held_button(0) && !holding {
                 if let Some(s) = slot.filter(|s| !g.client.sweep.contains(s)) {
                     g.client.sweep.push(s);
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button: 0, shift: true });
+                    g.client.click_menu(s, 0, true);
                 }
             } else if !self.input.held_button(0) {
                 g.client.sweep.clear();
@@ -1319,16 +1312,14 @@ impl Running {
                 g.client.picking.clear();
             } else if let Some(s) = slot.filter(|s| !g.client.picking.is_empty() && !g.client.picking.contains(s)) {
                 g.client.picking.push(s);
-                g.client
-                    .send(net::ToServer::Click { slot: s, button: PICK_SAME, shift: false });
+                g.client.click_menu(s, PICK_SAME, false);
             }
             // Number keys over a slot swap it with that hotbar slot, the drop keys throw from
             // it, unless typing a search.
             if let Some(s) = slot.filter(|_| !typing) {
                 for (n, action) in crate::input::HOTBAR.into_iter().enumerate() {
                     if self.input.pressed(action) {
-                        g.client
-                            .send(net::ToServer::Click { slot: s, button: HOTBAR_SWAP + n as u8, shift: false });
+                        g.client.click_menu(s, HOTBAR_SWAP + n as u8, false);
                     }
                 }
                 let throw = if self.input.pressed("core:drop_all") {
@@ -1343,8 +1334,7 @@ impl Running {
                     None
                 };
                 if let Some(button) = throw.filter(|_| !holding) {
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button, shift: false });
+                    g.client.click_menu(s, button, false);
                 }
             }
             if let Some((button, slots)) = &mut g.client.drag {
@@ -2517,7 +2507,8 @@ fn world_keys(r: &mut Running) {
     if r.game.is_some() && r.screens.is_empty() {
         let command = r.input.pressed("core:command");
         if command || r.input.pressed("core:chat") {
-            r.open(Box::new(crate::game_screens::Chat::new(if command { "/" } else { "" })));
+            let client = r.game.as_ref().map(|g| &g.client);
+            r.open(Box::new(crate::game_screens::Chat::new(if command { "/" } else { "" }, client)));
             r.input.typed.clear();
         }
     }
@@ -2793,7 +2784,8 @@ fn draw_overlays(r: &mut Running, info: &weft_render::FrameInfo, scale: f32, tex
     let mut labels = Vec::new();
     if let Some(g) = &r.game {
         let cam = g.client.render_camera();
-        let view_proj = cam.proj(info.width as f32 / info.height.max(1) as f32) * cam.view();
+        let projection = cam.proj(info.width as f32 / info.height.max(1) as f32);
+        let view_proj = projection * cam.view();
         for (pos, text, color, size) in &g.client.gizmo_labels {
             let clip = view_proj * (*pos - cam.pos).as_vec3().extend(1.0);
             if clip.w < 0.1 || (*pos - cam.pos).length_squared() > 24.0 * 24.0 {
@@ -2815,7 +2807,9 @@ fn draw_overlays(r: &mut Running, info: &weft_render::FrameInfo, scale: f32, tex
                 }
                 let x = (clip.x / clip.w * 0.5 + 0.5) * info.width as f32;
                 let y = (0.5 - clip.y / clip.w * 0.5) * info.height as f32;
-                labels.push((x / scale, y / scale, crate::ui::text::plain(&p.name), 0xFFFFFFFF, 0.85, 1.0));
+                let pixels_per_block = projection.y_axis.y * info.height as f32 * 0.5 / clip.w;
+                let size = pixels_per_block * (1.0 / 96.0) / (scale * text_unit);
+                labels.push((x / scale, y / scale, crate::ui::text::plain(&p.name), 0xFFFFFFFF, size, 1.0));
             }
         }
     }

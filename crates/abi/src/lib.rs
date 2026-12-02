@@ -300,6 +300,7 @@ pub struct ModDecl {
     pub id: Str,
     /// The crate version.
     pub version: Str,
+    pub side: ModSide,
     /// Mod ids this one must load after. Registration itself is parallel, this orders what it
     /// registers (entries, edits, hooks) after theirs.
     pub deps: Slice<Str>,
@@ -312,6 +313,16 @@ pub struct ModDecl {
 }
 
 unsafe impl Sync for ModDecl {}
+
+/// Where a mod's registrations are needed. Both sides include a local world's server.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModSide {
+    #[default]
+    Both,
+    Client,
+    Server,
+}
 
 // ---------------------------------------------------------------- components
 
@@ -565,6 +576,11 @@ pub struct BlockInfo {
     pub liquid: u32,
     /// The item that places it, `u32::MAX` for none.
     pub item: u32,
+    /// The menu it opens, `u32::MAX` for none.
+    pub menu: u32,
+    pub inventory_slots: u32,
+    pub falls: u8,
+    pub adhesive_faces: u8,
 }
 
 /// What an item is, everything its builder set that isn't a component. `Host::item_info`.
@@ -801,6 +817,7 @@ pub mod comp {
         pub const PERCENT: &str = "config.percent";
         /// A slider that takes its value when let go, not on its way there (the GUI scale).
         pub const ON_RELEASE: &str = "config.on_release";
+        pub const HIDDEN: &str = "config.hidden";
         pub const PAGE: &str = "config.page";
         pub const ORDER: &str = "config.order";
     }
@@ -1277,6 +1294,7 @@ pub mod comp {
         pub const PLACEMENT: &str = "block.placement";
         /// The block's origin always snaps to its space's grid when placed by a player.
         pub const GRID_PLACEMENT: &str = "block.grid_placement";
+        pub const PLACEMENT_MODE: &str = "block.placement_mode";
         pub const MERGE: &str = "block.merge";
         pub const ON_SIGNAL: &str = "block.on_signal";
         pub const SIGNAL_GATE: &str = "block.signal_gate";
@@ -1308,6 +1326,7 @@ pub mod comp {
         pub const HITBOX: &str = "block.hitbox";
         pub const CYLINDER: &str = "block.cylinder";
         pub const OUTLINE: &str = "block.outline";
+        pub const TARGET_OUTLINE: &str = "block.target_outline";
         pub const SIGNAL: &str = "block.signal";
         pub const LIQUID_WALLS: &str = "block.liquid_walls";
         pub const NOT_SOLID: &str = "block.not_solid";
@@ -1677,6 +1696,8 @@ pub mod comp {
     /// `[str]`: conditions about the target (`condition`), by default `light(9.., up)` and
     /// `!covered` (vanilla grass); moss up a wall takes `light(9.., any)`.
     pub const SPREAD_WHEN: &str = "spread_when";
+    pub const SPREAD_KIND: &str = "spread_kind";
+    pub const SPREAD_RESULTS: &str = "spread_results";
     /// Block: a particle kind (`str`) clients show around it now and then, near the player only
     /// (vanilla's torch smoke); nothing of it reaches the server.
     pub const AMBIENT_PARTICLE: &str = "ambient_particle";
@@ -1721,6 +1742,8 @@ pub mod block_flags {
     pub const CLIMBABLE: u32 = 16;
     /// Raycasts pass through (air, liquids for normal interaction).
     pub const NOT_TARGETABLE: u32 = 32;
+    /// Interaction rays use the explicitly defined outline.
+    pub const TARGET_OUTLINE: u32 = 64;
     /// Hide faces between two blocks of this kind (glass). Without it see-through blocks keep
     /// their inner faces, which is what makes leaves look dense.
     pub const CULL_SAME: u32 = 128;
@@ -1731,6 +1754,15 @@ pub mod block_flags {
     /// On a moving body it shoves, but can't be stood on and be taken along by: a piston's head
     /// sliding out from under whoever stands on the piston.
     pub const NOT_STOOD_ON: u32 = 2048;
+}
+
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PlacementMode {
+    Player,
+    Grid,
+    Face,
+    Hit,
 }
 
 #[repr(u32)]
@@ -2273,7 +2305,19 @@ crate::data! {
     /// (names and `#tags`, space separated, `!` leaving out), named as that one plus `suffix`.
     /// Texts in its values may say `{source}` and `{source.side}` (its texture there), `a | b` for
     /// the first texture that exists.
-    pub struct ShapesOf { pub sources: alloc::string::String, pub suffix: alloc::string::String }
+    pub struct ShapesOf { pub kind: alloc::string::String, pub sources: alloc::string::String, pub suffix: alloc::string::String }
+}
+
+impl ShapesOf {
+    pub fn single_source(&self) -> Option<&str> {
+        let mut terms = matcher_terms(&self.sources);
+        let source = terms.next()?;
+        (terms.next().is_none() && !source.starts_with(['#', '!']) && !source.contains(['*', '['])).then_some(source)
+    }
+}
+
+crate::data! {
+    pub struct SpreadResult { pub kind: alloc::string::String, pub result: alloc::string::String }
 }
 
 crate::data! {
@@ -3962,6 +4006,12 @@ pub struct RecipeInfo {
     pub entry: u32,
 }
 
+pub mod recipe_query {
+    pub const INPUT: u32 = 1;
+    pub const OUTPUT: u32 = 2;
+    pub const INCLUDE_HIDDEN: u32 = 4;
+}
+
 pub mod slot_flags {
     /// Can only be taken from (crafting result).
     pub const OUTPUT: u32 = 1;
@@ -4542,13 +4592,16 @@ pub struct Host {
     pub menu_get: unsafe extern "C" fn(menu: *mut MenuCtx, slot: u32) -> ItemStack,
     pub menu_set: unsafe extern "C" fn(menu: *mut MenuCtx, slot: u32, stack: ItemStack),
 
-    /// Matches a grid against recipes of `kind`; returns the output stack (empty if none).
-    pub recipe_match: unsafe extern "C" fn(kind: Str, grid: *const ItemStack, width: u32, height: u32) -> ItemStack,
+    /// Matches a grid against recipes of `kind`; returns the recipe number + 1, or 0.
+    pub recipe_match: unsafe extern "C" fn(kind: Str, grid: Slice<ItemStack>, width: u32, height: u32) -> u32,
     /// Processing recipe for one input item: output stack, time written to `time_out`.
     pub recipe_process: unsafe extern "C" fn(kind: Str, input: u32, time_out: *mut u32) -> ItemStack,
     /// The first recipe of `kind` from number `from` on whose inputs (with counts) are all in
     /// `stacks`, any order: its number + 1, or 0.
     pub recipe_find: unsafe extern "C" fn(kind: Str, stacks: *const ItemStack, count: u32, from: u32) -> u32,
+    /// Visits the recipes involving `item`. With no visitor, returns whether any match.
+    pub recipe_related:
+        unsafe extern "C" fn(item: u32, flags: u32, visit: Option<unsafe extern "C" fn(*mut c_void, Str, u32)>, data: *mut c_void) -> u32,
     pub recipe_info: unsafe extern "C" fn(kind: Str, recipe: u32, out: *mut RecipeInfo) -> u32,
     /// Output `index` of a recipe, a liquid's as its item by the millibucket, and its chance: the
     /// main one, then each its pools can give, with the most of it.
@@ -4623,6 +4676,9 @@ pub struct Host {
     // ------------------------------------------------ client side and mod channels
     /// `ClientFrameArgs`, every frame on the client before input is handled; may drive the client.
     pub reg_client_frame: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
+    pub reg_after_init: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
+    pub reg_tooltip: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
+    pub tooltip_edit: unsafe extern "C" fn(tooltip: *mut TooltipCtx, first: u32, count: u32, key: Str, args: Slice<UiArg>) -> u32,
     pub reg_camera_frame: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
     /// Moves a bone of what `entity` is or has on, for the next frame: radians about x, y, z, pixels, scale.
     pub client_pose_bone:
@@ -4685,6 +4741,8 @@ pub struct Host {
     pub client_op: unsafe extern "C" fn(client: *mut ClientCtx, op: u32, text: Str, num: f64) -> u64,
     /// Texts the client knows, see `client_text`. Valid until the next call.
     pub client_text: unsafe extern "C" fn(client: *mut ClientCtx, which: u32, index: u32) -> Str,
+    /// Resolves a message in the running client's language. Valid until the next text result.
+    pub client_translate: unsafe extern "C" fn(client: *mut ClientCtx, key: Str, args: Slice<UiArg>) -> Str,
     pub client_sound_stream_open: unsafe extern "C" fn(client: *mut ClientCtx, category: u32, rate: u32, pos: *const Vec3) -> u64,
     pub client_sound_stream_push: unsafe extern "C" fn(client: *mut ClientCtx, id: u64, samples: Slice<f32>) -> u32,
     pub client_sound_stream_position: unsafe extern "C" fn(client: *mut ClientCtx, id: u64, pos: Vec3) -> u32,
@@ -5883,6 +5941,21 @@ pub mod stack_flags {
 #[repr(C)]
 pub struct ClientFrameArgs {
     pub client: *mut ClientCtx,
+}
+
+#[repr(C)]
+pub struct AfterInitArgs {
+    pub run_dir: Str,
+    pub dedicated: u32,
+}
+
+pub enum TooltipCtx {}
+
+#[repr(C)]
+pub struct TooltipArgs {
+    pub tooltip: *mut TooltipCtx,
+    pub stack: ItemStack,
+    pub lines: u32,
 }
 
 /// `comp::item::CONDITION`: the model and the texture `stack` shows as, each left

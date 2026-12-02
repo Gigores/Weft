@@ -427,6 +427,17 @@ impl Client {
         self.op(abi::client_op::RESPAWN, "", 0.0);
     }
 
+    /// Resolve a message to plain text in the current language, for export or copying.
+    /// For text in a game UI, pass the key and arguments to the UI instead.
+    pub fn translate(&self, key: &str, args: &[crate::Arg]) -> String {
+        let args = crate::ui::raw_args(args);
+        unsafe {
+            (host().client_translate)(self.raw(), Str::new(key), abi::Slice::new(&args))
+                .as_str()
+                .to_owned()
+        }
+    }
+
     fn text(&self, which: u32, index: u32) -> String {
         unsafe {
             (host().client_text)(self.raw, which, index)
@@ -732,6 +743,16 @@ fn entity_callback(f: impl Fn(&Client, &ClientEntity) + Send + Sync + 'static) -
 }
 
 impl Registry {
+    /// Once per game process, with resolved registrations and loaded settings. On a client
+    /// this is before reading resource packs. The arguments are the run directory and whether
+    /// the process is a dedicated server.
+    pub fn after_init(&mut self, f: impl Fn(&std::path::Path, bool) + Send + Sync + 'static) {
+        let cb = callback(move |a: &mut abi::AfterInitArgs| {
+            f(std::path::Path::new(unsafe { a.run_dir.as_str() }), a.dedicated != 0);
+        });
+        unsafe { (host().reg_after_init)(self.raw, cb) }
+    }
+
     /// Every frame on the client, before input is handled.
     pub fn client_frame(&mut self, f: impl Fn(&Client) + Send + Sync + 'static) {
         let cb = callback(move |a: &mut abi::ClientFrameArgs| f(&Client::from_raw(a.client)));

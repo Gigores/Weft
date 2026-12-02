@@ -1,7 +1,6 @@
 //! What resource packs change of block and item shapes: a pack's `models/block/<name>.json` or
 //! `models/item/<name>.json` redraws that block or item. Only the drawing: collision, selection,
-//! light and which neighbors a block hides stay what the mod gave every player, since the server
-//! knows nothing of packs.
+//! and light stay what the mod gave every player, since the server knows nothing of packs.
 
 use std::sync::{Arc, RwLock};
 
@@ -33,6 +32,7 @@ pub struct Looks {
     items: FxHashMap<u32, ItemLook>,
     /// Texture names beyond the content's, by id after them.
     names: Vec<String>,
+    opaque_box_textures: Vec<bool>,
 }
 
 /// What a state is drawn as, a pack's model counted: all that goes by what a block shows asks here.
@@ -114,6 +114,13 @@ impl ItemDraw<'_> {
 }
 
 impl Looks {
+    pub fn opaque_box_texture(&self, id: u32) -> bool {
+        self.opaque_box_textures
+            .get(id as usize)
+            .copied()
+            .unwrap_or(false)
+    }
+
     pub fn state(&self, state: u32) -> Option<&StateLook> {
         self.states.get(state as usize)?.as_ref()
     }
@@ -277,6 +284,29 @@ pub fn load(assets: &Assets, c: &Content) -> (Looks, Names) {
     if !looks.states.is_empty() || !looks.items.is_empty() {
         log::info!("resource packs reshape {} block states and {} items", looks.states.iter().flatten().count(), looks.items.len());
     }
+    let mut opaque = vec![None; names.list.len()];
+    for (state, info) in c.states.iter().enumerate() {
+        let drawn = looks.drawn(state as u32, info);
+        if drawn.model != BlockModel::Boxes || drawn.cube().is_some() || info.layer == weft_abi::RenderLayer::Translucent {
+            continue;
+        }
+        for id in drawn.boxes.iter().flat_map(|b| b.textures) {
+            let id = (id & crate::gpu_layout::face::TEX_MASK) as usize;
+            if let Some(value) = opaque.get_mut(id) {
+                value.get_or_insert_with(|| {
+                    let name = assets.picture(&names.list[id]);
+                    assets
+                        .read(&name, "textures", "png")
+                        .and_then(|b| crate::assets::decode_png(&b))
+                        .is_some_and(|img| img.width == img.height && img.rgba.chunks_exact(4).all(|p| p[3] == 255))
+                });
+            }
+        }
+    }
+    looks.opaque_box_textures = opaque
+        .into_iter()
+        .map(|value| value.unwrap_or(false))
+        .collect();
     looks.names = names.list[c.textures.len()..].to_vec();
     (looks, names)
 }

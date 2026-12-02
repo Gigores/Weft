@@ -146,6 +146,7 @@ pub struct Player {
     menu: Option<OpenMenu>,
     controller_edit: Option<u64>,
     window: u32,
+    menu_request: u32,
     /// The frame its last move was in and where in that: walking and falls are measured there.
     last_place: (Option<u64>, DVec3),
     /// Times it died in this world, for `core:lives`.
@@ -578,6 +579,7 @@ impl Server {
                 menu: None,
                 controller_edit: None,
                 window: 0,
+                menu_request: 0,
                 last_place: (None, DVec3::ZERO),
                 deaths: 0,
 
@@ -700,7 +702,7 @@ impl Server {
             {
                 if let Some(m) = p.menu.take() {
                     menu::close(m, r, c, p.entity);
-                    p.conn.send(ToClient::CloseMenu);
+                    p.conn.send(ToClient::CloseMenu(p.window));
                 }
             }
             if let Some(m) = &mut p.menu {
@@ -712,14 +714,6 @@ impl Server {
         lap(3, &self.shared);
         self.sync_players(c);
         lap(4, &self.shared);
-        self.players.retain(|p| {
-            if p.conn.is_closed() {
-                self.identities.write().remove(&p.entity);
-                false
-            } else {
-                true
-            }
-        });
         if self.tick % 20 == 0 || self.online.len() != self.players.iter().filter(|p| p.joined).count() {
             let online: Vec<_> = self
                 .players
@@ -853,7 +847,7 @@ impl Server {
                         if let Some(r) = dims[p.dim as usize].entity_region(entity) {
                             if let Some(m) = p.menu.take() {
                                 menu::close(m, r, c, entity);
-                                p.conn.send(ToClient::CloseMenu);
+                                p.conn.send(ToClient::CloseMenu(p.window));
                             }
                             r.entities.comps.remove(&(entity, c.game.fields.trash));
                             if crate::config::get(c.game.keep_inventory) == 0.0 {
@@ -1011,8 +1005,16 @@ impl Server {
             }
         };
         let block = if block != 0 { block } else { r.block_part(owner, c).map_or(0, |(_, part)| part.state) };
-        p.conn
-            .send(ToClient::OpenMenu { kind, window: p.window, slots: m.slots.len() as u32, owner, block, name });
+        p.conn.send(ToClient::OpenMenu {
+            kind,
+            window: p.window,
+            slots: m.slots.len() as u32,
+            owner,
+            block,
+            name,
+            prediction_limits: m.prediction_limits(p.entity),
+            request: p.menu_request,
+        });
         p.menu = Some(m);
     }
 
@@ -1211,7 +1213,7 @@ impl Server {
         if let Some(r) = dims[from].entity_region(p.entity) {
             if let Some(m) = p.menu.take() {
                 menu::close(m, r, c, p.entity);
-                p.conn.send(ToClient::CloseMenu);
+                p.conn.send(ToClient::CloseMenu(p.window));
             }
         }
         let taken = dims[from].entity_region(p.entity).and_then(|r| {

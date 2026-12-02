@@ -63,7 +63,7 @@ pub(super) fn collect(c: &Content, p: &Player, dim: &DimSet, tick: u64, eye: DVe
             && routes < MAX_MOBS
             && let Some(nav) = &e.nav
         {
-            draw_route(c, e, nav, nav.frame.map(|id| region.space_pose(id)), out);
+            draw_route(e, nav, nav.frame.map(|id| region.space_pose(id)), out);
             routes += 1;
         }
         if vision
@@ -110,16 +110,14 @@ fn draw_brain(c: &Content, e: &Entity, out: &mut Vec<GizmoShape>) {
     out.push(GizmoShape::text(MOB_BRAIN, at, 0.9, 0xFFFFFFFF, LIFETIME, text));
 }
 
-fn draw_route(c: &Content, e: &Entity, nav: &path::Nav, place: Option<crate::physics::Transform>, out: &mut Vec<GizmoShape>) {
-    let dims = e.dims(c);
+fn draw_route(e: &Entity, nav: &path::Nav, place: Option<crate::physics::Transform>, out: &mut Vec<GizmoShape>) {
     let to_world = |p| place.map_or(p, |t| t.to_world(p));
     let lift = DVec3::Y * 0.09;
     let mut last = e.pos + lift;
     let nodes = nav.path.get(nav.next..).unwrap_or_default();
     let color = if nav.path.is_empty() && nav.end.is_some() { 0x7AFF8EFF } else { 0x55DCFFFF };
     for &node in nodes.iter().take(32) {
-        let point = if nav.swimming() { path::swim_point(node, dims) } else { path::walk_point(node, dims) };
-        let point = to_world(point) + lift;
+        let point = to_world(node) + lift;
         line(out, MOB_PATH, last, point, color);
         last = point;
     }

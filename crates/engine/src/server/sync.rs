@@ -570,11 +570,10 @@ fn send_own_state(c: &'static Content, p: &mut Player, dim: &mut DimSet) {
             p.conn.send(ToClient::SharedComponents(comps));
         }
         let (slots, cursor) = menu::changes(m, reg, c, p.entity);
-        if !slots.is_empty() {
-            p.conn.send(ToClient::MenuSlots(slots));
-        }
-        if let Some(message) = cursor {
-            p.conn.send(message);
+        if !slots.is_empty() || cursor.is_some() || m.sent_sequence != m.click_sequence {
+            m.sent_sequence = m.click_sequence;
+            p.conn
+                .send(ToClient::MenuUpdate { window: p.window, through: m.click_sequence, slots, cursor });
         }
     }
 }

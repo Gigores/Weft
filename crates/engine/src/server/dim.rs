@@ -1047,12 +1047,12 @@ impl Dim {
                 }
             }
         }
-        for (add, part, footprint) in changes {
+        for (add, part, footprint) in &changes {
             for &o in footprint.iter() {
                 let at = p + o;
                 let mut other = self.space(space_id).layout(at).clone();
                 let placed = part.in_cell(o);
-                if add {
+                if *add {
                     other.covers.push(placed);
                 } else {
                     other.covers.retain(|v| *v != placed);
@@ -1115,10 +1115,15 @@ impl Dim {
                 }
             }
         }
+        let added = changes
+            .iter()
+            .filter_map(|(add, part, _)| add.then_some(part.state));
         if old == state {
+            if old != AIR && layout != had {
+                self.refresh_growth(space_id, c, p, added);
+            }
             return Some(old);
         }
-        let now = self.time;
         let space = self.space_mut(space_id);
         space.changes.push((p, state));
         space.modified.insert(cp);
@@ -1133,13 +1138,21 @@ impl Dim {
         // flowing, a plant without support drops, whoever set it.
         space.queue_cell(p);
         space.grid.block_changed(c, p, old, state);
+        self.refresh_growth(space_id, c, p, added);
+        Some(old)
+    }
+
+    fn refresh_growth(&mut self, space_id: u64, c: &'static Content, p: IVec3, added: impl Iterator<Item = u32>) {
+        let now = self.time;
+        let space = self.space_mut(space_id);
         let from = space.growing_at.unwrap_or(now);
         // What may now happen with time: here, from now on, to the block it covers or uncovers,
         // and around a block that spreads.
         space.growth.remove(&p);
         self.consider(space_id, c, p, from);
         self.consider(space_id, c, p - IVec3::Y, from);
-        if let Some(sp) = c.states[state as usize].spread {
+        for state in added {
+            let Some(sp) = c.states[state as usize].spread else { continue };
             for dy in sp.min.y..=sp.max.y {
                 for dz in sp.min.z..=sp.max.z {
                     for dx in sp.min.x..=sp.max.x {
@@ -1148,7 +1161,6 @@ impl Dim {
                 }
             }
         }
-        Some(old)
     }
 
     /// Resolves a cell address for callers without a selected piece.
@@ -2493,7 +2505,7 @@ impl Dim {
             })
             .take(PATHS_PER_TICK)
             .collect();
-        let found: Vec<(Option<DVec3>, Vec<IVec3>)> = due
+        let found: Vec<_> = due
             .par_iter()
             .map(|&i| {
                 let (e, nav) = (&list[i], list[i].nav.as_ref().unwrap());
@@ -2553,8 +2565,7 @@ impl Dim {
             nav.stuck = if blocked { nav.stuck + 1 } else { 0 };
             if swimming {
                 let mut next = nav.end;
-                while let Some(&cell) = nav.path.get(nav.next) {
-                    let point = super::path::swim_point(cell, dims);
+                while let Some(&point) = nav.path.get(nav.next) {
                     if (point - pos).length_squared() >= 0.01 {
                         next = Some(point);
                         break;
@@ -2593,10 +2604,10 @@ impl Dim {
             let precise = nav.end == Some(nav.target)
                 && (nav.target - pos).with_y(0.0).length_squared() < 0.06_f64.powi(2)
                 && (nav.target.y - pos.y).abs() < 0.15;
-            match super::path::steer(nav, pos, dims, e.blocked) {
+            match super::path::steer(nav, pos, dims, e.moves.step, e.blocked) {
                 _ if precise || nav.stuck > 40 => finish(e),
                 None if approximate => finish(e),
-                Some((delta, jump, terminal)) if delta.length_squared() > 1e-8 => {
+                Some((delta, jump, slow_down)) if delta.length_squared() > 1e-8 => {
                     let dir = delta.normalize();
                     let dir = [dir.x as f32, dir.z as f32];
                     let dir = place.map_or(dir, |t| {
@@ -2611,7 +2622,7 @@ impl Dim {
                     {
                         e.yaw = (-dir[0]).atan2(-dir[1]);
                     }
-                    let speed = if terminal {
+                    let speed = if slow_down {
                         let stride = c.game.entities[e.kind as usize].speed as f64 * crate::world::TICK;
                         if stride > 0.0 { nav.speed.min((delta.length() / stride) as f32) } else { nav.speed }
                     } else {
@@ -3581,8 +3592,11 @@ impl Dim {
     /// What a rule of `part` of the cell at `p` does.
     fn act(&mut self, space_id: u64, c: &'static Content, p: IVec3, part: u32, then: Then) {
         match then {
-            Then::Become(s) => {
-                if !self.replace_part(space_id, c, p, part, s) {
+            Then::TryBecome(s) if part == AIR => {
+                self.set(space_id, c, p, s);
+            }
+            Then::Become(s) | Then::TryBecome(s) => {
+                if !self.replace_part(space_id, c, p, part, s) && matches!(then, Then::Become(_)) {
                     self.replace_part(space_id, c, p, part, AIR);
                 }
             }
@@ -4116,33 +4130,56 @@ impl Dim {
     /// now and then of a part of it that may hold some time, and something spreading onto it.
     fn chances(&mut self, space_id: u64, c: &'static Content, p: IVec3) -> Vec<(Chance, f64)> {
         let mut out = Vec::new();
-        for part in self.parts(space_id, p) {
-            let ask = self.ask_at(space_id, p, part);
-            for (i, r) in c.states[part as usize].rules.iter().enumerate() {
+        let space = self.space(space_id);
+        let (lo, hi) = c.spread_search;
+        let mut parts = self.parts(space_id, p);
+        if parts.is_empty() && c.spread_target(AIR) && self.get(space_id, p) == Some(AIR) {
+            parts.push(AIR);
+        }
+        for part in parts {
+            for r in &c.states[part as usize].rules {
                 let When::Random(mean) = r.when else { continue };
-                if c.acts(part, r.then)
-                    && r.cond
-                        .is_none_or(|w| crate::conditions::may_server(self, space_id, c, w, &ask))
-                {
-                    out.push((Chance::Rule(part, i), 1.0 / mean));
+                if c.acts(part, r.then) {
+                    out.push((Chance { part, then: r.then, cond: r.cond }, 1.0 / mean));
+                }
+            }
+            if !c.spread_target(part) {
+                continue;
+            }
+            for dy in lo.y..=hi.y {
+                for dz in lo.z..=hi.z {
+                    for dx in lo.x..=hi.x {
+                        let at = IVec3::new(dx, dy, dz);
+                        let Some(main) = self.get(space_id, p + at).filter(|&s| s != AIR) else { continue };
+                        for state in std::iter::once(main).chain(space.extras(p + at).iter().copied()) {
+                            let Some(sp) = c.states[state as usize].spread else { continue };
+                            if !(-at).cmpge(sp.min).all() || !(-at).cmple(sp.max).all() || !c.matchers.has(sp.to, part) {
+                                continue;
+                            }
+                            let into = sp
+                                .kind
+                                .and_then(|kind| c.spread_results.get(&(part, kind)).copied())
+                                .unwrap_or(state);
+                            if into != part {
+                                out.push((Chance { part, then: Then::TryBecome(into), cond: sp.when }, 1.0 / sp.mean));
+                            }
+                        }
+                    }
                 }
             }
         }
-        if let Some(state) = self.get(space_id, p).filter(|&s| c.spread_target(s)) {
-            let ask = self.ask_at(space_id, p, state);
-            let rate: f64 = self
-                .spreaders_near(space_id, c, p, state)
-                .into_iter()
-                .filter(|(_, sp)| {
-                    sp.when
-                        .is_none_or(|w| crate::conditions::may_server(self, space_id, c, w, &ask))
-                })
-                .map(|(_, sp)| 1.0 / sp.mean)
-                .sum();
-            if rate > 0.0 {
-                out.push((Chance::Spread, rate));
-            }
-        }
+        let mut last_ask = None;
+        out.retain(|(chance, _)| {
+            chance.cond.is_none_or(|cond| {
+                if last_ask
+                    .as_ref()
+                    .is_none_or(|(part, _)| *part != chance.part)
+                {
+                    last_ask = Some((chance.part, self.ask_at(space_id, p, chance.part)));
+                }
+                crate::conditions::may_server(self, space_id, c, cond, &last_ask.as_ref().unwrap().1)
+            })
+        });
         out
     }
 
@@ -4155,44 +4192,6 @@ impl Dim {
         let rate: f64 = self.chances(space_id, c, p).iter().map(|x| x.1).sum();
         if rate > 0.0 {
             self.schedule_at(space_id, p, 1.0 / rate, from);
-        }
-    }
-
-    /// The blocks that spread onto `state` at `p` from where they reach it: state and rule.
-    fn spreaders_near(&self, space_id: u64, c: &Content, p: IVec3, state: u32) -> Vec<(u32, crate::content::Spread)> {
-        let mut out = Vec::new();
-        let (lo, hi) = c.spread_search;
-        for dy in lo.y..=hi.y {
-            for dz in lo.z..=hi.z {
-                for dx in lo.x..=hi.x {
-                    let at = IVec3::new(dx, dy, dz);
-                    let Some(s) = self.get(space_id, p + at) else { continue };
-                    if let Some(sp) = c.states[s as usize].spread
-                        && (-at).cmpge(sp.min).all()
-                        && (-at).cmple(sp.max).all()
-                        && c.matchers.has(sp.to, state)
-                    {
-                        out.push((s, sp));
-                    }
-                }
-            }
-        }
-        out
-    }
-
-    /// Something spreading onto the block at `p` comes due: it takes it if its conditions hold
-    /// then (`growing_at` gives the daylight), else tries again later.
-    fn spread_onto(&mut self, space_id: u64, c: &'static Content, p: IVec3, state: u32) {
-        let ask = self.ask_at(space_id, p, state);
-        let into = self
-            .spreaders_near(space_id, c, p, state)
-            .into_iter()
-            .find(|(_, sp)| {
-                sp.when
-                    .is_none_or(|w| crate::conditions::on_server(self, space_id, c, w, &ask))
-            });
-        if let Some((into, _)) = into {
-            self.set(space_id, c, p, into);
         }
     }
 
@@ -4227,22 +4226,13 @@ impl Dim {
                     pick -= x.1;
                     pick < 0.0
                 }) {
-                    match chance {
-                        Chance::Rule(part, i) => {
-                            let r = c.states[part as usize].rules[i];
-                            let ask = self.ask_at(space_id, p, part);
-                            if self.has_part(space_id, p, part)
-                                && r.cond
-                                    .is_none_or(|w| crate::conditions::on_server(self, space_id, c, w, &ask))
-                            {
-                                self.act(space_id, c, p, part, r.then);
-                            }
-                        }
-                        Chance::Spread => {
-                            if let Some(state) = self.get(space_id, p) {
-                                self.spread_onto(space_id, c, p, state);
-                            }
-                        }
+                    let ask = self.ask_at(space_id, p, chance.part);
+                    if self.has_part(space_id, p, chance.part)
+                        && chance
+                            .cond
+                            .is_none_or(|cond| crate::conditions::on_server(self, space_id, c, cond, &ask))
+                    {
+                        self.act(space_id, c, p, chance.part, chance.then);
                     }
                 }
             }
@@ -4626,8 +4616,8 @@ impl Dim {
 
 /// What may happen to a cell with time (`Dim::chances`).
 #[derive(Clone, Copy)]
-enum Chance {
-    /// Rule `.1` of part `.0`.
-    Rule(u32, usize),
-    Spread,
+struct Chance {
+    part: u32,
+    then: Then,
+    cond: Option<u32>,
 }

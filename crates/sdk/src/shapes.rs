@@ -50,9 +50,21 @@ impl Registry {
     /// sounds like it. The lang key `shape.<name>` names them, `{0}` being the source. Each is
     /// tagged `<name>/<source>` and its source `<name>_of/<source>`, for one recipe to cover all:
     /// `r.shaped(C, "#wall/{m}", 6, &["###", "###"], &[('#', "#wall_of/{m}")])`.
+    /// A template with one named source can be registered alongside the broad template and takes
+    /// precedence for that block. It uses the same output name, recipe tags and language key.
     pub fn shapes_of<'a>(&'a mut self, name: &str, sources: &str, suffix: &str) -> BlockBuilder<'a> {
-        self.block(Block::generated(name.to_string()))
-            .shapes_of(sources, suffix)
+        let spec = crate::abi::ShapesOf {
+            kind: name
+                .split_once(':')
+                .map_or(name, |(_, key)| key)
+                .to_string(),
+            sources: crate::qualify_matcher(crate::mod_id(), sources),
+            suffix: suffix.to_string(),
+        };
+        let id = spec
+            .single_source()
+            .map_or_else(|| name.to_string(), |s| format!("{name}/source/{}", s.replace(':', "/")));
+        self.block(Block::generated(id)).shapes_of(spec)
     }
 
     /// Stairs of `sources` (see `shapes_of`): `<name>_stairs`, turned the way the player looks,
