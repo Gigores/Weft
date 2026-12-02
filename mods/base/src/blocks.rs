@@ -525,14 +525,14 @@ pub fn register(r: &mut Registry) {
                 generate_shapes(r, h);
             }
         }
-        glass(r, window)
-            .tag("window")
-            .tag(&format!("window/{wood}"));
         board(r, board_block, 4.0)
             .texture(&format!("planks_{}", wood))
             .tag("board")
             .tag(&format!("board/{}", wood))
             .tab(&crate::tabs::BUILDING);
+        glass(r, window)
+            .tag("window")
+            .tag(&format!("window/{wood}"));
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);
