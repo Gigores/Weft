@@ -275,6 +275,7 @@ A machine with several inputs finds its recipe from its slots:
 
 - `recipe_find(&KIND, &stacks)`: the first recipe whose inputs, with their counts, are all among the stacks.
 - `recipe_grid(&KIND, &stacks, width, height)` returns the first recipe matching a row-major crafting grid. Use `recipe_grid_output` for its main output.
+- `item_has_recipe(item)` checks whether any recipe uses or makes the item. `recipes_related(item, flags)` lists the recipes selected by `recipe_query::INPUT` and `recipe_query::OUTPUT`. Add `recipe_query::INCLUDE_HIDDEN` to include recipes hidden in the viewer.
 - `recipe.time()`: the time in ticks.
 - `recipe.outputs()`: its results as `(stack, chance)` pairs. A liquid's stack is its item, counted in millibuckets.
 - `recipe.value(&C)`: a value set with `.set`.

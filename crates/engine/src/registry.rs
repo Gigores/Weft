@@ -415,6 +415,32 @@ impl Recipe {
     }
 }
 
+/// Recipes exposed by a kind, optionally restricted to an item's uses or outputs.
+pub fn recipe_indices<'a>(list: &'a [Recipe], c: &'a Components, item: u32, flags: u32) -> impl Iterator<Item = usize> + 'a {
+    use weft_abi::recipe_query as q;
+    let hidden = c
+        .id(weft_abi::comp::recipe::HIDDEN)
+        .filter(|_| flags & q::INCLUDE_HIDDEN == 0);
+    list.iter().enumerate().filter_map(move |(index, recipe)| {
+        if hidden.is_some_and(|h| c.has(weft_abi::entry_kind::RECIPE as usize, recipe.entry, h)) {
+            return None;
+        }
+        let matches = flags & (q::INPUT | q::OUTPUT) == 0
+            || flags & q::OUTPUT != 0
+                && recipe
+                    .outputs
+                    .iter()
+                    .any(|o| o.what == Ingredient::Item(item))
+            || flags & q::INPUT != 0
+                && recipe
+                    .inputs
+                    .iter()
+                    .chain(recipe.shaped.iter().flat_map(|s| s.2.iter()))
+                    .any(|i| !matches!(i, Ingredient::Empty) && i.matches(item, c));
+        matches.then_some(index)
+    })
+}
+
 /// How the recipe viewer shows a kind of recipe (`abi::comp::recipe_kind`).
 pub struct RecipeKindDef {
     pub owner: ModId,

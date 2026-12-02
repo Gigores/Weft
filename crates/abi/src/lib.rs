@@ -3961,6 +3961,12 @@ pub struct RecipeInfo {
     pub entry: u32,
 }
 
+pub mod recipe_query {
+    pub const INPUT: u32 = 1;
+    pub const OUTPUT: u32 = 2;
+    pub const INCLUDE_HIDDEN: u32 = 4;
+}
+
 pub mod slot_flags {
     /// Can only be taken from (crafting result).
     pub const OUTPUT: u32 = 1;
@@ -4548,6 +4554,9 @@ pub struct Host {
     /// The first recipe of `kind` from number `from` on whose inputs (with counts) are all in
     /// `stacks`, any order: its number + 1, or 0.
     pub recipe_find: unsafe extern "C" fn(kind: Str, stacks: *const ItemStack, count: u32, from: u32) -> u32,
+    /// Visits the recipes involving `item`. With no visitor, returns whether any match.
+    pub recipe_related:
+        unsafe extern "C" fn(item: u32, flags: u32, visit: Option<unsafe extern "C" fn(*mut c_void, Str, u32)>, data: *mut c_void) -> u32,
     pub recipe_info: unsafe extern "C" fn(kind: Str, recipe: u32, out: *mut RecipeInfo) -> u32,
     /// Output `index` of a recipe, a liquid's as its item by the millibucket, and its chance: the
     /// main one, then each its pools can give, with the most of it.

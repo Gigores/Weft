@@ -92,6 +92,7 @@ pub static HOST: Host = Host {
     recipe_match,
     recipe_process,
     recipe_find,
+    recipe_related,
     recipe_info,
     recipe_output,
     recipe_roll,
@@ -1963,6 +1964,27 @@ unsafe extern "C" fn recipe_find(kind: Str, stacks: *const ItemStack, count: u32
                 .is_some()
         })
         .map_or(0, |i| i as u32 + 1)
+}
+
+unsafe extern "C" fn recipe_related(
+    item: u32,
+    flags: u32,
+    visit: Option<unsafe extern "C" fn(*mut std::ffi::c_void, Str, u32)>,
+    data: *mut std::ffi::c_void,
+) -> u32 {
+    if item == 0 || flags & (abi::recipe_query::INPUT | abi::recipe_query::OUTPUT) == 0 {
+        return 0;
+    }
+    let c = content();
+    let mut matched = false;
+    for (kind, list) in &c.game.recipes {
+        for index in registry::recipe_indices(list, &c.components, item, flags) {
+            let Some(visit) = visit else { return 1 };
+            unsafe { visit(data, Str::new(kind), index as u32) };
+            matched = true;
+        }
+    }
+    u32::from(matched)
 }
 
 unsafe extern "C" fn recipe_info(kind: Str, recipe: u32, out: *mut abi::RecipeInfo) -> u32 {

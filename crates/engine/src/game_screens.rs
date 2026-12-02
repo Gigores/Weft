@@ -621,37 +621,23 @@ pub fn hovered_item(ui: &Ui, client: Option<&crate::client::Client>) -> Option<u
 
 /// Recipe numbers per kind the query finds, kinds by name, hidden recipes left out.
 fn found_recipes(q: &RecipeQuery) -> Vec<(&'static str, Vec<usize>)> {
-    use crate::registry::Ingredient;
     let c = content();
-    let mut kinds: Vec<&String> = c.game.recipes.keys().collect();
-    kinds.sort();
-    let mut out = Vec::new();
-    let hidden = c.components.id(weft_abi::comp::recipe::HIDDEN);
-    for kind in kinds {
-        let list: Vec<usize> = c.game.recipes[kind]
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| {
-                hidden.is_none_or(|h| {
-                    !c.components
-                        .has(weft_abi::entry_kind::RECIPE as usize, r.entry, h)
-                })
-            })
-            .filter(|(_, r)| match q {
-                RecipeQuery::MadeBy(item) => r.outputs.iter().any(|o| o.what == Ingredient::Item(*item)),
-                RecipeQuery::UsedIn(item) => r
-                    .inputs
-                    .iter()
-                    .chain(r.shaped.iter().flat_map(|s| s.2.iter()))
-                    .any(|i| !matches!(i, Ingredient::Empty) && i.matches(*item, &c.components)),
-                RecipeQuery::Kinds(k) => k.iter().any(|k| k == kind),
-            })
-            .map(|(i, _)| i)
-            .collect();
-        if !list.is_empty() {
-            out.push((kind.as_str(), list));
-        }
-    }
+    let (item, flags) = match q {
+        RecipeQuery::MadeBy(item) => (*item, weft_abi::recipe_query::OUTPUT),
+        RecipeQuery::UsedIn(item) => (*item, weft_abi::recipe_query::INPUT),
+        RecipeQuery::Kinds(_) => (0, 0),
+    };
+    let mut out: Vec<_> = c
+        .game
+        .recipes
+        .iter()
+        .filter(|(kind, _)| !matches!(q, RecipeQuery::Kinds(kinds) if !kinds.contains(kind)))
+        .filter_map(|(kind, recipes)| {
+            let list: Vec<_> = crate::registry::recipe_indices(recipes, &c.components, item, flags).collect();
+            (!list.is_empty()).then_some((kind.as_str(), list))
+        })
+        .collect();
+    out.sort_by_key(|(kind, _)| *kind);
     out
 }
 

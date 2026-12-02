@@ -2257,6 +2257,25 @@ impl RecipeView {
     }
 }
 
+pub use abi::recipe_query;
+
+/// Recipes taking or making this item, selected by `recipe_query` flags.
+pub fn recipes_related(item: u32, flags: u32) -> Vec<RecipeView> {
+    unsafe extern "C" fn append(data: *mut std::ffi::c_void, kind: Str, index: u32) {
+        unsafe { &mut *data.cast::<Vec<RecipeView>>() }.push(RecipeView::at(unsafe { kind.as_str() }, index));
+    }
+    let mut recipes = Vec::<RecipeView>::new();
+    unsafe { (host().recipe_related)(item, flags, Some(append), (&mut recipes as *mut Vec<RecipeView>).cast()) };
+    recipes.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.index.cmp(&b.index)));
+    recipes
+}
+
+/// Whether any registered recipe takes or makes this item, including hidden recipes.
+pub fn item_has_recipe(item: u32) -> bool {
+    use recipe_query as q;
+    unsafe { (host().recipe_related)(item, q::INPUT | q::OUTPUT | q::INCLUDE_HIDDEN, None, std::ptr::null_mut()) != 0 }
+}
+
 /// An entity category being registered (`Registry::entity_category`).
 pub struct CategoryBuilder<'a> {
     reg: &'a mut Registry,
