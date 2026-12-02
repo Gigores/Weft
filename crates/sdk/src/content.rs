@@ -3179,6 +3179,9 @@ impl BiomeBuilder<'_> {
     pub fn tint(self, kind: &'static TintKind, color: u32) -> Self {
         self.push(&crate::comps::biome::TINTS, abi::BiomeTint { kind: kind.name().to_string(), color })
     }
+    pub fn erosion(self, range_height: f64, scale: f64, strength: f64, gully_weight: f64) -> Self {
+        self.set(&crate::comps::biome::EROSION, [range_height, scale, strength, gully_weight])
+    }
 }
 
 pub struct DimensionBuilder<'a> {

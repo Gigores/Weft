@@ -1362,6 +1362,7 @@ pub mod comp {
         pub const DEEP_BELOW: &str = "biome.deep_below";
         pub const BARE_ABOVE: &str = "biome.bare_above";
         pub const ICE: &str = "biome.ice";
+        pub const EROSION: &str = "biome.erosion";
         pub const TINTS: &str = "biome.tints";
     }
 
@@ -6348,6 +6349,7 @@ pub mod expr {
     /// distance in units of that point's radius (`c`, Q4, times 0.5 to 1.5 per point), Q12:
     /// below 4096 is inside it, 8192 or more is out of reach of every one.
     pub const SITE: u32 = 14;
+    pub const ERODE: u32 = 15;
 }
 
 crate::data! {

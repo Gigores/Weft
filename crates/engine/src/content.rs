@@ -2006,6 +2006,7 @@ struct BiomeTables {
     biome_values: Vec<Vec<RawValue>>,
     biome_rules: Vec<abi::BiomeRule>,
     biome_names: FxHashMap<String, u32>,
+    erosion: Vec<[f64; 4]>,
 }
 
 struct DimTables {
@@ -2132,7 +2133,7 @@ pub fn freeze(
         ..
     } = block_tables;
     let ItemTables { mut item_defs, item_names, .. } = item_tables;
-    let BiomeTables { biome_defs, biome_rules, biome_names, .. } = biome_tables;
+    let BiomeTables { biome_defs, biome_rules, biome_names, erosion, .. } = biome_tables;
     let DimTables { mut dim_defs, dim_names, spawn_dim, void_dim, .. } = dim_tables;
     let ids = component_ids(&components);
     let mut conds = crate::conditions::Texts::default();
@@ -2184,7 +2185,7 @@ pub fn freeze(
     // Mods' own data: only its table, which mods read.
     let rk = abi::entry_kind::RECORD;
     tables.bake(entries_of(&mut games, rk), rk, &mod_name, &mut errors, |_, _| ());
-    build_terrains(&mut games, &mut dim_defs, &biome_names, &biome_rules, look, &mut tables, &mod_name, &mut errors);
+    build_terrains(&mut games, &mut dim_defs, &biome_names, &biome_rules, &erosion, look, &mut tables, &mod_name, &mut errors);
     let commands = freeze_commands(&mods, &mut games, &mut errors);
     let mut word_sets = collect_word_sets(&mut games, &mod_name, &mut errors);
     let liquids = freeze_liquids(liquids, &mut games, &mut states, look, &mut matchers, &mut tables, &mut conds, &mod_name, &mut errors);
@@ -2602,6 +2603,7 @@ fn number_biomes(
                 ranges.retain(|x| x.name != r.name);
                 ranges.push(r);
             }
+            let erosion = e.or(b::EROSION, [0.0; 4]);
             let rule = abi::BiomeRule {
                 name: e.name.clone(),
                 fields: 0,
@@ -2618,20 +2620,21 @@ fn number_biomes(
                 bare_above: e.or(b::BARE_ABOVE, i32::MAX),
                 ice: text(b::ICE),
             };
-            (BiomeDef { name: e.name.clone(), tints }, e.components("biome."), rule)
+            (BiomeDef { name: e.name.clone(), tints }, e.components("biome."), rule, erosion)
         },
     );
     // Cubes and face records keep 16 bits; the top one stays free.
     if made.len() > 32768 {
         errors.push(format!("{} biomes registered, at most 32768 fit", made.len()));
     }
-    let (mut biome_defs, mut biome_values, mut biome_rules) = (Vec::new(), Vec::new(), Vec::new());
-    for (d, v, r) in made {
+    let (mut biome_defs, mut biome_values, mut biome_rules, mut erosion) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (d, v, r, e) in made {
         biome_defs.push(d);
         biome_values.push(v);
         biome_rules.push(r);
+        erosion.push(e);
     }
-    BiomeTables { biome_defs, biome_values, biome_rules, biome_names }
+    BiomeTables { biome_defs, biome_values, biome_rules, biome_names, erosion }
 }
 
 /// Ids in name order, the engine's after the mods'.
@@ -3478,6 +3481,7 @@ fn build_terrains(
     dim_defs: &mut [DimensionDef],
     biome_names: &FxHashMap<String, u32>,
     biome_rules: &[abi::BiomeRule],
+    erosion: &[[f64; 4]],
     look: Lookups,
     tables: &mut crate::entries::Tables,
     mod_name: &dyn Fn(ModId) -> String,
@@ -3494,6 +3498,12 @@ fn build_terrains(
         block: &|n| look.first_state(n),
         biome: &|n| biome_names.get(n).copied(),
         biome_rule: &|n| biome_names.get(n).map(|&b| &biome_rules[b as usize]),
+        erosion: &|n| {
+            biome_names.get(n).and_then(|&b| {
+                let e = erosion[b as usize];
+                (e[0] > 0.0 && e[1] > 0.0).then_some((e[0], e[1], e[2], e[3]))
+            })
+        },
     };
     let (terrains, _) = tables.bake(raw, kind, mod_name, errors, |e, errors| {
         let Some(&d) = look.dim_names.get(&e.name) else {
