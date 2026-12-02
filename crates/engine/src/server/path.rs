@@ -200,7 +200,7 @@ pub fn find(
 ) -> Vec<DVec3> {
     let offset = offset(dims);
     let cell = |p: DVec3| (p - offset + DVec3::new(0.5, 0.0, 0.5)).floor().as_ivec3();
-    let target = to;
+    let (start, target) = (from, to);
     let (from, to) = (cell(from), cell(to));
     let mut points = SCRATCH.with_borrow_mut(|s| std::mem::take(&mut s.walk_points));
     points.clear();
@@ -261,14 +261,18 @@ pub fn find(
     let standable = |p: IVec3| room(p) && ground(p);
     // Approach a narrow opening along its axis, shifting sideways before the wall.
     let leg = |a, b| {
-        let (from, to) = (point(a), point(b));
-        let clear = |a, b| walk_segment(c, block, a, b, dims, profile, false);
-        if !(off_center(from, offset) || off_center(to, offset)) || (from.y - to.y).abs() > 0.08 || clear(from, to) {
-            return Some(to);
+        let (first, last) = (point(a), point(b));
+        if !(off_center(first, offset) || off_center(last, offset)) {
+            return Some(last);
         }
-        [DVec3::new(to.x, from.y, from.z), DVec3::new(from.x, from.y, to.z)]
+        let first = if a == from { start } else { first };
+        let clear = |a, b| walk_segment(c, block, a, b, dims, profile, false);
+        if (first.y - last.y).abs() > 0.08 || clear(first, last) {
+            return Some(last);
+        }
+        [DVec3::new(last.x, first.y, first.z), DVec3::new(first.x, first.y, last.z)]
             .into_iter()
-            .find(|&mid| mid != from && mid != to && clear(from, mid) && clear(mid, to))
+            .find(|&mid| mid != first && mid != last && clear(first, mid) && clear(mid, last))
     };
     let wet = |p: IVec3| block.liquid(c, p).is_some();
     let distance = |p: IVec3| (point(p) - target).length() as f32;
@@ -319,7 +323,7 @@ pub fn find(
             }
         },
     );
-    let mut path = vec![point(cells[0])];
+    let mut path = vec![start];
     for pair in cells.windows(2) {
         let end = point(pair[1]);
         if let Some(mid) = leg(pair[0], pair[1]).filter(|&p| p != end) {
