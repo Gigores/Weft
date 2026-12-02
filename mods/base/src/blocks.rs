@@ -227,15 +227,13 @@ fn stone_blockset(r: &mut Registry, set_name: &str,
     pillar: &'static Block,
 ) {
     stone(r, stone_block)
-        .drops("cobblestone", 1)
-        .tag("stone")
-        .tag("smooth_stone")
+        .drops(cobblestone.name(), 1)
         .tag("stone_ore_replaceables")
         .tag("rock")
-        .tag(&format!("rock/{}", set_name));
+        .tag(&format!("rock/{}", set_name))
+        .tag(set_name);
     generate_shapes(r, stone_block);
     stone(r, cobblestone)
-        .tag("stone")
         .tag("cobblestone")
         .tag(&format!("cobblestone/{}", set_name));
     generate_shapes(r, cobblestone);
@@ -243,21 +241,41 @@ fn stone_blockset(r: &mut Registry, set_name: &str,
         .tag("mossy_cobblestone")
         .tag(&format!("mossy_cobblestone/{}", set_name));
     generate_shapes(r, mossy_cobblestone);
-    stone(r, smooth)        .tag("smooth_rock")   .tag(&format!("smooth_rock/{}", set_name));
-    stone(r, bricks)        .tag("bricks")        .tag(&format!("bricks/{}", set_name));
+    stone(r, smooth)
+        .tag("smooth_rock")
+        .tag(&format!("smooth_rock/{}", set_name))
+        .tag(set_name);
+    stone(r, bricks)
+        .tag("bricks")
+        .tag(&format!("bricks/{}", set_name))
+        .tag(set_name);
     generate_shapes(r, bricks);
-    stone(r, cracked_bricks).tag("cracked_bricks").tag(&format!("cracked_bricks/{}", set_name));
+    stone(r, cracked_bricks)
+        .tag("cracked_bricks")
+        .tag(&format!("cracked_bricks/{}", set_name));
     generate_shapes(r, cracked_bricks);
-    stone(r, mossy_bricks)  .tag("mossy_bricks")  .tag(&format!("mossy_bricks/{}", set_name));
+    stone(r, mossy_bricks)
+        .tag("mossy_bricks")
+        .tag(&format!("mossy_bricks/{}", set_name));
     generate_shapes(r, mossy_bricks);
-    stone(r, tiles)         .tag("tiles")         .tag(&format!("tiles/{}", set_name));
+    stone(r, tiles)
+        .tag("tiles")
+        .tag(&format!("tiles/{}", set_name))
+        .tag(set_name);
     generate_shapes(r, tiles);
-    stone(r, cracked_tiles) .tag("cracked_tiles") .tag(&format!("cracked_tiles/{}", set_name));
+    stone(r, cracked_tiles)
+        .tag("cracked_tiles")
+        .tag(&format!("cracked_tiles/{}", set_name));
     generate_shapes(r, cracked_tiles);
-    stone(r, mossy_tiles)   .tag("mossy_tiles")   .tag(&format!("mossy_tiles/{}", set_name));
+    stone(r, mossy_tiles)
+        .tag("mossy_tiles")
+        .tag(&format!("mossy_tiles/{}", set_name));
     generate_shapes(r, mossy_tiles);
-    stone(r, pillar)        .tag("rock_pillar")   .tag(&format!("rock_pillar/{}", set_name))
-        .top(&format!("{}_column_top", set_name)).bottom(&format!("{}_column_top", set_name));
+    stone(r, pillar)
+        .tag("rock_pillar")
+        .tag(&format!("rock_pillar/{}", set_name))
+        .top(&format!("{}_column_top", set_name)).bottom(&format!("{}_column_top", set_name))
+        .tag(set_name);
 }
 
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
@@ -432,10 +450,10 @@ pub fn register(r: &mut Registry) {
         .mined_by("shears", tool_tier::HAND)
         .tab(&crate::tabs::NATURAL);
     let forms = [
-        "planks_{}",
-        "carved_{}_planks",
-        "{}_tiles",
-        "large_{}_planks",
+        ("planks_{}", "planks"),
+        ("carved_{}_planks", "carved_planks"),
+        ("{}_tiles", "tiles"),
+        ("large_{}_planks", "large_planks"),
     ];
     for (hs, window, wood) in [
         ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, "oak"),
@@ -443,13 +461,18 @@ pub fn register(r: &mut Registry) {
         ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, "spruce")
     ] {
         for (i, h) in hs.into_iter().enumerate() {
+            let mut tag = String::from(forms[i].1);
+            tag.push('/');
+            tag.push_str(wood);
             r.block(h)
                 .sound_group("wood")
-                .texture(&forms[i].replace("{}", wood))
+                .texture(&forms[i].0.replace("{}", wood))
                 .hardness(2.0)
                 .mined_by("axe", tool_tier::HAND)
                 .tag("planks")
                 .tag(&format!("planks/{wood}"))
+                .tag(&forms[i].0)
+                .tag(&tag)
                 .tag("materials/wood")
                 .set(&FLAMMABLE, 5)
                 .set(&FUEL, 300)

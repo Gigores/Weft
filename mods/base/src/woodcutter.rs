@@ -98,6 +98,14 @@ pub fn register(r: &mut Registry) {
     for (from, into, count) in cuts {
         r.shapeless(&WOODCUTTING, into, count, &[from], 0);
     }
+    r.shapeless(&WOODCUTTING, "#large_planks/{m}", 1, &["#planks/{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#carved_planks/{m}", 1, &["#planks/{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#tiles/{m}", 1, &["#planks/{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#bricks/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#tiles/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#rock/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#rock_pillar/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#smooth_rock/{m}", 1, &["#{m}"], 0);
 }
 
 /// What the block in the input can be cut into, a slot each.
