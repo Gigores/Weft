@@ -4694,6 +4694,8 @@ pub struct Host {
     pub client_op: unsafe extern "C" fn(client: *mut ClientCtx, op: u32, text: Str, num: f64) -> u64,
     /// Texts the client knows, see `client_text`. Valid until the next call.
     pub client_text: unsafe extern "C" fn(client: *mut ClientCtx, which: u32, index: u32) -> Str,
+    /// Resolves a message in the running client's language. Valid until the next text result.
+    pub client_translate: unsafe extern "C" fn(client: *mut ClientCtx, key: Str, args: Slice<UiArg>) -> Str,
     pub client_sound_stream_open: unsafe extern "C" fn(client: *mut ClientCtx, category: u32, rate: u32, pos: *const Vec3) -> u64,
     pub client_sound_stream_push: unsafe extern "C" fn(client: *mut ClientCtx, id: u64, samples: Slice<f32>) -> u32,
     pub client_sound_stream_position: unsafe extern "C" fn(client: *mut ClientCtx, id: u64, pos: Vec3) -> u32,

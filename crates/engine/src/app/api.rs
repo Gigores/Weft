@@ -451,6 +451,12 @@ pub unsafe extern "C" fn client_command(c: *mut abi::ClientCtx, op: u32, text: S
     }
 }
 
+pub unsafe extern "C" fn client_translate(c: *mut abi::ClientCtx, key: Str, args: Slice<abi::UiArg>) -> Str {
+    let Some(r) = (unsafe { run(c) }) else { return Str::EMPTY };
+    let msg = crate::ui::text::Msg::new(unsafe { key.as_str() }, crate::client::modui::args(args));
+    text_out(&msg.text(&r.lang))
+}
+
 pub unsafe extern "C" fn client_text(c: *mut abi::ClientCtx, which: u32, index: u32) -> Str {
     use abi::client_text as ct;
     unsafe {

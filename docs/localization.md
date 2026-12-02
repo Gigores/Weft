@@ -81,6 +81,8 @@ What the part of a picture looks like is up to the files next to it:
 The same goes for the HUD's bars (`ui.icons(..)`, with `.from_right()` or `.dir(abi::ui_dir::UP)`) and for the fill of a progress bar. They have a direction of their own instead of a mirrored picture.
 
 ## Item tooltips
+
+`Client::translate(key, args)` resolves a message to plain text in the current language for export or copying.
 Hovering an item or block shows its name and its `.tooltip` translation, if provided. The tooltip can have its own translation even if the name is generated.\
 The name line is white, the tooltip lines are gray by default (a color you set wins).\
 The same tooltip shows in the inventory, the creative list and the recipe viewer. A block's is

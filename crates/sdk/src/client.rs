@@ -427,6 +427,17 @@ impl Client {
         self.op(abi::client_op::RESPAWN, "", 0.0);
     }
 
+    /// Resolve a message to plain text in the current language, for export or copying.
+    /// For text in a game UI, pass the key and arguments to the UI instead.
+    pub fn translate(&self, key: &str, args: &[crate::Arg]) -> String {
+        let args = crate::ui::raw_args(args);
+        unsafe {
+            (host().client_translate)(self.raw(), Str::new(key), abi::Slice::new(&args))
+                .as_str()
+                .to_owned()
+        }
+    }
+
     fn text(&self, which: u32, index: u32) -> String {
         unsafe {
             (host().client_text)(self.raw, which, index)

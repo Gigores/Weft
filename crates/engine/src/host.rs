@@ -152,6 +152,7 @@ pub static HOST: Host = Host {
     client_control: crate::app::api::client_set_player,
     client_op: crate::app::api::client_command,
     client_text: crate::app::api::client_text,
+    client_translate: crate::app::api::client_translate,
     client_sound_stream_open: crate::app::api::client_sound_stream_open,
     client_sound_stream_push: crate::app::api::client_sound_stream_push,
     client_sound_stream_position: crate::app::api::client_sound_stream_position,
