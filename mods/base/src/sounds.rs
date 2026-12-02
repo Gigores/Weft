@@ -1,11 +1,10 @@
 //! Sound events: block groups (`block.<group>.break|place|step|hit`) blocks pick with
 //! `.sound_group(group)`, and the background music; mobs' voices come with them (`mobs.rs`). Files are in `assets/sounds/`.
 
-use crate::worldgen::statics::*;
 use weft_sdk::*;
+use base_api::biomes::*;
 
 static SHEEP: Music = Music::named("sheep");
-
 static CRICKETS: Music = Music::named("crickets");
 static DAY_FOREST: Music = Music::named("day_forest");
 static LIGHT_RAIN: Music = Music::named("light_rain");

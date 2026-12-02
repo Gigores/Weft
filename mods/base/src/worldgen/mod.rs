@@ -3,9 +3,7 @@
 //pub mod consts;
 //mod decor;
 mod decor;
-pub mod statics;
 use decor::*;
-use statics::{HIGHLANDS, PEAKS};
 
 use base_api::consts::*;
 use base_api::util::*;
@@ -18,6 +16,7 @@ use weft_sdk::noise::*;
 use weft_sdk::terrain::*;
 
 use base_api::tree_kind::*;
+use base_api::biomes::*;
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
