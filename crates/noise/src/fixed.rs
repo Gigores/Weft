@@ -403,9 +403,10 @@ fn hillside(at: &impl Fn(i32, i32) -> i32, x: i32, z: i32, base: i32, step: i32)
     (ux, uz, central.max(sided))
 }
 
-fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32, scale: i32, gain: i32, gully: i32) -> i32 {
+fn eroded(seed: u32, x: i32, z: i32, height: i32, scale: i32, gain: i32, gully: i32) -> i32 {
     let height = height.clamp(0, 4096 * 16);
-    let width = width.clamp(64, (1 << 20) - 1);
+    let scale = scale.clamp(1, 1 << 16);
+    let width = (scale * 200 / 45).clamp(64, (1 << 20) - 1);
     if height == 0 {
         return 0;
     }
@@ -415,7 +416,6 @@ fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32, scale: i32, gain: 
     let (mut gx, mut gz) = (ux * 7 / 10, uz * 7 / 10);
     let mut fade = ((base - height / 2) * ONE / (height * 3 / 10).max(1)).clamp(-ONE, ONE);
     let mut mask = ease_out(smooth_start(slope_len, 2048));
-    let scale = scale.clamp(1, 1 << 16);
     let gain = gain.clamp(0, ONE * 4);
     let gully = gully.clamp(0, ONE * 4);
     let mut cell = (scale * 7 / 10).max(4 * 16);
@@ -448,7 +448,7 @@ fn eroded(seed: u32, x: i32, z: i32, height: i32, width: i32, scale: i32, gain: 
     (base + delta).max(shore).max(0)
 }
 
-pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32, scale: i32, strength: i32, gully: i32) -> i32 {
+pub fn erode(seed: u32, x: i32, z: i32, height: i32, scale: i32, strength: i32, gully: i32) -> i32 {
     let step = 4 * 16;
     let (cx, fx) = div_floor(x, step);
     let (cz, fz) = div_floor(z, step);
@@ -456,7 +456,7 @@ pub fn erode(seed: u32, x: i32, z: i32, height: i32, width: i32, scale: i32, str
     let z0 = cz * step;
     let mut h = [0; 4];
     for i in 0..4i32 {
-        h[i as usize] = eroded(seed, x0 + step * (i & 1), z0 + step * (i >> 1), height, width, scale, strength, gully);
+        h[i as usize] = eroded(seed, x0 + step * (i & 1), z0 + step * (i >> 1), height, scale, strength, gully);
     }
     let a = h[0] * (step - fx) + h[1] * fx;
     let b = h[2] * (step - fx) + h[3] * fx;

@@ -51,10 +51,6 @@ fn chain_relief() -> f64 {
 fn foot_relief() -> f64 {
     peak_relief() * TREELINE_FACE / PEAK_FACE
 }
-fn filter_scale(ridge_spacing: f64) -> f64 {
-    (ridge_spacing * 45.0 / 200.0).max(32.0)
-}
-
 fn band_blocks() -> i32 {
     (LAPSE * BAND).round() as i32
 }
@@ -235,14 +231,14 @@ pub fn register(r: &mut Registry) {
         .set(&TALL_GRASS_COVER, 0.03)
         .set(&BOULDER_COVER, 0.03)
         .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
-        .erosion(chain_relief(), 520.0, filter_scale(520.0), 0.22, 0.5);
+        .erosion(chain_relief(), 117.0, 0.22, 0.5);
     r.biome(&PEAKS)
         .surface("stone", "stone", 0)
         .tint(grass, 0x9aaa9a)
         .tint(foliage, 0x7d8f7c)
         .tag("mountain")
         .tag("cold")
-        .erosion(peak_relief(), 440.0, filter_scale(440.0), 0.22, 0.5);
+        .erosion(peak_relief(), 99.0, 0.22, 0.5);
     r.biome(&HIGHLANDS)
         .surface("grass", "dirt", 3)
         .tint(grass, 0x8fbb78)
@@ -254,7 +250,7 @@ pub fn register(r: &mut Registry) {
         .set(&TALL_GRASS_COVER, 0.04)
         .set(&BOULDER_COVER, 0.04)
         .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 2), ("base:oak", 1)]))
-        .erosion(foot_relief(), 680.0, filter_scale(680.0), 0.22, 0.5);
+        .erosion(foot_relief(), 153.0, 0.22, 0.5);
     r.biome(&SNOWY_PEAKS)
         .snows()
         .surface("snow", "snow", 3)

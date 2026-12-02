@@ -326,10 +326,8 @@ pub mod shape {
         Expr(vec![
             step(ek::X, 0),
             step(ek::Z, 0),
-            step(ek::CONST, q4(scale)),
-            step(ek::CONST, q12(0.22)),
-            step(ek::CONST, q12(0.5)),
-            Step { salt: salt::MOUNTAINS, b: q4(width), ..step(ek::ERODE, q4(height)) },
+            step(ek::CONST, q4(height)),
+            Step { salt: salt::MOUNTAINS, b: q12(0.22), c: q12(0.5), ..step(ek::ERODE, q4(scale)) },
         ])
     }
 

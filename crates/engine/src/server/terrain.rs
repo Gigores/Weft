@@ -90,7 +90,7 @@ impl Expr {
                 ek::CONST | ek::X | ek::Z | ek::FIELD => 0,
                 ek::ABS | ek::RAMP => 1,
                 ek::ADD | ek::SUB | ek::MUL | ek::DIV | ek::REM | ek::MIN | ek::MAX | ek::NOISE | ek::SITE => 2,
-                ek::ERODE => 5,
+                ek::ERODE => 3,
                 kind => return Err(format!("step {i} is of unknown kind {kind}")),
             };
             depth = depth
@@ -139,8 +139,8 @@ impl Expr {
                     site(seed32(seed, s.salt), st[sp], st[sp + 1], s.a, s.b, s.c)
                 }
                 ek::ERODE => {
-                    sp -= 5;
-                    erode(seed32(seed, s.salt), st[sp], st[sp + 1], s.a, s.b, st[sp + 2], st[sp + 3], st[sp + 4])
+                    sp -= 3;
+                    erode(seed32(seed, s.salt), st[sp], st[sp + 1], st[sp + 2], s.a, s.b, s.c)
                 }
                 kind => {
                     sp -= 2;
@@ -265,7 +265,7 @@ pub struct Names<'a> {
     pub biome: &'a dyn Fn(&str) -> Option<u32>,
     /// A biome's own climate and surface, which its rules start from.
     pub biome_rule: &'a dyn Fn(&str) -> Option<&'a BiomeRule>,
-    pub erosion: &'a dyn Fn(&str) -> Option<(f64, f64, f64, f64, f64)>,
+    pub erosion: &'a dyn Fn(&str) -> Option<(f64, f64, f64, f64)>,
 }
 
 const EROSION_FADE: f64 = 0.5;
@@ -305,14 +305,12 @@ fn climate_field(name: &str) -> bool {
     name == "temperature" || name == "humidity"
 }
 
-fn eroded_height(range_height: f64, ridge_spacing: f64, scale: f64, strength: f64, gully_weight: f64) -> Vec<ExprStep> {
+fn eroded_height(range_height: f64, scale: f64, strength: f64, gully_weight: f64) -> Vec<ExprStep> {
     vec![
         step(ek::X, 0),
         step(ek::Z, 0),
-        step(ek::CONST, q4(scale)),
-        step(ek::CONST, q12(strength)),
-        step(ek::CONST, q12(gully_weight)),
-        ExprStep { salt: salt::MOUNTAINS, b: q4(ridge_spacing), ..step(ek::ERODE, q4(range_height)) },
+        step(ek::CONST, q4(range_height)),
+        ExprStep { salt: salt::MOUNTAINS, b: q12(strength), c: q12(gully_weight), ..step(ek::ERODE, q4(scale)) },
     ]
 }
 
@@ -384,7 +382,6 @@ fn erosion_landforms(rules: &[BiomeRule], names: &Names) -> Vec<abi::Landform> {
     struct Row {
         biome: String,
         height: f64,
-        width: f64,
         scale: f64,
         strength: f64,
         gully: f64,
@@ -395,8 +392,8 @@ fn erosion_landforms(rules: &[BiomeRule], names: &Names) -> Vec<abi::Landform> {
         if own.name != own.biome {
             continue;
         }
-        let Some((height, width, scale, strength, gully)) = (names.erosion)(&own.biome) else { continue };
-        if height <= 0.0 || width <= 0.0 {
+        let Some((height, scale, strength, gully)) = (names.erosion)(&own.biome) else { continue };
+        if height <= 0.0 || scale <= 0.0 {
             continue;
         }
         let mut merged = (names.biome_rule)(&own.biome).cloned();
@@ -407,7 +404,7 @@ fn erosion_landforms(rules: &[BiomeRule], names: &Names) -> Vec<abi::Landform> {
             }
             None => own.ranges.clone(),
         };
-        rows.push(Row { biome: own.biome.clone(), height, width, scale, strength, gully, ranges });
+        rows.push(Row { biome: own.biome.clone(), height, scale, strength, gully, ranges });
     }
     let mut used = vec![false; rows.len()];
     let mut out = Vec::new();
@@ -423,7 +420,7 @@ fn erosion_landforms(rules: &[BiomeRule], names: &Names) -> Vec<abi::Landform> {
                 group.push(j);
             }
         }
-        let picked: Vec<_> = group.iter().map(|&n| (rows[n].ranges.as_slice(), rows[n].height, rows[n].width)).collect();
+        let picked: Vec<_> = group.iter().map(|&n| (rows[n].ranges.as_slice(), rows[n].height, rows[n].scale)).collect();
         let hinge_t = hinge(&picked, "temperature");
         let hinge_h = hinge(&picked, "humidity");
         let climates: Vec<_> = group
@@ -444,7 +441,7 @@ fn erosion_landforms(rules: &[BiomeRule], names: &Names) -> Vec<abi::Landform> {
             };
             out.push(abi::Landform {
                 name: rows[n].biome.clone(),
-                height: eroded_height(rows[n].height, rows[n].width, rows[n].scale, rows[n].strength, rows[n].gully),
+                height: eroded_height(rows[n].height, rows[n].scale, rows[n].strength, rows[n].gully),
                 mask: mul_expr(region_mask(&rows[n].ranges), climate),
             });
         }

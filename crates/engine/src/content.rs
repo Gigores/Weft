@@ -1972,7 +1972,7 @@ struct BiomeTables {
     biome_values: Vec<Vec<RawValue>>,
     biome_rules: Vec<abi::BiomeRule>,
     biome_names: FxHashMap<String, u32>,
-    erosion: Vec<[f64; 5]>,
+    erosion: Vec<[f64; 4]>,
 }
 
 struct DimTables {
@@ -2563,7 +2563,7 @@ fn number_biomes(
                 ranges.retain(|x| x.name != r.name);
                 ranges.push(r);
             }
-            let erosion = e.or(b::EROSION, [0.0; 5]);
+            let erosion = e.or(b::EROSION, [0.0; 4]);
             let rule = abi::BiomeRule {
                 name: e.name.clone(),
                 fields: 0,
@@ -3410,7 +3410,7 @@ fn build_terrains(
     dim_defs: &mut [DimensionDef],
     biome_names: &FxHashMap<String, u32>,
     biome_rules: &[abi::BiomeRule],
-    erosion: &[[f64; 5]],
+    erosion: &[[f64; 4]],
     look: Lookups,
     tables: &mut crate::entries::Tables,
     mod_name: &dyn Fn(ModId) -> String,
@@ -3430,7 +3430,7 @@ fn build_terrains(
         erosion: &|n| {
             biome_names.get(n).and_then(|&b| {
                 let e = erosion[b as usize];
-                (e[0] > 0.0 && e[1] > 0.0).then_some((e[0], e[1], e[2], e[3], e[4]))
+                (e[0] > 0.0 && e[1] > 0.0).then_some((e[0], e[1], e[2], e[3]))
             })
         },
     };
