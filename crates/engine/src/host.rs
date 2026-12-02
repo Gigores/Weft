@@ -92,6 +92,7 @@ pub static HOST: Host = Host {
     recipe_match,
     recipe_process,
     recipe_find,
+    recipe_related,
     recipe_info,
     recipe_output,
     recipe_roll,
@@ -123,6 +124,9 @@ pub static HOST: Host = Host {
     gizmo,
     gizmo_text,
     reg_client_frame,
+    reg_after_init,
+    reg_tooltip,
+    tooltip_edit: crate::hud::tooltip_edit,
     reg_camera_frame,
     client_pose_bone: crate::app::api::client_pose_bone,
     client_bone_position: crate::app::api::client_bone_position,
@@ -151,6 +155,7 @@ pub static HOST: Host = Host {
     client_control: crate::app::api::client_set_player,
     client_op: crate::app::api::client_command,
     client_text: crate::app::api::client_text,
+    client_translate: crate::app::api::client_translate,
     client_sound_stream_open: crate::app::api::client_sound_stream_open,
     client_sound_stream_push: crate::app::api::client_sound_stream_push,
     client_sound_stream_position: crate::app::api::client_sound_stream_position,
@@ -1706,6 +1711,17 @@ unsafe extern "C" fn block_info(state: u32, out: *mut abi::BlockInfo) -> u32 {
             textures: s.textures.map(tex),
             liquid: s.liquid.map_or(u32::MAX, |l| l as u32),
             item,
+            menu: b.opens.unwrap_or(u32::MAX),
+            inventory_slots: c.game.block_data.get(&s.block).map_or(0, |d| d.slots),
+            falls: u8::from(
+                s.rules
+                    .iter()
+                    .any(|r| matches!(r.then, crate::content::Then::Fall)),
+            ),
+            adhesive_faces: c
+                .adhesion
+                .get(&state)
+                .map_or(0, |rules| rules.iter().fold(0, |mask, rule| mask | rule.faces)),
         };
     }
     1
@@ -1930,15 +1946,18 @@ unsafe extern "C" fn menu_set(m: *mut abi::MenuCtx, slot: u32, stack: ItemStack)
 
 // ---------------------------------------------------------------- lookups
 
-unsafe extern "C" fn recipe_match(kind: Str, grid: *const ItemStack, width: u32, height: u32) -> ItemStack {
+unsafe extern "C" fn recipe_match(kind: Str, grid: abi::Slice<ItemStack>, width: u32, height: u32) -> u32 {
     let kind = unsafe { kind.as_str() };
-    let cells: Vec<u32> = (0..(width * height) as usize)
-        .map(|i| unsafe { (*grid.add(i)).item })
+    let Some(count) = width.checked_mul(height) else { return 0 };
+    let Some(cells) = (unsafe { grid.as_slice() }).get(..count as usize) else { return 0 };
+    let ids: Vec<u32> = cells
+        .iter()
+        .map(|s| if s.is_empty() { 0 } else { s.item })
         .collect();
-    content()
-        .game
-        .match_grid(kind, &cells, width, height, &content().components, None)
-        .map_or(ItemStack::EMPTY, |r| r.result())
+    let c = content();
+    c.game
+        .match_grid(kind, &ids, width, height, &c.components, None)
+        .map_or(0, |(index, _)| index as u32 + 1)
 }
 
 fn recipe_at(kind: Str, recipe: u32) -> Option<&'static registry::Recipe> {
@@ -1960,6 +1979,27 @@ unsafe extern "C" fn recipe_find(kind: Str, stacks: *const ItemStack, count: u32
                 .is_some()
         })
         .map_or(0, |i| i as u32 + 1)
+}
+
+unsafe extern "C" fn recipe_related(
+    item: u32,
+    flags: u32,
+    visit: Option<unsafe extern "C" fn(*mut std::ffi::c_void, Str, u32)>,
+    data: *mut std::ffi::c_void,
+) -> u32 {
+    if item == 0 || flags & (abi::recipe_query::INPUT | abi::recipe_query::OUTPUT) == 0 {
+        return 0;
+    }
+    let c = content();
+    let mut matched = false;
+    for (kind, list) in &c.game.recipes {
+        for index in registry::recipe_indices(list, &c.components, item, flags) {
+            let Some(visit) = visit else { return 1 };
+            unsafe { visit(data, Str::new(kind), index as u32) };
+            matched = true;
+        }
+    }
+    u32::from(matched)
 }
 
 unsafe extern "C" fn recipe_info(kind: Str, recipe: u32, out: *mut abi::RecipeInfo) -> u32 {
@@ -2586,6 +2626,16 @@ unsafe extern "C" fn reg_client_frame(r: *mut abi::Registrar, cb: Callback) {
         let r = reg(r);
         r.game.client_frames.push((r.owner, cb));
     }
+}
+
+unsafe extern "C" fn reg_after_init(r: *mut abi::Registrar, cb: Callback) {
+    let r = unsafe { reg(r) };
+    r.game.after_init.push((r.owner, cb));
+}
+
+unsafe extern "C" fn reg_tooltip(r: *mut abi::Registrar, cb: Callback) {
+    let r = unsafe { reg(r) };
+    r.game.tooltips.push((r.owner, cb));
 }
 
 unsafe extern "C" fn reg_camera_frame(r: *mut abi::Registrar, cb: Callback) {

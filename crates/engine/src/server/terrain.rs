@@ -506,6 +506,58 @@ impl Terrain {
         }
     }
 
+    /// Samples nearby terrain columns. Cave biomes are searched at the origin's cube level.
+    pub fn locate_biome(&self, seed: u64, origin: glam::IVec3, biome: u32, radius: i32) -> Option<glam::IVec3> {
+        let surface = self.rules.iter().any(|r| r.biome == biome);
+        let cave = self.cave_biomes.iter().any(|r| r.biome == biome);
+        if !surface && !cave {
+            return None;
+        }
+        let sample = |dx: i32, dz: i32| {
+            let x = origin.x.checked_add(dx)?;
+            let z = origin.z.checked_add(dz)?;
+            let col = self.column(seed, x, z);
+            let oy = origin.y & !15;
+            let i = ((z & 15) * 16 + (x & 15)) as usize;
+            if cave
+                && self
+                    .cave_biome(seed, x & !15, oy, z & !15, i, col.height)
+                    .map(u32::from)
+                    == Some(biome)
+            {
+                Some(glam::IVec3::new(x, origin.y, z))
+            } else if surface && col.biome == biome {
+                Some(glam::IVec3::new(x, col.height.saturating_add(1), z))
+            } else {
+                None
+            }
+        };
+        if let Some(pos) = sample(0, 0) {
+            return Some(pos);
+        }
+        let step = (radius / 128).max(16);
+        let mut best = None;
+        let mut distance = i64::from(radius).pow(2) + 1;
+        for ring in 1..=radius / step {
+            let side = ring * step;
+            if i64::from(side).pow(2) >= distance {
+                break;
+            }
+            for along in (-side..side).step_by(step as usize) {
+                for (dx, dz) in [(side, along), (-along, side), (-side, -along), (along, -side)] {
+                    let d = i64::from(dx).pow(2) + i64::from(dz).pow(2);
+                    if d < distance
+                        && let Some(pos) = sample(dx, dz)
+                    {
+                        best = Some(pos);
+                        distance = d;
+                    }
+                }
+            }
+        }
+        best
+    }
+
     /// The columns of cube column (`cx`, `cz`).
     pub fn columns(&self, seed: u64, cx: i32, cz: i32) -> Arc<Columns> {
         self.cache.get(seed, cx, cz, || {

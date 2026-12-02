@@ -152,7 +152,7 @@ pub fn len(d: &Dim, c: &Content, inv: Inv) -> u32 {
             .entities
             .inventories
             .get(&id)
-            .map_or(0, |i| i.len() as u32),
+            .map_or_else(|| u32::from(dropped(d, c, inv).is_some()), |i| i.len() as u32),
         (At::Stack { entity, slot }, 0) => item_slots(c, stack_at(d, entity, slot).item),
         (At::Entity(id) | At::Block(id), comp) if !d.entities.comps.contains_key(&(id, comp)) => 0,
         (At::Stack { entity, slot }, _) if stack_at(d, entity, slot).is_empty() => 0,
@@ -160,8 +160,18 @@ pub fn len(d: &Dim, c: &Content, inv: Inv) -> u32 {
     }
 }
 
+fn dropped<'a>(d: &'a Dim, c: &Content, inv: Inv) -> Option<&'a super::entity::Entity> {
+    let (At::Entity(id), 0) = (inv.at, inv.storage) else { return None };
+    d.entities
+        .get(id)
+        .filter(|e| !e.removed && e.kind == c.game.item_kind && !e.item.is_empty())
+}
+
 pub fn get(d: &Dim, c: &Content, inv: Inv, i: u32) -> ItemStack {
     match (inv.at, inv.storage) {
+        (At::Entity(id), 0) if i == 0 && !d.entities.inventories.contains_key(&id) => {
+            dropped(d, c, inv).map_or(ItemStack::EMPTY, |e| e.item)
+        }
         (At::Entity(id) | At::Block(id), 0) => stack_at(d, id, i),
         _ => stored(d, c, inv)
             .get(i as usize)
@@ -172,6 +182,16 @@ pub fn get(d: &Dim, c: &Content, inv: Inv, i: u32) -> ItemStack {
 
 pub fn set(d: &mut Dim, c: &Content, inv: Inv, i: u32, s: ItemStack) {
     match (inv.at, inv.storage) {
+        (At::Entity(id), 0) if i == 0 && !d.entities.inventories.contains_key(&id) => {
+            if dropped(d, c, inv).is_some()
+                && let Some(e) = d.entities.get_mut(id)
+            {
+                e.item = s;
+                if s.is_empty() {
+                    e.gone(abi::removal::PICKED_UP);
+                }
+            }
+        }
         (At::Entity(id) | At::Block(id), 0) => d.entities.set_slot(id, i, s),
         _ => {
             let mut list = stored(d, c, inv);
@@ -272,6 +292,11 @@ pub(super) fn takeable(flags: u32) -> bool {
 }
 
 fn insertion_limit(d: &Dim, c: &Content, key @ (inv, _): Slot, stack: ItemStack) -> u32 {
+    if let (At::Entity(id), 0) = (inv.at, inv.storage)
+        && !d.entities.inventories.contains_key(&id)
+    {
+        return 0;
+    }
     let group = slot_group(d, c, key);
     let flags = group.map_or(0, |g| g.flags);
     if flags & (sf::OUTPUT | sf::TRASH) != 0 || !fits(c, flags, matches!(inv.at, At::Stack { .. }), group, stack.item) {

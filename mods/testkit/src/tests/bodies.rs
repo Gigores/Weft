@@ -920,6 +920,38 @@ pub async fn zombie_chases(t: T) -> R {
     let calm: f32 = t.op("health").await?.parse().unwrap_or(0.0);
     t.cmd("/rule testkit:peace 0").await?;
     t.check(calm >= 20.0, format!("a zombie hit while attacks were forbidden (health {calm})"));
+
+    t.op(&format!("remove {id}")).await?;
+    // The opening straddles a cell edge. Neither cell's center has room for the pig.
+    let [x, y, z] = f;
+    let wall = z + 12;
+    t.fill([x - 18, y, wall], [x + 18, y + 3, wall], "cobblestone")
+        .await?;
+    for k in 0..2 {
+        t.set([x - 1, y + k, wall], "base:oak_planks_vertical_slab[facing=east,double=false]")
+            .await?;
+        t.set([x, y + k, wall], "base:oak_planks_vertical_slab[facing=west,double=false]")
+            .await?;
+    }
+    let pig = spawn(&t, "pig", [x + 2, y, wall - 3]).await?;
+    t.check_eq(
+        t.op(&format!("brain_edit {pig} core:wander disable"))
+            .await?,
+        "true".to_owned(),
+        "the pig follows its commanded path",
+    );
+    t.check_eq(
+        t.op(&format!("navigate_exact {pig} {} {y} {} 1", x as f64 + 2.5, (wall + 4) as f64 + 0.5))
+            .await?,
+        "1".to_owned(),
+        "started the narrow path",
+    );
+    t.until("the pig crosses the wall through the partial blocks", Duration::from_secs(8), |t| {
+        t.c()
+            .entity(pig)
+            .is_some_and(|e| e.pos.z > f64::from(wall + 1))
+    })
+    .await?;
     Ok(())
 }
 

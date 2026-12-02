@@ -250,6 +250,7 @@ pub fn register(r: &mut Registry) {
         .mined_by("shovel", tool_tier::HAND)
         .tag("dirt")
         .tag("tillable")
+        .spread_result("grass_grow", GRASS.name())
         .tab(&crate::tabs::NATURAL);
     r.block(&COARSE_DIRT)
         .sound_group("gravel")
@@ -273,6 +274,7 @@ pub fn register(r: &mut Registry) {
         .tag("tillable")
         // Vanilla's pace: a minute or so under a block, many minutes to cover bare dirt.
         .spreads("#grass_spreads_to", 765.0, 9)
+        .spread_kind("grass_grow")
         .spread_when(Cond::new("light(9.., up)") & Cond::from(&GRASS_COVER))
         .smothered_into("dirt", 68.0)
         .tab(&crate::tabs::NATURAL);
@@ -347,10 +349,11 @@ pub fn register(r: &mut Registry) {
         .hardness(50.0)
         .mined_by("pickaxe", tool_tier::DIAMOND)
         .tab(&crate::tabs::NATURAL);
-    ore(r, &COAL_ORE,    "coal",     "coal",    tool_tier::WOOD);
-    ore(r, &IRON_ORE,    "raw_iron", "iron",    tool_tier::STONE);
-    ore(r, &GOLD_ORE,    "raw_gold", "gold",    tool_tier::IRON);
-    ore(r, &DIAMOND_ORE, "diamond",  "diamond", tool_tier::IRON);
+    ore(r, &COAL_ORE,    "coal",       "coal",    tool_tier::WOOD);
+    ore(r, &IRON_ORE,    "raw_iron",   "iron",    tool_tier::STONE);
+    ore(r, &GOLD_ORE,    "raw_gold",   "gold",    tool_tier::IRON);
+    ore(r, &COPPER_ORE,  "raw_copper", "copper",  tool_tier::WOOD);
+    ore(r, &DIAMOND_ORE, "diamond",    "diamond", tool_tier::IRON);
     log(r, &OAK_LOG,     "oak",    false);
     log(r, &BIRCH_LOG,   "birch",  false);
     log(r, &SPRUCE_LOG,  "spruce", false);
@@ -795,6 +798,7 @@ pub fn register(r: &mut Registry) {
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);
+    storage_block(r, &COPPER_BLOCK,  "copper",  3.0, tool_tier::STONE);
     storage_block(r, &COAL_BLOCK,    "coal",    5.0, tool_tier::WOOD);
     r.block(&WOOL)
         .sound_group("cloth")

@@ -1166,7 +1166,7 @@ impl UiRenderer {
                 }
             }
             Kind::Text(t) => {
-                let px = scale * ui.text_unit * t.scale;
+                let px = if t.fit { t.layout.fit(r.w, r.h) } else { scale * ui.text_unit * t.scale };
                 let parent = ui.nodes.iter().position(|p| p.children.contains(&id));
                 let parent_hover = parent.is_some_and(|p| ui.hovered == Some(p));
                 let parent_disabled = parent.is_some_and(|p| matches!(ui.nodes[p].kind, Kind::Button { enabled: false, .. }));
@@ -1197,7 +1197,8 @@ impl UiRenderer {
                 };
                 let x = if t.center { r.x + (r.w - t.layout.width * px) / 2.0 } else { r.x };
                 self.load_images(gpu, assets, &t.layout);
-                self.glyph_run(&t.layout.items, x, r.y, px, default, shadow, icons);
+                let y = if t.fit { r.y + (r.h - t.layout.height * px) * 0.5 } else { r.y };
+                self.glyph_run(&t.layout.items, x, y, px, default, if t.fit { None } else { shadow }, icons);
             }
             Kind::Image { texture, color } => {
                 if let Some((idx, _, _)) = self.texture(gpu, assets, texture) {

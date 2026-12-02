@@ -554,7 +554,9 @@ fn number(name: &str, kind: u32, default: f64, min: f64, max: f64, step: f64) ->
 }
 
 fn string(name: &str, default: &str) -> RawEntry {
-    number(name, ck::TEXT, 0.0, 0.0, 0.0, 0.0).set(weft_abi::comp::config::TEXT, default.to_string())
+    number(name, ck::TEXT, 0.0, 0.0, 0.0, 0.0)
+        .set(weft_abi::comp::config::TEXT, default.to_string())
+        .tag(weft_abi::comp::config::HIDDEN)
 }
 
 /// A setting from its entry. The engine's defaults stand as written; a mod's are made to fit.

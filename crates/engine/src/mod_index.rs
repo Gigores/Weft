@@ -40,6 +40,12 @@ impl IndexMod {
         let abi = format!("{:016x}", crate::modloader::ABI_VERSION);
         self.builds.iter().find(|b| b.abi == abi)
     }
+
+    pub fn build_by_hash(&self, sha: &str) -> Option<&Build> {
+        self.builds
+            .iter()
+            .find(|b| b.sha256.eq_ignore_ascii_case(sha))
+    }
 }
 
 fn parse(bytes: &[u8]) -> Option<Vec<IndexMod>> {
@@ -273,11 +279,10 @@ pub fn install_plan(id: &str, dir: &Path) -> Result<Vec<IndexMod>, String> {
         .collect();
     let abi = format!("{:016x}", crate::modloader::ABI_VERSION);
     for (id, sha) in installed(dir) {
-        let build = index.iter().find(|m| m.id == id).and_then(|m| {
-            m.builds
-                .iter()
-                .find(|b| b.sha256.eq_ignore_ascii_case(&sha))
-        });
+        let build = index
+            .iter()
+            .find(|m| m.id == id)
+            .and_then(|m| m.build_by_hash(&sha));
         match build {
             Some(b) if b.abi == abi => {
                 have.insert(id, b.deps.clone());

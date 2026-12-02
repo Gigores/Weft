@@ -341,13 +341,20 @@ impl<'a> Ctx<'a> {
 fn subject_value(name: &str, cx: &Ctx) -> Option<f32> {
     let subject = cx.subject?;
     let c = crate::content::try_content()?;
-    let (comp, field) = match name.strip_prefix("value") {
-        Some("") => (subject.own?, None),
-        Some(f) => (subject.own?, Some(f.strip_prefix('.')?)),
-        None => match name.rsplit_once('.') {
-            Some((comp, field)) if c.components.id(comp).is_some() => (c.components.id(comp)?, Some(field)),
-            _ => (c.components.id(name)?, None),
-        },
+    let (comp, field) = if name == "value" {
+        (subject.own?, None)
+    } else if let Some(field) = name.strip_prefix("value.") {
+        (subject.own?, Some(field))
+    } else {
+        let id = |name: &str| {
+            c.components.id(name).or_else(|| {
+                let (namespace, path) = name.split_once('.')?;
+                c.components.id(&format!("{namespace}:{path}"))
+            })
+        };
+        name.rsplit_once('.')
+            .and_then(|(name, field)| id(name).map(|id| (id, Some(field))))
+            .or_else(|| id(name).map(|id| (id, None)))?
     };
     let schema = c.components.schemas.get(comp as usize)?;
     let bytes = crate::stack::value(subject.stack.data, comp).or_else(|| {
@@ -764,6 +771,12 @@ pub struct TextLayout {
     pub lines: u32,
     /// (link target, x0, y0, x1, y1) regions.
     pub links: Vec<(String, [f32; 4])>,
+}
+
+impl TextLayout {
+    pub fn fit(&self, width: f32, height: f32) -> f32 {
+        (width / self.width.max(1.0)).min(height / self.height.max(1.0))
+    }
 }
 
 const ICON: f32 = 16.0;

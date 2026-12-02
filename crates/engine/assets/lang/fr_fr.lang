@@ -547,6 +547,7 @@ command.structure.undone = annulé
 command.structure.nothing = rien à annuler ici
 command.structure.found = {0} en {1}
 command.structure.none = aucun {0} à moins de {1} blocs
+command.unknown_biome = biome inconnu {0}
 command.rule.value = {0} = {1}
 command.rule.unknown = pas de règle {0}
 command.rule.locked = les règles de ce monde sont verrouillées

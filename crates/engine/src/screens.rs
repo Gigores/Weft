@@ -123,7 +123,7 @@ pub fn named(name: &str) -> Option<Box<dyn Screen>> {
         "core:mod_settings" => Box::new(ModSettings),
         "core:worlds" => Box::new(crate::saves::WorldSelect::default()),
         "core:create_world" => Box::new(crate::saves::CreateWorld::new()),
-        "core:chat" => Box::new(crate::game_screens::Chat::new("")),
+        "core:chat" => Box::new(crate::game_screens::Chat::new("", None)),
         "core:death" => Box::new(crate::game_screens::Death),
         "core:multiplayer" => Box::new(crate::net::screens::Multiplayer::default()),
         "core:resource_packs" => Box::new(crate::packs::ResourcePacks::default()),
@@ -592,15 +592,17 @@ pub enum Shown {
     World,
 }
 
-/// Whether a setting shows on that screen. Text settings have their own screens (keys, packs,
-/// profile), and a mod's rules are with the world's.
+/// Whether a setting shows on that screen. A mod's rules are with the world's.
 pub(crate) fn on_config_screen(d: &crate::config::ConfigDef, shown: &Shown) -> bool {
-    use weft_abi::{config_kind as ck, config_scope as scope};
+    use weft_abi::config_scope as scope;
+    if d.flags & crate::tag_bits::config::HIDDEN != 0 {
+        return false;
+    }
     let Some((owner, _)) = d.name.split_once(':') else { return false };
     match shown {
         Shown::Page(p) => d.page == *p,
-        Shown::Mod(ns) => owner == ns && d.page.is_empty() && d.kind != ck::TEXT && d.scope != scope::WORLD,
-        Shown::World => d.scope == scope::WORLD && d.kind != ck::TEXT,
+        Shown::Mod(ns) => owner == ns && d.page.is_empty() && d.scope != scope::WORLD,
+        Shown::World => d.scope == scope::WORLD,
     }
 }
 
@@ -676,6 +678,19 @@ fn config_row(ui: &mut Ui, cx: &BuildCx, id: u32, d: &crate::config::ConfigDef, 
         }
     };
     let row = match d.kind {
+        ck::TEXT => ui.container(Style::default().gap(2.0).stretch(), |ui| {
+            label(ui, cx, &key, &[], "default");
+            let value = crate::config::text(id);
+            if locked {
+                ui.text(text::plain(&value), "dim");
+            } else {
+                let mut field = Kind::input(&value, usize::MAX);
+                if let Kind::Input { on_change, .. } = &mut field {
+                    *on_change = Some(Rc::new(move |_: &mut Ctx, v: &str| crate::config::set_text(id, v)));
+                }
+                ui.add(field, Style::default().h(20.0).stretch());
+            }
+        }),
         ck::BOOL | ck::CHOICE => {
             let (key2, d2, show) = (key.clone(), d.clone(), show.clone());
             let (kind, count) = (d.kind, d.choices.len().max(1) as f64);

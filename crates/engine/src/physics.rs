@@ -52,7 +52,12 @@ pub(crate) fn placement(
     let axis = face as usize / 2;
     let positive = face % 2 == 1;
     let def = c.block_of(state);
-    let by_face = by_face && !def.grid_placement;
+    use weft_abi::PlacementMode;
+    let by_face = match def.placement_mode {
+        PlacementMode::Player => by_face,
+        PlacementMode::Grid => false,
+        PlacementMode::Face | PlacementMode::Hit => true,
+    };
     // Find the clicked unit of the supporting instance's grid, even in a covered cell.
     let shift = if by_face && !replacing { surface.shift().rem_euclid(DVec3::ONE) } else { DVec3::ZERO };
     let local = DVec3::from_array(hit.map(f64::from)) - shift;
@@ -89,7 +94,17 @@ pub(crate) fn placement(
         return Some((cell, aligned, hit));
     }
     let mut offset = shift;
-    if inner {
+    if def.placement_mode == PlacementMode::Hit {
+        let bounds = Part::aligned(state)
+            .bounds(c)
+            .reduce(|a, b| Aabb { min: a.min.min(b.min), max: a.max.max(b.max) })?;
+        let mut anchor = (bounds.min + bounds.max) * 0.5;
+        anchor[axis] = if positive { bounds.min[axis] } else { bounds.max[axis] };
+        offset += local - anchor;
+        if !inner && !replacing {
+            offset -= normal.as_dvec3();
+        }
+    } else if inner {
         let mount = Part::aligned(state)
             .bounds(c)
             .map(|b| if positive { b.min[axis] } else { b.max[axis] })
@@ -1087,7 +1102,7 @@ pub fn push<'a>(
     (shift, crushes)
 }
 
-fn each_solid_with_state(c: &Content, block: &impl Cells, area: Aabb, mut f: impl FnMut(Aabb, u32) -> bool) -> bool {
+pub(crate) fn each_solid_with_state(c: &Content, block: &impl Cells, area: Aabb, mut f: impl FnMut(Aabb, u32) -> bool) -> bool {
     each_shape(c, block, area, |shape, state| f(shape.bounds(), state))
 }
 
@@ -1525,7 +1540,8 @@ pub fn raycast(c: &Content, block: &impl Cells, origin: DVec3, dir: DVec3, max: 
                     && s.collision
                         .iter()
                         .any(|b| (0..3).all(|i| (b[i] as f64..b[i + 3] as f64).contains(&local[i])));
-                let near = if let Some(cylinder) = s.cylinder {
+                let target = if solid && !wanted { &[] } else { s.target_outline() };
+                let near = if let Some(cylinder) = s.cylinder.filter(|_| target.is_empty()) {
                     convex::cylinder_ray(cylinder, local, dir, max)
                 } else if stuck {
                     // Entered, as it were, through the face it looks most toward.
@@ -1534,7 +1550,13 @@ pub fn raycast(c: &Content, block: &impl Cells, origin: DVec3, dir: DVec3, max: 
                         .unwrap_or(0);
                     Some((0.0, (axis * 2) as u8 + (dir[axis] < 0.0) as u8))
                 } else {
-                    let boxes = if solid && !wanted { &s.collision } else { &s.selection };
+                    let boxes = if solid && !wanted {
+                        &s.collision
+                    } else if target.is_empty() {
+                        &s.selection
+                    } else {
+                        target
+                    };
                     boxes
                         .iter()
                         .filter_map(|b| ray_box(local, dir, b, max))
@@ -1680,13 +1702,30 @@ pub(crate) fn liquid_walls(c: &Content, cells: &(impl Cells + ?Sized), at: IVec3
 }
 
 /// Horizontal flow follows the liquid's level gradient, including across a drop.
-pub(crate) fn liquid_current(c: &Content, cells: &impl Cells, pos: DVec3) -> DVec3 {
+pub(crate) fn liquid_current(c: &Content, cells: &impl Cells, area: Aabb) -> DVec3 {
     let mut flow = DVec3::ZERO;
-    cells.visit_spaces(Aabb { min: pos, max: pos }, |cells, place| {
-        let local = place.to_local(pos);
-        let Some(state) = local_liquid(c, cells, local) else { return false };
-        flow = place.vector_to_world(current_in_space(c, cells, local.floor().as_ivec3(), state));
-        true
+    cells.visit_spaces(area, |cells, place| {
+        let bounds = place.box_to_local(area);
+        let lo = bounds.min.floor().as_ivec3();
+        let hi = bounds.max.ceil().as_ivec3();
+        let mut wet = false;
+        let mut current = DVec3::ZERO;
+        for y in lo.y..hi.y {
+            for z in lo.z..hi.z {
+                for x in lo.x..hi.x {
+                    let at = IVec3::new(x, y, z);
+                    let corner = at.as_dvec3();
+                    let min = bounds.min.max(corner);
+                    let max = bounds.max.min(corner + DVec3::ONE);
+                    let sample = ((min + max) * 0.5).with_y(min.y);
+                    let Some(state) = local_liquid(c, cells, sample) else { continue };
+                    wet = true;
+                    current += current_in_space(c, cells, at, state) * (max.x - min.x) * (max.z - min.z);
+                }
+            }
+        }
+        flow = place.vector_to_world(current.normalize_or_zero());
+        wet
     });
     flow
 }
