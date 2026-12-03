@@ -11,6 +11,7 @@ pub static PRICKED: DamageCause = DamageCause::named("cactus");
 static TILLABLE: Tag = Tag::named("tillable");
 pub(crate) static AIR_LIKE: Tag = Tag::named("air_like");
 static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
+static FENCES: Tag = Tag::named("fences");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 
 #[derive(PartialEq)]
@@ -377,7 +378,127 @@ fn board<'a>(r: &'a mut Registry, block: &'static Block, thickness: f32) -> Bloc
     b.state_where(&all_off, |s| s.air())
         .tag(abi::comp::block::ON_SIDES)
 }
+fn fence_connectable(state: u32) -> bool {
+    FENCES.on_block(state) || (block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state))
+}
 
+fn refresh_sides(w: &World, p: BlockPos) {
+    if !FENCES.on_block(w.block(p)) {
+        return;
+    }
+    for d in Facings::HORIZONTAL.dirs() {
+        let o = d.offset();
+        let want = if fence_connectable(w.block(p.offset(o.x, o.y, o.z))) { "true" } else { "false" };
+        if w.prop(p, d.name()) != Some(want) {
+            w.prop_set(p, d.name(), want);
+        }
+    }
+}
+
+fn refresh_diagonals(w: &World, p: BlockPos) {
+    if !FENCES.on_block(w.block(p)) {
+        return;
+    }
+    for (prop, dx, dz) in [
+        ("north_east", 1, -1),
+        ("north_west", -1, -1),
+        ("south_east", 1, 1),
+        ("south_west", -1, 1),
+    ] {
+        let diagonal = FENCES.on_block(w.block(p.offset(dx, 0, dz)));
+        let beside_x = fence_connectable(w.block(p.offset(dx, 0, 0)));
+        let beside_z = fence_connectable(w.block(p.offset(0, 0, dz)));
+        let want = if diagonal && !beside_x && !beside_z { "true" } else { "false" };
+        if w.prop(p, prop) != Some(want) {
+            w.prop_set(p, prop, want);
+        }
+    }
+}
+fn refresh_diagonals_around(w: &World, p: BlockPos) {
+    refresh_diagonals(w, p);
+    for (dx, dz) in [(1, -1), (-1, -1), (1, 1), (-1, 1)] {
+        refresh_diagonals(w, p.offset(dx, 0, dz));
+    }
+}
+fn diagonal_rail<'a>(s: State<'a>, angle: f32, hit: ([f32; 3], [f32; 3])) -> State<'a> {
+    const LEN: f32 = 8.0 * std::f32::consts::SQRT_2;
+    let mut s = s.hitbox(hit.0, hit.1);
+    for y in [6.0_f32, 12.0] {
+        s = s
+            .model_box([8.0, y, 6.5], [8.0 + LEN, y + 3.0, 9.5])
+            .tilted([8.0, 0.0, 8.0], Dir::Up, angle);
+    }
+    s
+}
+fn fence(r: &mut Registry, block: &'static Block, name: &'static str) {
+    let b = r
+        .block(block)
+        .texture(&format!("planks_{}", name))
+        .sound_group("wood")
+        .hardness(2.0)
+        .mined_by("axe", tool_tier::HAND)
+        .tag("fences");
+    b.prop("north", ["false", "true"])
+        .prop("east", ["false", "true"])
+        .prop("south", ["false", "true"])
+        .prop("west", ["false", "true"])
+        .prop("north_east", ["false", "true"])
+        .prop("north_west", ["false", "true"])
+        .prop("south_east", ["false", "true"])
+        .prop("south_west", ["false", "true"])
+        .on_neighbor(|e| {
+            let w = e.world();
+            refresh_sides(&w, e.pos());
+            refresh_diagonals_around(&w, e.pos());
+        })
+        .on_place(|w, b| refresh_diagonals_around(w, b.pos))
+        .on_break(|w, b| refresh_diagonals_around(w, b.pos))
+        .states(move |p, s| {
+            let post = ([6.0, 0.0, 6.0], [10.0, 16.0, 10.0]);
+            let side = format!("log_{name}_stripped");
+            let top = format!("log_{name}_top_stripped");
+            let mut s = s
+                .model_box_faces(
+                    post.0,
+                    post.1,
+                    [
+                        (&side, UV_FROM_BOX),
+                        (&side, UV_FROM_BOX),
+                        (&top, UV_FROM_BOX),
+                        (&top, UV_FROM_BOX),
+                        (&side, UV_FROM_BOX),
+                        (&side, UV_FROM_BOX),
+                    ],
+                )
+                .hitbox(post.0, post.1);
+            for d in Facings::HORIZONTAL.dirs().filter(|d| p.is(d.name(), "true")) {
+                let o = d.offset().to_array().map(|v| v as f32);
+                let lo = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 { 0.0 } else if o[a] > 0.0 { 10.0 } else { 6.5 }
+                });
+                let hi = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 { 6.0 } else if o[a] > 0.0 { 16.0 } else { 9.5 }
+                });
+                for y in [6.0_f32, 12.0] {
+                    let min = [lo[0], y, lo[1]];
+                    let max = [hi[0], y + 3.0, hi[1]];
+                    s = s.model_box(min, max).hitbox(min, max);
+                }
+            }
+            for (prop, angle, min, max) in [
+                ("north_east", 45.0, [8.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ("north_west", 135.0, [0.0, 0.0, 0.0], [8.0, 16.0, 8.0]),
+                ("south_east", -45.0, [8.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ("south_west", -135.0, [0.0, 0.0, 8.0], [8.0, 16.0, 16.0]),
+            ] {
+                if p.is(prop, "true") {
+                    s = diagonal_rail(s, angle, (min, max));
+                }
+            }
+            s
+        })
+        .tab(&crate::tabs::BUILDING);
+}
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
     r.condition(&GRASS_COVER, |ctx| {
@@ -527,10 +648,10 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::NATURAL);
     let forms =
         [("planks_{}", "planks"), ("carved_{}_planks", "carved_planks"), ("{}_tiles", "tiles"), ("large_{}_planks", "large_planks")];
-    for (hs, window, board_block, wood) in [
-        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, "oak"),
-        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, "birch"),
-        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, "spruce"),
+    for (hs, window, board_block, fence_block, wood) in [
+        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, &OAK_FENCE, "oak"),
+        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, &BIRCH_FENCE, "birch"),
+        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, &SPRUCE_FENCE, "spruce"),
     ] {
         for (i, h) in hs.into_iter().enumerate() {
             let mut tag = String::from(forms[i].1);
@@ -558,6 +679,7 @@ pub fn register(r: &mut Registry) {
             .tag("board")
             .tag(&format!("board/{}", wood))
             .tab(&crate::tabs::BUILDING);
+        fence(r, fence_block, wood);
         glass(r, window)
             .tag("window")
             .tag(&format!("window/{wood}"));
