@@ -92,21 +92,21 @@ pub async fn mining_and_wear(t: T) -> R {
     t.c().select_slot(0);
     let f = t.feet();
     let stone = add(f, [2, 0, 0]);
-    t.set(stone, "stone").await?;
+    t.set(stone, "limestone").await?;
     t.look_at(stone);
     t.frames(2).await?;
     // A stone pickaxe takes 0.56 s; letting go right after keeps the block behind intact.
     t.hold("core:attack", 0.8);
     t.secs(1.2).await?;
-    t.check_eq(t.block(stone).await?, "core:air".into(), "stone mined");
+    t.check_eq(t.block(stone).await?, "core:air".into(), "limestone mined");
     t.check_eq(t.slot("me", 0).await?.2, 1, "pickaxe wear");
     t.c()
         .teleport([stone[0] as f64 + 0.5, stone[1] as f64, stone[2] as f64 + 0.5]);
-    let cobble = item("base:cobblestone");
+    let cobble = item("base:cobbled_limestone");
     let picked = t
-        .until("cobblestone picked up", Duration::from_secs(5), |t| (0..36).any(|i| t.c().inventory_slot(i).item == cobble))
+        .until("cobbled_limestone picked up", Duration::from_secs(5), |t| (0..36).any(|i| t.c().inventory_slot(i).item == cobble))
         .await;
-    t.check(picked.is_ok(), "no cobblestone after mining stone with a pickaxe");
+    t.check(picked.is_ok(), "no cobbled_limestone after mining limestone with a pickaxe");
     // Dirt by hand drops dirt.
     t.c().select_slot(4);
     let dirt = add(f, [0, 0, 2]);
@@ -175,13 +175,13 @@ pub async fn armor(t: T) -> R {
     t.check_eq(t.op("group me core:equipment").await?, "4 4".to_string(), "equipment group (slots, filled)");
     t.check_eq(t.op("group me base:head").await?, "1 1".to_string(), "the head slot");
     t.check_eq(t.op("group me hotbar").await?, "9 0".to_string(), "hotbar group");
-    t.op("put me 0 cobblestone 1").await?;
+    t.op("put me 0 cobbled_limestone 1").await?;
     t.op("put me 17 dirt 5").await?;
     t.c().menu_sort(None);
     t.until("main stacks joined", Duration::from_secs(3), |t| t.c().inventory_slot(9).count == 8)
         .await?;
     t.check_eq(t.slot("me", 40).await?.0, "base:shield".into(), "sorting keeps the shield equipped");
-    t.check_eq(t.slot("me", 0).await?.0, "base:cobblestone".into(), "sorting main storage skips the hotbar");
+    t.check_eq(t.slot("me", 0).await?.0, "base:cobbled_limestone".into(), "sorting main storage skips the hotbar");
     t.shot("worn").await?;
     t.c().menu_close();
     t.no_screen().await?;
@@ -449,7 +449,7 @@ fn bed_spawn(t: &T) -> Option<[i32; 3]> {
 /// its foot.
 async fn place_bed(t: &T) -> Result<[i32; 3], String> {
     let f = t.feet();
-    t.fill(add(f, [-3, -1, -6]), add(f, [3, -1, 2]), "stone")
+    t.fill(add(f, [-3, -1, -6]), add(f, [3, -1, 2]), "limestone")
         .await?;
     t.fill(add(f, [-3, 0, -6]), add(f, [3, 4, 2]), "air")
         .await?;
@@ -580,7 +580,7 @@ pub async fn second_hand(t: T) -> R {
     t.check_eq(used(&t).await?, before + 1, "the priority holds from the other hand too");
     t.check_eq(t.block(above).await?, "core:air".to_string(), "no torch from the main hand");
     // With equal priorities the main hand goes first.
-    t.op(&format!("put me {OFF} stone 8")).await?;
+    t.op(&format!("put me {OFF} limestone 8")).await?;
     t.secs(0.2).await?;
     t.press("core:use");
     t.secs(0.4).await?;
@@ -651,7 +651,7 @@ pub async fn beds(t: T) -> R {
 
     t.op("time 18000").await?;
     // No room to stand on it.
-    t.set(add(foot, [0, 2, 0]), "stone").await?;
+    t.set(add(foot, [0, 2, 0]), "limestone").await?;
     t.press("core:use");
     t.secs(0.4).await?;
     t.check(t.c().screen() != "base:sleeping", "no sleeping under a low ceiling");
@@ -717,7 +717,7 @@ pub async fn beds(t: T) -> R {
     // pillow is at the far end of each.
     t.op("mode creative").await?;
     t.c().set_flying(true);
-    t.fill(add(f, [-4, -1, -4]), add(f, [4, -1, 4]), "stone")
+    t.fill(add(f, [-4, -1, -4]), add(f, [4, -1, 4]), "limestone")
         .await?;
     t.fill(add(f, [-4, 0, -4]), add(f, [4, 4, 4]), "air")
         .await?;
@@ -823,7 +823,7 @@ pub async fn explosions_and_water(t: T) -> R {
     t.flat().await?;
     t.cmd("/rule testkit:no_hurt 1").await?;
     let f = t.feet();
-    t.fill(add(f, [-6, -1, -6]), add(f, [6, -1, 6]), "stone")
+    t.fill(add(f, [-6, -1, -6]), add(f, [6, -1, 6]), "limestone")
         .await?;
     t.fill(add(f, [-6, 0, -6]), add(f, [6, 2, 6]), "water")
         .await?;
@@ -892,7 +892,7 @@ pub async fn sneak_edge(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let base = add(f, [5, 0, 5]);
-    t.fill(base, add(base, [0, 2, 0]), "stone").await?;
+    t.fill(base, add(base, [0, 2, 0]), "limestone").await?;
     t.c()
         .teleport([base[0] as f64 + 0.5, base[1] as f64 + 3.0, base[2] as f64 + 0.5]);
     t.until("on the pillar", Duration::from_secs(5), |t| t.flag(client::client_flags::ON_GROUND))
@@ -965,7 +965,7 @@ pub async fn ladder_sides(t: T) -> R {
     let c = add(f, [0, 1, -3]);
     let (north, west) = (add(c, [0, 0, -1]), add(c, [-1, 0, 0]));
     for w in [north, west] {
-        t.set(w, "cobblestone").await?;
+        t.set(w, "cobbled_limestone").await?;
     }
     t.op("mode creative").await?;
     t.op("put me 0 ladder 8").await?;
@@ -1076,7 +1076,7 @@ pub async fn mob_physics(t: T) -> R {
     t.check(oil < dry * 0.75, format!("slower through oil: {dry:.2} -> {oil:.2}"));
     // A wall with a ladder: walked into it, the pig goes up.
     let wall = add(f, [6, 0, -6]);
-    t.fill(add(wall, [0, 0, -1]), add(wall, [0, 5, 1]), "stone")
+    t.fill(add(wall, [0, 0, -1]), add(wall, [0, 5, 1]), "limestone")
         .await?;
     t.fill(add(wall, [-1, 0, -1]), add(wall, [-1, 5, 1]), "base:ladder[north=false,south=false,west=false,east=true]")
         .await?;
@@ -1107,7 +1107,7 @@ pub async fn mob_physics(t: T) -> R {
 
 pub async fn drop_and_pickup(t: T) -> R {
     t.flat().await?;
-    t.op("put me 0 cobblestone 10").await?;
+    t.op("put me 0 cobbled_limestone 10").await?;
     t.c().select_slot(0);
     t.c().set_look(0.0, 0.0);
     t.frames(2).await?;
@@ -1141,12 +1141,12 @@ pub async fn creative_and_invulnerable(t: T) -> R {
     t.c().select_slot(0);
     let f = t.feet();
     let stone = add(f, [2, 0, 0]);
-    t.set(stone, "stone").await?;
+    t.set(stone, "limestone").await?;
     t.look_at(stone);
     t.frames(2).await?;
     t.hold("core:attack", 0.3);
     t.secs(0.6).await?;
-    t.check_eq(t.block(stone).await?, "core:air".into(), "stone broken in creative");
+    t.check_eq(t.block(stone).await?, "core:air".into(), "limestone broken in creative");
     t.check_eq(t.slot("me", 0).await?.2, 0, "no pickaxe wear in creative");
     t.op("mode survival").await?;
     let id = t
@@ -1213,8 +1213,8 @@ pub async fn block_shapes(t: T) -> R {
     // How they look, for whoever is looking.
     let row = add(f, [-6, 0, 6]);
     let shown = [
-        "base:stone_stairs[facing=south]",
-        "base:stone_stairs[facing=south]",
+        "base:limestone_stairs[facing=south]",
+        "base:limestone_stairs[facing=south]",
         "base:oak_planks_stairs[facing=east]",
         "base:oak_planks_slab",
         "base:oak_planks_slab[type=top]",
@@ -1222,12 +1222,12 @@ pub async fn block_shapes(t: T) -> R {
         "base:bricks_vertical_slab[facing=east]",
         "base:sandstone_slab[type=double]",
         "base:spruce_planks_stairs[facing=south,half=top]",
-        "base:mossy_cobblestone_stairs[facing=north]",
+        "base:mossy_cobbled_limestone_stairs[facing=north]",
     ];
     for (i, b) in shown.into_iter().enumerate() {
         t.set(add(row, [i as i32, 0, 0]), b).await?;
     }
-    t.set(add(row, [1, 0, 1]), "base:stone_stairs[facing=west]")
+    t.set(add(row, [1, 0, 1]), "base:limestone_stairs[facing=west]")
         .await?;
     aim(&t, centre(row, 5.0, 0.5, 0.5));
     t.secs(0.3).await?;
@@ -1235,7 +1235,7 @@ pub async fn block_shapes(t: T) -> R {
     t.fill(row, add(row, [9, 0, 1]), "air").await?;
 
     let wall = add(f, [0, 0, -3]);
-    t.fill(add(wall, [-1, 0, 0]), add(wall, [1, 2, 0]), "stone")
+    t.fill(add(wall, [-1, 0, 0]), add(wall, [1, 2, 0]), "limestone")
         .await?;
     t.op("put me 0 base:oak_planks_slab 16").await?;
     t.c().select_slot(0);
@@ -1276,7 +1276,7 @@ pub async fn block_shapes(t: T) -> R {
     t.op("mode creative").await?;
     t.c().set_flying(true);
     let floor = add(f, [8, -1, -8]);
-    t.fill(add(floor, [-3, 0, -3]), add(floor, [3, 0, 3]), "stone")
+    t.fill(add(floor, [-3, 0, -3]), add(floor, [3, 0, 3]), "limestone")
         .await?;
     for (name, over, height) in [("flying over", [0.5, 0.5], 3.0), ("off to a side", [1.5, 0.5], 1.0), ("next to it", [0.5, 1.4], 0.0)] {
         t.op("put me 0 base:sandstone_slab 16").await?;
@@ -1321,7 +1321,7 @@ pub async fn block_shapes(t: T) -> R {
 
     // Of two different blocks too, which is all of them it gives back.
     let mix = add(f, [-8, 0, -8]);
-    t.set(add(mix, [0, -1, 0]), "stone").await?;
+    t.set(add(mix, [0, -1, 0]), "limestone").await?;
     t.set(mix, "base:oak_planks_slab").await?;
     t.op("put me 2 base:sandstone_slab 8").await?;
     t.c().select_slot(2);
@@ -1375,22 +1375,22 @@ pub async fn block_shapes(t: T) -> R {
     // Corners, by vanilla's rules: what is behind a stair crossways makes it an outer corner, what
     // is in front of it an inner one.
     let a = add(f, [6, 0, 6]);
-    t.set(a, "base:stone_stairs[facing=east]").await?;
-    t.set(add(a, [1, 0, 0]), "base:stone_stairs[facing=south]")
+    t.set(a, "base:limestone_stairs[facing=east]").await?;
+    t.set(add(a, [1, 0, 0]), "base:limestone_stairs[facing=south]")
         .await?;
     t.frames(4).await?;
     t.check(t.block(a).await?.contains("shape=outer_right"), format!("an outer corner: {}", t.block(a).await?));
     t.set(add(a, [1, 0, 0]), "air").await?;
     t.frames(4).await?;
     t.check(t.block(a).await?.contains("shape=straight"), format!("and straight again: {}", t.block(a).await?));
-    t.set(add(a, [-1, 0, 0]), "base:stone_stairs[facing=north]")
+    t.set(add(a, [-1, 0, 0]), "base:limestone_stairs[facing=north]")
         .await?;
     t.frames(4).await?;
     t.check(t.block(a).await?.contains("shape=inner_left"), format!("an inner corner: {}", t.block(a).await?));
     let top = add(a, [0, 0, 3]);
-    t.set(top, "base:stone_stairs[facing=east,half=top]")
+    t.set(top, "base:limestone_stairs[facing=east,half=top]")
         .await?;
-    t.set(add(top, [1, 0, 0]), "base:stone_stairs[facing=south]")
+    t.set(add(top, [1, 0, 0]), "base:limestone_stairs[facing=south]")
         .await?;
     t.frames(4).await?;
     t.check(t.block(top).await?.contains("shape=straight"), "only with those of its own half");
@@ -1398,7 +1398,7 @@ pub async fn block_shapes(t: T) -> R {
     // They carry you up, and stop you where they stand.
     t.set(add(f, [-12, 0, 2]), "base:oak_planks_stairs[facing=north]")
         .await?;
-    t.fill(add(f, [-12, 0, -4]), add(f, [-12, 0, 1]), "stone")
+    t.fill(add(f, [-12, 0, -4]), add(f, [-12, 0, 1]), "limestone")
         .await?;
     t.c().teleport(centre(f, -11.5, 0.0, 4.5));
     t.c().set_look(0.0, 0.0);
@@ -1556,7 +1556,7 @@ pub async fn surface_placement(t: T) -> R {
     let lamp = add(wire, [3, 0, 0]);
     t.set(lamp, "base:redstone_lamp").await?;
     let lower = add(wire, [1, 0, 1]);
-    t.set(add(lower, [0, -1, 0]), "base:stone").await?;
+    t.set(add(lower, [0, -1, 0]), "base:limestone").await?;
     t.set(lower, "base:redstone[down=true]").await?;
     let dark = add(lower, [0, 0, 1]);
     t.set(dark, "base:redstone_lamp").await?;
@@ -1604,9 +1604,9 @@ pub async fn surface_placement(t: T) -> R {
         .await?;
     t.set(add(switches, [0, 1, 0]), "base:redstone_lamp")
         .await?;
-    t.set(switches, "base:stone_button[attach=down,front=east,power=off]")
+    t.set(switches, "base:limestone_button[attach=down,front=east,power=off]")
         .await?;
-    t.op(&format!("addpart {} base:stone_button[attach=up,front=east,power=on]", at(switches)))
+    t.op(&format!("addpart {} base:limestone_button[attach=up,front=east,power=on]", at(switches)))
         .await?;
     t.secs(0.45).await?;
     let lights = [t.block(add(switches, [0, -1, 0])).await?, t.block(add(switches, [0, 1, 0])).await?];
@@ -1658,10 +1658,10 @@ pub async fn cell_parts(t: T) -> R {
 
     // Water in a slab, from a bucket: it stays a source and flows out sideways, not through.
     let pool = add(f, [6, 0, -6]);
-    t.fill(add(pool, [-3, -2, -3]), add(pool, [3, -1, 3]), "stone")
+    t.fill(add(pool, [-3, -2, -3]), add(pool, [3, -1, 3]), "limestone")
         .await?;
     t.set(add(pool, [0, -1, 0]), "air").await?;
-    t.set(pool, "base:stone_slab").await?;
+    t.set(pool, "base:limestone_slab").await?;
     t.op("put me 0 base:water_bucket 1").await?;
     t.c().select_slot(0);
     t.c().teleport(centre(pool, 0.5, 0.0, 3.5));
@@ -1671,7 +1671,7 @@ pub async fn cell_parts(t: T) -> R {
     t.press("core:use");
     t.secs(2.0).await?;
     let wet = t.op(&parts(pool)).await?;
-    t.check(wet.contains("stone_slab") && wet.contains("water"), format!("the slab holds the water: {wet}"));
+    t.check(wet.contains("limestone_slab") && wet.contains("water"), format!("the slab holds the water: {wet}"));
     t.check(t.block(add(pool, [1, 0, 0])).await?.contains("water"), "it flows out sideways");
     t.check(!t.block(add(pool, [0, -1, 0])).await?.contains("water"), "and not through the slab under it");
     t.shot("slab_in_water").await?;
@@ -1692,9 +1692,9 @@ pub async fn cell_parts(t: T) -> R {
         .await?;
     t.set(pool, "base:water").await?;
     t.frames(2).await?;
-    t.op("put me 1 base:stone_slab 8").await?;
+    t.op("put me 1 base:limestone_slab 8").await?;
     t.c().select_slot(1);
-    t.fill(add(pool, [-1, 0, 0]), add(pool, [-1, 1, 0]), "stone")
+    t.fill(add(pool, [-1, 0, 0]), add(pool, [-1, 1, 0]), "limestone")
         .await?;
     t.c().teleport(centre(pool, 0.5, 0.0, 3.5));
     t.secs(0.3).await?;
@@ -1719,7 +1719,7 @@ pub async fn cell_parts(t: T) -> R {
 
     // Stairs hold it too, from a bucket.
     let steps = add(pool, [3, 0, 0]);
-    t.set(steps, "base:stone_stairs[facing=north]").await?;
+    t.set(steps, "base:limestone_stairs[facing=north]").await?;
     t.op("put me 0 base:water_bucket 1").await?;
     t.c().select_slot(0);
     t.c().teleport(centre(steps, 0.5, 0.0, 3.5));
@@ -1729,7 +1729,7 @@ pub async fn cell_parts(t: T) -> R {
     t.press("core:use");
     t.secs(0.3).await?;
     let wet = t.op(&parts(steps)).await?;
-    t.check(wet.contains("stone_stairs") && wet.contains("water"), format!("stairs hold water: {wet}"));
+    t.check(wet.contains("limestone_stairs") && wet.contains("water"), format!("stairs hold water: {wet}"));
     // An empty bucket takes it back out, and only that: from above, over what flowed out of it.
     t.op("put me 0 base:bucket 1").await?;
     aim(&t, centre(steps, 0.5, 1.0, 0.25));
@@ -1737,7 +1737,7 @@ pub async fn cell_parts(t: T) -> R {
     t.press("core:use");
     t.secs(0.3).await?;
     let dry = t.op(&parts(steps)).await?;
-    t.check(dry.contains("stone_stairs") && !dry.contains("water"), format!("a bucket takes it back: {dry}"));
+    t.check(dry.contains("limestone_stairs") && !dry.contains("water"), format!("a bucket takes it back: {dry}"));
     t.fill(add(pool, [2, 0, -1]), add(pool, [8, 0, 3]), "air")
         .await?;
 
@@ -1765,11 +1765,11 @@ pub async fn cell_parts(t: T) -> R {
     // Mods' callbacks of a part see it, not what the cell stands for: a stair in with a torch
     // still finds its corner, and the torch stays.
     let a = add(f, [6, 0, 6]);
-    t.set(add(a, [0, -1, 0]), "stone").await?;
+    t.set(add(a, [0, -1, 0]), "limestone").await?;
     t.set(a, "base:torch[facing=up]").await?;
-    t.op(&format!("addpart {} base:stone_stairs[facing=east]", at(a)))
+    t.op(&format!("addpart {} base:limestone_stairs[facing=east]", at(a)))
         .await?;
-    t.set(add(a, [1, 0, 0]), "base:stone_stairs[facing=south]")
+    t.set(add(a, [1, 0, 0]), "base:limestone_stairs[facing=south]")
         .await?;
     t.frames(4).await?;
     let stair = t.op(&parts(a)).await?;
@@ -1777,7 +1777,7 @@ pub async fn cell_parts(t: T) -> R {
     t.fill(a, add(a, [1, 0, 0]), "air").await?;
     // Any part shines, not only what the cell stands for.
     let lamp = add(f, [12, 0, 12]);
-    t.set(lamp, "base:stone_slab[type=top]").await?;
+    t.set(lamp, "base:limestone_slab[type=top]").await?;
     t.op(&format!("addpart {} base:torch[facing=up]", at(lamp)))
         .await?;
     t.frames(3).await?;
@@ -1791,7 +1791,7 @@ pub async fn cell_parts(t: T) -> R {
 
     // A piston moves all of a cell.
     let row = add(f, [-6, 0, 6]);
-    t.fill(add(row, [0, -1, 0]), add(row, [4, -1, 0]), "stone")
+    t.fill(add(row, [0, -1, 0]), add(row, [4, -1, 0]), "limestone")
         .await?;
     t.set(row, "base:piston[facing=east]").await?;
     t.set(add(row, [1, 0, 0]), "base:oak_planks_slab").await?;
@@ -1835,7 +1835,7 @@ pub async fn hitboxes(t: T) -> R {
     let row = add(f, [0, 0, -4]);
     t.set(add(row, [0, -1, 0]), "base:grass").await?;
     t.set(row, "base:rose").await?;
-    t.set(add(row, [0, 0, -1]), "stone").await?;
+    t.set(add(row, [0, 0, -1]), "limestone").await?;
     t.c().teleport(centre(row, 0.5, 0.0, 3.5));
     t.secs(0.3).await?;
     aim(&t, centre(row, 0.5, 0.3, 0.5));
@@ -1846,7 +1846,7 @@ pub async fn hitboxes(t: T) -> R {
     aim(&t, centre(row, 0.15, 0.3, 0.5));
     t.secs(0.2).await?;
     let seen = t.op("look").await?;
-    t.check(seen.contains("stone"), format!("beside it, what is behind: {seen}"));
+    t.check(seen.contains("limestone"), format!("beside it, what is behind: {seen}"));
     // A cactus stands narrower than its cell, a walker gets that much closer.
     let wall = add(f, [6, 0, 0]);
     t.set(add(wall, [0, -1, 0]), "base:sand").await?;
@@ -1929,7 +1929,7 @@ static ON_FIRE: Component<u8> = Component::named("core:burning");
 pub async fn entity_fields(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
-    t.fill(add(f, [3, 0, -1]), add(f, [5, 1, 1]), "stone")
+    t.fill(add(f, [3, 0, -1]), add(f, [5, 1, 1]), "limestone")
         .await?;
     t.fill(add(f, [4, 0, 0]), add(f, [4, 1, 0]), "air").await?;
     t.fill(add(f, [4, -2, 0]), add(f, [4, -1, 0]), "lava")
@@ -1999,7 +1999,7 @@ pub async fn placing_ahead(t: T) -> R {
     t.flat().await?;
     let cell = add(t.feet(), [2, 0, 0]);
     let floor = add(cell, [0, -1, 0]);
-    t.op("put me 0 stone 4").await?;
+    t.op("put me 0 limestone 4").await?;
     t.c().select_slot(0);
     t.cmd("/rule testkit:no_placing 1").await?;
     t.secs(0.2).await?;
@@ -2009,13 +2009,13 @@ pub async fn placing_ahead(t: T) -> R {
     let stone = |t: &T| {
         t.c()
             .block(cell)
-            .is_some_and(|s| Block::named("base:stone").is(s))
+            .is_some_and(|s| Block::named("base:limestone").is(s))
     };
-    t.until("the stone shown at once", Duration::from_secs(1), stone)
+    t.until("the limestone shown at once", Duration::from_secs(1), stone)
         .await?;
     t.until("taken back where it can't go", Duration::from_secs(2), |t| t.c().block(cell) == Some(0))
         .await?;
-    t.check_eq(t.slot("me", 0).await?.1, 4, "no stone spent");
+    t.check_eq(t.slot("me", 0).await?.1, 4, "no limestone spent");
     t.cmd("/rule testkit:no_placing 0").await?;
     Ok(())
 }
@@ -2028,7 +2028,7 @@ pub async fn inventory_tools(t: T) -> R {
     t.set(p, "chest").await?;
     let at = format!("{} {} {}", p[0], p[1], p[2]);
     t.op(&format!("put {at} 3 dirt 5")).await?;
-    t.op(&format!("put {at} 1 cobblestone 4")).await?;
+    t.op(&format!("put {at} 1 cobbled_limestone 4")).await?;
     t.op(&format!("put {at} 10 dirt 7")).await?;
     t.op("put me 9 dirt 3").await?;
     t.op("put me 10 stick 2").await?;
@@ -2175,7 +2175,7 @@ pub async fn hoe_tills(t: T) -> R {
     t.flat().await?;
     let soil = add(t.feet(), [2, -1, 0]);
     let stone = add(t.feet(), [-2, -1, 0]);
-    t.set(stone, "stone").await?;
+    t.set(stone, "limestone").await?;
     t.op("put me 0 wood_hoe 1").await?;
     t.c().select_slot(0);
     for p in [soil, stone] {
@@ -2185,7 +2185,7 @@ pub async fn hoe_tills(t: T) -> R {
         t.secs(0.3).await?;
     }
     t.check_eq(t.block(soil).await?, "base:farmland".to_string(), "the grass tilled");
-    t.check_eq(t.block(stone).await?, "base:stone".to_string(), "stone left as it is");
+    t.check_eq(t.block(stone).await?, "base:limestone".to_string(), "limestone left as it is");
     Ok(())
 }
 
@@ -2195,7 +2195,7 @@ pub async fn replaced_plants_drop(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let flower = add(f, [2, 0, 0]);
-    t.op("put me 0 stone 2").await?;
+    t.op("put me 0 limestone 2").await?;
     t.c().select_slot(0);
     for creative in [false, true] {
         if creative {
@@ -2207,10 +2207,10 @@ pub async fn replaced_plants_drop(t: T) -> R {
         t.look_at(flower);
         t.frames(2).await?;
         t.press("core:use");
-        t.until("stone over the flower", Duration::from_secs(2), |t| {
+        t.until("limestone over the flower", Duration::from_secs(2), |t| {
             t.c()
                 .block(flower)
-                .is_some_and(|s| Block::named("base:stone").is(s))
+                .is_some_and(|s| Block::named("base:limestone").is(s))
         })
         .await?;
         t.secs(0.2).await?;
@@ -2295,7 +2295,7 @@ pub async fn projectiles(t: T) -> R {
     let pig = t
         .op(&format!("spawn base:pig {} {} {}", f[0], f[1], f[2] - 8))
         .await?;
-    t.fill(add(f, [-1, 0, -10]), add(f, [1, 2, -10]), "stone")
+    t.fill(add(f, [-1, 0, -10]), add(f, [1, 2, -10]), "limestone")
         .await?;
     t.secs(0.3).await?;
     let before = num(&t.op(&format!("entity {pig}")).await?, 4);
@@ -2322,7 +2322,7 @@ pub async fn projectiles(t: T) -> R {
     t.check(after < before, format!("a fast arrow hits the pig in its way: health {before} -> {after}"));
 
     let lane = f[0] as f64 + 4.5;
-    t.fill(add(f, [4, 0, -6]), add(f, [4, 2, -6]), "stone")
+    t.fill(add(f, [4, 0, -6]), add(f, [4, 2, -6]), "limestone")
         .await?;
     let arrow = t
         .op(&format!("shoot base:arrow {lane} {y} {z} 0 0 -300"))
@@ -2454,7 +2454,7 @@ pub async fn attack_charge(t: T) -> R {
     let spot = add(f, [0, 0, -2]);
     // Walled in with the player, or it would run off from the first hit.
     for (from, to) in [([-1, 0, -3], [-1, 2, 1]), ([1, 0, -3], [1, 2, 1]), ([0, 0, -3], [0, 2, -3]), ([0, 0, 1], [0, 2, 1])] {
-        t.fill(add(f, from), add(f, to), "stone").await?;
+        t.fill(add(f, from), add(f, to), "limestone").await?;
     }
     let id = t
         .op(&format!("spawn base:cow {} {} {}", spot[0], spot[1], spot[2]))
@@ -2526,7 +2526,7 @@ pub async fn attack_charge(t: T) -> R {
 pub async fn permissions(t: T) -> R {
     t.flat().await?;
     t.check(t.cmd("/time query").await?.contains("time is"), "the host may do it all");
-    t.op("put me 0 stone 1").await?;
+    t.op("put me 0 limestone 1").await?;
     t.c().select_slot(0);
     t.secs(0.1).await?;
     t.cmd("/op @s 0").await?;

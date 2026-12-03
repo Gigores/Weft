@@ -152,7 +152,7 @@ pub fn decorate(g: &mut Gen) {
 pub fn place_boulder(s: &mut Plan, rng: &mut Rng, ox: i32, oy: i32, oz: i32, cells: &mut Vec<[i32; 3]>) {
     for (dx, dy, dz) in sphere(1.5) {
         let pos = [ox + dx, oy + dy, oz + dz];
-        let block = if rng.float() < 0.5 { COBBLESTONE.id() } else { MOSSY_COBBLESTONE.id() };
+        let block = if rng.float() < 0.5 { COBBLED_LIMESTONE.id() } else { MOSSY_COBBLED_LIMESTONE.id() };
         s.put(pos, block);
         cells.push(pos);
     }

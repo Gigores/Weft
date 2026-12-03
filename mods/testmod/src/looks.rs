@@ -286,7 +286,7 @@ pub fn register(r: &mut Registry) {
         .cull_same()
         .hardness(0.3);
     r.block(&MOSSY_STONE)
-        .texture("base:stone")
+        .texture("base:limestone")
         .layer("base:grass_side_overlay")
         .tint_kind(&tints::GRASS)
         .hardness(1.5)
@@ -421,7 +421,7 @@ fn outpost(r: &mut Registry) {
         .key('s', "@wall:slab")
         .key('.', "air")
         .fill("base:chest", [2, 1, 2], [2, 1, 2])
-        .slot("wall", "base:stone_bricks")
+        .slot("wall", "base:limestone_bricks")
         .loot([2, 1, 2], &OUTPOST_LOOT)
         .entity(&PIG, [1.5, 1.0, 1.5])
         .joint([2, 1, 0], 4, "side", "door", "halls")

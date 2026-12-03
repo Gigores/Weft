@@ -597,8 +597,8 @@ pub fn register(r: &mut Registry) {
         .bucket(Item::generated("lava_bucket".into()), &crate::items::BUCKET, &crate::tabs::TOOLS);
     r.liquid_reaction("#cools_into_stone", "#water")
         .source_turns_into("obsidian")
-        .flowing_turns_into("cobblestone")
-        .below_turns_into("stone");
+        .flowing_turns_into("cobbled_limestone")
+        .below_turns_into("limestone");
 
     for (block, texture) in [
         (&TALL_GRASS, "tallgrass"),
@@ -833,23 +833,23 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::BUILDING);
     generate_shapes(r, &BRICKS);
 
-    stone_blockset(r, "stone",
-        Some(&STONE),
-        Some(&COBBLESTONE),
-        Some(&MOSSY_COBBLESTONE),
-        Some(&SMOOTH_STONE),
-        Some(&STONE_BRICKS),
-        Some(&CRACKED_STONE_BRICKS),
-        Some(&MOSSY_STONE_BRICKS),
-        Some(&STONE_TILES),
-        Some(&CRACKED_STONE_TILES),
-        Some(&MOSSY_STONE_TILES),
-        Some(&STONE_PILLAR),
+    stone_blockset(r, "limestone",
+        Some(&LIMESTONE),
+        Some(&COBBLED_LIMESTONE),
+        Some(&MOSSY_COBBLED_LIMESTONE),
+        Some(&SMOOTH_LIMESTONE),
+        Some(&LIMESTONE_BRICKS),
+        Some(&CRACKED_LIMESTONE_BRICKS),
+        Some(&MOSSY_LIMESTONE_BRICKS),
+        Some(&LIMESTONE_TILES),
+        Some(&CRACKED_LIMESTONE_TILES),
+        Some(&MOSSY_LIMESTONE_TILES),
+        Some(&LIMESTONE_PILLAR),
     );
     stone_blockset(r, "basalt",
         Some(&BASALT),
-        Some(&BASALT_COBBLESTONE),
-        Some(&MOSSY_BASALT_COBBLESTONE),
+        Some(&COBBLED_BASALT),
+        Some(&MOSSY_COBBLED_BASALT),
         Some(&SMOOTH_BASALT),
         Some(&BASALT_BRICKS),
         Some(&CRACKED_BASALT_BRICKS),
@@ -861,8 +861,8 @@ pub fn register(r: &mut Registry) {
     );
     stone_blockset(r, "marble",
         Some(&MARBLE),
-        Some(&MARBLE_COBBLESTONE),
-        Some(&MOSSY_MARBLE_COBBLESTONE),
+        Some(&COBBLED_MARBLE),
+        Some(&MOSSY_COBBLED_MARBLE),
         Some(&SMOOTH_MARBLE),
         Some(&MARBLE_BRICKS),
         Some(&CRACKED_MARBLE_BRICKS),
@@ -886,8 +886,8 @@ pub fn register(r: &mut Registry) {
     generate_shapes(r, &SANDSTONE);
     stone_blockset(r, "sandstone",
         None,
-        Some(&SANDSTONE_COBBLESTONE),
-        Some(&MOSSY_SANDSTONE_COBBLESTONE),
+        Some(&COBBLED_SANDSTONE),
+        Some(&MOSSY_COBBLED_SANDSTONE),
         Some(&SMOOTH_SANDSTONE),
         Some(&SANDSTONE_BRICKS),
         Some(&CRACKED_SANDSTONE_BRICKS),
@@ -899,8 +899,8 @@ pub fn register(r: &mut Registry) {
     );
     stone_blockset(r, "granite",
         Some(&GRANITE),
-        Some(&GRANITE_COBBLESTONE),
-        Some(&MOSSY_GRANITE_COBBLESTONE),
+        Some(&COBBLED_GRANITE),
+        Some(&MOSSY_COBBLED_GRANITE),
         Some(&SMOOTH_GRANITE),
         Some(&GRANITE_BRICKS),
         Some(&CRACKED_GRANITE_BRICKS),
@@ -1010,7 +1010,7 @@ pub fn register(r: &mut Registry) {
     r.tag("torches", &["torch"]);
     r.tag("furnaces", &["furnace"]);
     r.tag("crafting_tables", &["crafting_table"]);
-    r.tag("cobblestone", &["cobblestone"]);
+    r.tag("cobblestone", &["cobbled_limestone"]);
     r.tag("plant_soil", &["farmland"]);
     r.tag("sugar_cane_soil", &["#dirt"]);
     r.tag("sugar_cane_soil", &["#sand"]);

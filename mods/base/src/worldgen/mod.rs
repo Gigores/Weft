@@ -233,7 +233,7 @@ pub fn register(r: &mut Registry) {
     // The overworld's shape. Other mods add to it by these names (`base:desert`, `base:mountains`).
     let terrain = r
         .terrain(&crate::OVERWORLD)
-        .stone("stone")
+        .stone("limestone")
         .base_height(SEA as f64 - 8.0)
         .sea(SEA, "water")
         .field("temperature", Expr::fbm(0x22, 2200.0, 3) * Expr::value(1.4))
@@ -327,7 +327,7 @@ pub fn register(r: &mut Registry) {
         .rule(
             BiomeRule::new("beach")
                 .named("rocky_shore")
-                .surface("stone", "stone", 0)
+                .surface("limestone", "limestone", 0)
                 .height(SEA - 4..=SEA + 3)
                 .continent(..0.28)
                 .field("base:mountains", 0.24..)
@@ -393,7 +393,7 @@ pub fn register(r: &mut Registry) {
                     .clone()
                     .named(&format!("exposed_rock_{i}"))
                     .height(line..)
-                    .surface("stone", "stone", 0),
+                    .surface("limestone", "limestone", 0),
             )
             .rule(
                 mountains
@@ -583,7 +583,7 @@ pub fn flat(g: &mut Gen) {
     for y in 0..16usize {
         let wy = oy + y as i32;
         let s = match wy {
-            ..=-1 => STONE.id(),
+            ..=-1 => LIMESTONE.id(),
             0..=2 => DIRT.id(),
             3 => GRASS.id(),
             _ => 0,

@@ -57,7 +57,7 @@ pub async fn particle_rules(t: T) -> R {
     let rings = middle(&t.shot("rings").await?);
     t.probe("drops falling into water turn into rings", rings, rings > 0.01);
     t.secs(3.0).await?;
-    t.fill(add(f, [-3, -1, -7]), add(f, [3, -1, -3]), "stone")
+    t.fill(add(f, [-3, -1, -7]), add(f, [3, -1, -3]), "limestone")
         .await?;
     t.settled().await?;
     rain(add(f, [0, 0, -5]));
@@ -166,7 +166,7 @@ pub async fn shaders_and_glow(t: T) -> R {
     t.op("time 18000").await?;
     let f = t.feet();
     // A level stage of its own, so terrain changes do not move the picture.
-    t.fill(add(f, [-4, -1, -7]), add(f, [4, -1, 3]), "stone")
+    t.fill(add(f, [-4, -1, -7]), add(f, [4, -1, 3]), "limestone")
         .await?;
     t.fill(add(f, [-4, 0, -7]), add(f, [4, 5, 3]), "air")
         .await?;
@@ -418,7 +418,7 @@ pub async fn clouds(t: T) -> R {
     // A wall nearer than they are hides them.
     LIFT.set(0);
     let at = [s.pos.x.floor() as i32, 150, s.pos.z.floor() as i32];
-    t.fill(add(at, [-30, 0, -12]), add(at, [30, 70, -12]), "stone")
+    t.fill(add(at, [-30, 0, -12]), add(at, [30, 70, -12]), "limestone")
         .await?;
     t.c().teleport([s.pos.x, 150.0, s.pos.z]);
     t.c().set_look(0.0, 35.0);
@@ -703,11 +703,11 @@ pub async fn environment_sources(t: T) -> R {
     let eye = t.state().camera_pos;
     let center = [eye.x, eye.y, eye.z];
     let cell = [eye.x.floor() as i32, eye.y.floor() as i32, eye.z.floor() as i32];
-    t.set(cell, "stone").await?;
+    t.set(cell, "limestone").await?;
     let camera = Environment::new("test_point")
         .priority(50)
         .around(center, 1.0, 2.0)
-        .when("block(base:stone)")
+        .when("block(base:limestone)")
         .acoustics(600.0, 0.0, 1.0);
     t.c().environment(&camera);
     t.frames(3).await?;
@@ -741,7 +741,7 @@ pub async fn environment_sources(t: T) -> R {
     let plain = t.shot("sunlight").await?;
     let screen = Environment::new("test_screen")
         .priority(5)
-        .overlay("base:block/stone", 0.4);
+        .overlay("base:block/limestone", 0.4);
     t.c().environment(&screen);
     t.frames(3).await?;
     let textured = t.grab().await?;

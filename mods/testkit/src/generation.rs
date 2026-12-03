@@ -1,9 +1,9 @@
 //! Generation invariants: phase inputs, local edits and cross-cube reads.
 use weft_sdk::*;
 pub static DIM: Dimension = Dimension::named("read_world");
-static STONE: Block = Block::named("base:stone");
+static STONE: Block = Block::named("base:limestone");
 static GOLD: Block = Block::named("base:gold_block");
-static COBBLE: Block = Block::named("base:cobblestone");
+static COBBLE: Block = Block::named("base:cobbled_limestone");
 static BAD: Block = Block::named("base:red_lamp");
 static RAW: Feature = Feature::named("read_raw");
 static PLAN: Feature = Feature::named("read_plan");
@@ -12,7 +12,7 @@ static POST: Feature = Feature::named("read_post");
 static PIECE: Template = Template::named("read_piece");
 
 pub fn register(r: &mut Registry) {
-    r.terrain(&DIM).stone("base:stone").base_height(7.0);
+    r.terrain(&DIM).stone("base:limestone").base_height(7.0);
     r.dimension(&DIM)
         .bare()
         .height_cubes(-1, 1)
@@ -63,7 +63,7 @@ pub fn register(r: &mut Registry) {
             p.put(above, BAD.id());
             good &= p.read(above) == GOLD.id();
             p.fill([at.x, at.y + 2, at.z], [at.x + 1, at.y + 2, at.z], STONE.id());
-            p.replace([at.x, at.y + 2, at.z], [at.x + 1, at.y + 2, at.z], "base:stone", GOLD.id());
+            p.replace([at.x, at.y + 2, at.z], [at.x + 1, at.y + 2, at.z], "base:limestone", GOLD.id());
             good &= p
                 .view()
                 .all([at.x, at.y + 2, at.z], [at.x + 1, at.y + 2, at.z], |s| s == GOLD.id());

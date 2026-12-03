@@ -203,7 +203,7 @@ pub fn register(r: &mut Registry) {
     r.edit(&EDITED_LOOT)
         .remove_item(&comps::loot::POOLS, "#1")
         .replace_drop("base:stick", "testmod:edited")
-        .pool(Pool::new().items("base:cobblestone", 2, 2));
+        .pool(Pool::new().items("base:cobbled_limestone", 2, 2));
     r.edit(OIL.liquid())
         .flow_delay(12)
         .block(|b| b.tag("testkit:edited"));
@@ -244,7 +244,7 @@ pub fn register(r: &mut Registry) {
     });
     r.stack_component(&SECRET, abi::stack_flags::SERVER_ONLY | abi::stack_flags::NO_SAVE);
     // Block properties are components: another mod's block glows blue (testkit is never shipped).
-    r.set("base:mossy_cobblestone", &LIGHT, [0, 0, 9]);
+    r.set("base:mossy_cobbled_limestone", &LIGHT, [0, 0, 9]);
     // Switches for the tests of the extension mechanisms, off unless a test turns them on.
     r.config(&PROTECT_GOLD).bool(false).world();
     r.config(&PEACE).bool(false).world();
@@ -442,7 +442,7 @@ fn clock(w: &World, p: [i32; 3]) -> Result<String, String> {
     };
     let wire = state_with(Block::lookup("base:redstone").ok_or("no redstone")?, "down", "true").ok_or("no redstone on a floor")?;
     let at = |x: i32, z: i32| [p[0] + x, p[1], p[2] + z];
-    w.set_block(at(0, 0), state("base:stone", &[])?);
+    w.set_block(at(0, 0), state("base:limestone", &[])?);
     w.set_block(at(1, 0), state("base:redstone_torch", &[("attach", "west")])?);
     for (x, z) in [(2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (-1, 2), (-2, 2), (-2, 1), (-2, 0)] {
         w.set_block(at(x, z), wire);

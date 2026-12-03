@@ -17,7 +17,7 @@ pub fn register(r: &mut Registry) {
         .texture("base:slime_block")
         .no_item()
         .facing(Facings::HORIZONTAL, Toward::Away)
-        .states(|_, s| s.adhesion(&[(Facings::only(&[Dir::North, Dir::Up]), "base:stone")]));
+        .states(|_, s| s.adhesion(&[(Facings::only(&[Dir::North, Dir::Up]), "base:limestone")]));
     // What the moving structures are built of, checked when the game loads.
     r.template(&LIFT_DECK)
         .fill("base:oak_planks", [0, 0, 0], [1, 0, 1]);
