@@ -255,6 +255,7 @@ fn stone_blockset(r: &mut Registry, set_name: &str,
             .tag("smooth_rock")
             .tag(&format!("smooth_rock/{}", set_name))
             .tag(set_name);
+        generate_shapes(r, smooth);
     }
     if let Some(bricks) = bricks {
         stone(r, bricks)
