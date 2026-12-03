@@ -580,19 +580,74 @@ fn eroded(s: u32, x: i32, z: i32, height0: i32, scale0: i32, gain0: i32, gully0:
     return max(max(base + delta, shore), 0);
 }
 
+const LAT_CAP: u32 = 8u;
+var<workgroup> lat_n: u32;
+var<workgroup> lat_x0: i32;
+var<workgroup> lat_z0: i32;
+var<workgroup> lat_seed: array<u32, 8>;
+var<workgroup> lat_height: array<i32, 8>;
+var<workgroup> lat_scale: array<i32, 8>;
+var<workgroup> lat_gain: array<i32, 8>;
+var<workgroup> lat_gully: array<i32, 8>;
+var<workgroup> lat_h: array<i32, 200>;
+
+fn lat_begin(lane: u32, ox: i32, oz: i32) {
+    let step = 4 * 16;
+    if (lane == 0u) {
+        lat_x0 = ox * 16;
+        lat_z0 = oz * 16;
+        let nf = u32(desc[D_FEATURES]);
+        let fo = u32(desc[D_FEAT_OFF]);
+        var n = 0u;
+        for (var i = 0u; i < nf && n < LAT_CAP; i++) {
+            let f = fo + i * WORDS_FEATURE;
+            let at = u32(desc[f]);
+            if (u32(desc[f + 1u]) != 4u) {
+                continue;
+            }
+            let s2 = at + WORDS_STEP * 2u;
+            let s3 = at + WORDS_STEP * 3u;
+            if (u32(desc[at]) != EXPR_X || u32(desc[at + WORDS_STEP]) != EXPR_Z || u32(desc[s2]) != EXPR_CONST || u32(desc[s3]) != EXPR_ERODE) {
+                continue;
+            }
+            lat_seed[n] = bitcast<u32>(desc[s3 + 1u]);
+            lat_height[n] = desc[s2 + 2u];
+            lat_scale[n] = desc[s3 + 2u];
+            lat_gain[n] = desc[s3 + 3u];
+            lat_gully[n] = desc[s3 + 4u];
+            n += 1u;
+        }
+        lat_n = n;
+    }
+    workgroupBarrier();
+    for (var k = lane; k < lat_n * 25u; k += 256u) {
+        let h = k / 25u;
+        let i = k % 25u;
+        lat_h[k] = eroded(lat_seed[h], lat_x0 + i32(i % 5u) * step, lat_z0 + i32(i / 5u) * step, lat_height[h], lat_scale[h], lat_gain[h], lat_gully[h]);
+    }
+    workgroupBarrier();
+}
+
 fn erode(s: u32, x: i32, z: i32, height0: i32, scale0: i32, gain0: i32, gully0: i32) -> i32 {
     let step = 4 * 16;
     let dx = div_floor(x, step);
     let dz = div_floor(z, step);
-    let x0 = dx.x * step;
-    let z0 = dz.x * step;
-    var h: array<i32, 4>;
-    for (var i = 0; i < 4; i++) {
-        h[i] = eroded(s, x0 + step * (i & 1), z0 + step * (i >> 1), height0, scale0, gain0, gully0);
+    if (lat_n > 0u) {
+        let ix = (dx.x * step - lat_x0) / step;
+        let iz = (dz.x * step - lat_z0) / step;
+        if (ix >= 0 && iz >= 0 && ix < 4 && iz < 4) {
+            for (var h = 0u; h < lat_n; h++) {
+                if (lat_seed[h] != s || lat_height[h] != height0 || lat_scale[h] != scale0 || lat_gain[h] != gain0 || lat_gully[h] != gully0) {
+                    continue;
+                }
+                let i00 = h * 25u + u32(iz) * 5u + u32(ix);
+                let a = lat_h[i00] * (step - dx.y) + lat_h[i00 + 1u] * dx.y;
+                let b = lat_h[i00 + 5u] * (step - dx.y) + lat_h[i00 + 6u] * dx.y;
+                return (a * (step - dz.y) + b * dz.y) / (step * step);
+            }
+        }
     }
-    let a = h[0] * (step - dx.y) + h[1] * dx.y;
-    let b = h[2] * (step - dx.y) + h[3] * dx.y;
-    return (a * (step - dz.y) + b * dz.y) / (step * step);
+    return eroded(s, x, z, height0, scale0, gain0, gully0);
 }
 
 // The expression of `len` steps from word `at` at (x, z), as `server::terrain::Expr::eval`;
@@ -932,6 +987,7 @@ fn generate(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_inde
         atomicStore(&max_h, -2147483647 - 1);
     }
     workgroupBarrier();
+    lat_begin(t, ox, oz);
     let c = column(ox + i32(t % 16u), oz + i32(t / 16u));
     col_h[t] = c.height;
     col_biome[t] = c.biome;
