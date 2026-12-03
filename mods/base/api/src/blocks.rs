@@ -7,7 +7,6 @@ pub static SNOWY_GRASS: Block = Block::named("base:snowy_grass");
 pub static SAND: Block = Block::named("base:sand");
 pub static GRAVEL: Block = Block::named("base:gravel");
 pub static CLAY: Block = Block::named("base:clay");
-pub static SANDSTONE: Block = Block::named("base:sandstone");
 pub static SNOW: Block = Block::named("base:snow");
 pub static ICE: Block = Block::named("base:ice");
 pub static OBSIDIAN: Block = Block::named("base:obsidian");
@@ -170,3 +169,16 @@ pub static MARBLE_TILES: Block = Block::named("base:marble_tiles");
 pub static CRACKED_MARBLE_TILES: Block = Block::named("base:cracked_marble_tiles");
 pub static MOSSY_MARBLE_TILES: Block = Block::named("base:mossy_marble_tiles");
 pub static MARBLE_COLUMN: Block = Block::named("base:marble_column");
+
+// sandstone blockset
+pub static SANDSTONE: Block = Block::named("base:sandstone");
+pub static SANDSTONE_COBBLESTONE: Block = Block::named("base:sandstone_cobblestone");
+pub static MOSSY_SANDSTONE_COBBLESTONE: Block = Block::named("base:mossy_sandstone_cobblestone");
+pub static SMOOTH_SANDSTONE: Block = Block::named("base:smooth_sandstone");
+pub static SANDSTONE_BRICKS: Block = Block::named("base:sandstone_bricks");
+pub static CRACKED_SANDSTONE_BRICKS: Block = Block::named("base:cracked_sandstone_bricks");
+pub static MOSSY_SANDSTONE_BRICKS: Block = Block::named("base:mossy_sandstone_bricks");
+pub static SANDSTONE_TILES: Block = Block::named("base:sandstone_tiles");
+pub static CRACKED_SANDSTONE_TILES: Block = Block::named("base:cracked_sandstone_tiles");
+pub static MOSSY_SANDSTONE_TILES: Block = Block::named("base:mossy_sandstone_tiles");
+pub static SANDSTONE_COLUMN: Block = Block::named("base:sandstone_column");
