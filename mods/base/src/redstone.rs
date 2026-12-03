@@ -57,6 +57,8 @@ pub fn register(r: &mut Registry) {
         .drops("redstone", 4)
         .tag("ores")
         .tag("ores/redstone")
+        .texture("stone")
+        .layer("redstone_ore")
         .tab(&crate::tabs::NATURAL);
 
     r.block(&REDSTONE_BLOCK)
