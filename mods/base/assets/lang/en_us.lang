@@ -504,7 +504,7 @@ block.base.stone_tiles = Stone Tiles
 block.base.cracked_stone_tiles = Cracked Stone Tiles
 block.base.mossy_stone_tiles = Mossy Stone Tiles
 block.base.smooth_stone = Smooth Stone
-block.base.stone_column = Stone Column
+block.base.stone_pillar = Stone Pillar
 
 block.base.basalt = Basalt
 block.base.basalt_cobblestone = Cobbled Basalt
@@ -516,7 +516,7 @@ block.base.mossy_basalt_bricks = Mossy Basalt Bricks
 block.base.basalt_tiles = Basalt Tiles
 block.base.cracked_basalt_tiles = Cracked Basalt Tiles
 block.base.mossy_basalt_tiles = Mossy Basalt Tiles
-block.base.basalt_column = Basalt Column
+block.base.basalt_pillar = Basalt Pillar
 
 block.base.marble = Marble
 block.base.marble_cobblestone = Cobbled Marble
@@ -528,7 +528,7 @@ block.base.mossy_marble_bricks = Mossy Marble Bricks
 block.base.marble_tiles = Marble Tiles
 block.base.cracked_marble_tiles = Cracked Marble Tiles
 block.base.mossy_marble_tiles = Mossy Marble Tiles
-block.base.marble_column = Marble Column
+block.base.marble_pillar = Marble Pillar
 
 block.base.sandstone = Sandstone
 block.base.sandstone_cobblestone = Cobbled Sandstone
@@ -540,7 +540,7 @@ block.base.mossy_sandstone_bricks = Mossy Sandstone Bricks
 block.base.sandstone_tiles = Sandstone Tiles
 block.base.cracked_sandstone_tiles = Cracked Sandstone Tiles
 block.base.mossy_sandstone_tiles = Mossy Sandstone Tiles
-block.base.sandstone_column = Sandstone Column
+block.base.sandstone_pillar = Sandstone Pillar
 
 block.base.granite = Granite
 block.base.granite_cobblestone = Cobbled Granite
@@ -552,4 +552,4 @@ block.base.mossy_granite_bricks = Mossy Granite Bricks
 block.base.granite_tiles = Granite Tiles
 block.base.cracked_granite_tiles = Cracked Granite Tiles
 block.base.mossy_granite_tiles = Mossy Granite Tiles
-block.base.granite_column = Granite Column
+block.base.granite_pillar = Granite Pillar

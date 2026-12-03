@@ -299,7 +299,7 @@ fn stone_blockset(r: &mut Registry, set_name: &str,
         stone(r, pillar)
             .tag("rock_pillar")
             .tag(&format!("rock_pillar/{}", set_name))
-            .top(&format!("{}_column_top", set_name)).bottom(&format!("{}_column_top", set_name))
+            .top(&format!("{}_pillar_top", set_name)).bottom(&format!("{}_pillar_top", set_name))
             .tag(set_name);
     }
 }
@@ -844,7 +844,7 @@ pub fn register(r: &mut Registry) {
         Some(&STONE_TILES),
         Some(&CRACKED_STONE_TILES),
         Some(&MOSSY_STONE_TILES),
-        Some(&STONE_COLUMN),
+        Some(&STONE_PILLAR),
     );
     stone_blockset(r, "basalt",
         Some(&BASALT),
@@ -857,7 +857,7 @@ pub fn register(r: &mut Registry) {
         Some(&BASALT_TILES),
         Some(&CRACKED_BASALT_TILES),
         Some(&MOSSY_BASALT_TILES),
-        Some(&BASALT_COLUMN),
+        Some(&BASALT_PILLAR),
     );
     stone_blockset(r, "marble",
         Some(&MARBLE),
@@ -870,7 +870,7 @@ pub fn register(r: &mut Registry) {
         Some(&MARBLE_TILES),
         Some(&CRACKED_MARBLE_TILES),
         Some(&MOSSY_MARBLE_TILES),
-        Some(&MARBLE_COLUMN),
+        Some(&MARBLE_PILLAR),
     );
     r.block(&SANDSTONE)
         .sound_group("stone")
@@ -895,7 +895,7 @@ pub fn register(r: &mut Registry) {
         Some(&SANDSTONE_TILES),
         Some(&CRACKED_SANDSTONE_TILES),
         Some(&MOSSY_SANDSTONE_TILES),
-        Some(&SANDSTONE_COLUMN),
+        Some(&SANDSTONE_PILLAR),
     );
     stone_blockset(r, "granite",
         Some(&GRANITE),
@@ -908,7 +908,7 @@ pub fn register(r: &mut Registry) {
         Some(&GRANITE_TILES),
         Some(&CRACKED_GRANITE_TILES),
         Some(&MOSSY_GRANITE_TILES),
-        Some(&GRANITE_COLUMN),
+        Some(&GRANITE_PILLAR),
     );
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);

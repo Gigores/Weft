@@ -466,7 +466,7 @@ block.base.stone_tiles = Каменные бруски
 block.base.cracked_stone_tiles = Потрескавшиеся каменные бруски
 block.base.mossy_stone_tiles = Замшелые каменные бруски
 block.base.smooth_stone = Гладкий камень
-block.base.stone_column = Каменная колонна
+block.base.stone_pillar = Каменный столб
 
 block.base.basalt = Базальт
 block.base.basalt_cobblestone = Булыжник базальта
@@ -478,7 +478,7 @@ block.base.mossy_basalt_bricks = Замшелые базальтовые кир�
 block.base.basalt_tiles = Базальтовые бруски
 block.base.cracked_basalt_tiles = Потрескавшиеся базальтовые бруски
 block.base.mossy_basalt_tiles = Замшелые базальтовые бруски
-block.base.basalt_column = Базальтовая колонна
+block.base.basalt_pillar = Базальтовый столб
 
 block.base.marble = Мрамор
 block.base.marble_cobblestone = Булыжник мрамора
@@ -490,7 +490,7 @@ block.base.mossy_marble_bricks = Замшелые мраморные кирпи�
 block.base.marble_tiles = Мраморные бруски
 block.base.cracked_marble_tiles = Потрескавшиеся мраморные бруски
 block.base.mossy_marble_tiles = Замшелые мраморные бруски
-block.base.marble_column = Мраморнaя колонна
+block.base.marble_pillar = Мраморный столб
 
 block.base.sandstone = Песчаник
 block.base.sandstone_cobblestone = Булыжник песчаника
@@ -502,7 +502,7 @@ block.base.mossy_sandstone_bricks = Замшелые песчаниковые к
 block.base.sandstone_tiles = Песчаниковые бруски
 block.base.cracked_sandstone_tiles = Потрескавшиеся песчаниковые бруски
 block.base.mossy_sandstone_tiles = Замшелые песчаниковые бруски
-block.base.sandstone_column = Песчаниковая колонна
+block.base.sandstone_pillar = Песчаниковый столб
 
 block.base.granite = Гранит
 block.base.granite_cobblestone = Булыжник гранита
@@ -514,4 +514,4 @@ block.base.mossy_granite_bricks = Замшелые гранитные кирпи
 block.base.granite_tiles = Гранитные бруски
 block.base.cracked_granite_tiles = Потрескавшиеся гранитные бруски
 block.base.mossy_granite_tiles = Замшелые гранитные бруски
-block.base.granite_column = Гранитная колонна
+block.base.granite_pillar = Гранитный столб
