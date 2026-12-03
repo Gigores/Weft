@@ -12,6 +12,7 @@ static TILLABLE: Tag = Tag::named("tillable");
 pub(crate) static AIR_LIKE: Tag = Tag::named("air_like");
 static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
 static FENCES: Tag = Tag::named("fences");
+static WALLS: Tag = Tag::named("walls");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 
 #[derive(PartialEq)]
@@ -209,7 +210,7 @@ fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
     true
 }
 
-fn generate_shapes(r: &mut Registry, block: &'static Block) {
+fn generate_shapes(r: &mut Registry, block: &'static Block, generate_wall: bool) {
     r.stairs(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tag(&format!("stairs/{}", block.path()))
@@ -230,6 +231,9 @@ fn generate_shapes(r: &mut Registry, block: &'static Block) {
         .tag(NON_FULL_BLOCK.name())
         .tag(&format!("eighth/{}", block.path()))
         .tab(&crate::tabs::BUILDING);
+    if generate_wall {
+        wall(r, block.name());
+    }
 }
 
 fn stone_blockset(
@@ -257,64 +261,64 @@ fn stone_blockset(
             stone = stone.drops(cobblestone.name(), 1);
         }
         std::mem::drop(stone);
-        generate_shapes(r, stone_block);
+        generate_shapes(r, stone_block, true);
     }
     if let Some(cobblestone) = cobblestone {
         stone(r, cobblestone)
             .tag("cobblestone")
             .tag(&format!("cobblestone/{}", set_name));
-        generate_shapes(r, cobblestone);
+        generate_shapes(r, cobblestone, true);
     }
     if let Some(mossy_cobblestone) = mossy_cobblestone {
         stone(r, mossy_cobblestone)
             .tag("mossy_cobblestone")
             .tag(&format!("mossy_cobblestone/{}", set_name));
-        generate_shapes(r, mossy_cobblestone);
+        generate_shapes(r, mossy_cobblestone, true);
     }
     if let Some(smooth) = smooth {
         stone(r, smooth)
             .tag("smooth_rock")
             .tag(&format!("smooth_rock/{}", set_name))
             .tag(set_name);
-        generate_shapes(r, smooth);
+        generate_shapes(r, smooth, true);
     }
     if let Some(bricks) = bricks {
         stone(r, bricks)
             .tag("bricks")
             .tag(&format!("bricks/{}", set_name))
             .tag(set_name);
-        generate_shapes(r, bricks);
+        generate_shapes(r, bricks, true);
     }
     if let Some(cracked_bricks) = cracked_bricks {
         stone(r, cracked_bricks)
             .tag("cracked_bricks")
             .tag(&format!("cracked_bricks/{}", set_name));
-        generate_shapes(r, cracked_bricks);
+        generate_shapes(r, cracked_bricks, true);
     }
     if let Some(mossy_bricks) = mossy_bricks {
         stone(r, mossy_bricks)
             .tag("mossy_bricks")
             .tag(&format!("mossy_bricks/{}", set_name));
-        generate_shapes(r, mossy_bricks);
+        generate_shapes(r, mossy_bricks, true);
     }
     if let Some(tiles) = tiles {
         stone(r, tiles)
             .tag("tiles")
             .tag(&format!("tiles/{}", set_name))
             .tag(set_name);
-        generate_shapes(r, tiles);
+        generate_shapes(r, tiles, true);
     }
     if let Some(cracked_tiles) = cracked_tiles {
         stone(r, cracked_tiles)
             .tag("cracked_tiles")
             .tag(&format!("cracked_tiles/{}", set_name));
-        generate_shapes(r, cracked_tiles);
+        generate_shapes(r, cracked_tiles, true);
     }
     if let Some(mossy_tiles) = mossy_tiles {
         stone(r, mossy_tiles)
             .tag("mossy_tiles")
             .tag(&format!("mossy_tiles/{}", set_name));
-        generate_shapes(r, mossy_tiles);
+        generate_shapes(r, mossy_tiles, true);
     }
     if let Some(pillar) = pillar {
         stone(r, pillar)
@@ -437,7 +441,9 @@ fn fence(r: &mut Registry, block: &'static Block, name: &'static str) {
         .sound_group("wood")
         .hardness(2.0)
         .mined_by("axe", tool_tier::HAND)
-        .tag("fences");
+        .tag("fence")
+        .tag(&format!("fence/{}", name))
+        .tag(NON_FULL_BLOCK.name());
     b.prop("north", ["false", "true"])
         .prop("east", ["false", "true"])
         .prop("south", ["false", "true"])
@@ -498,6 +504,66 @@ fn fence(r: &mut Registry, block: &'static Block, name: &'static str) {
             s
         })
         .tab(&crate::tabs::BUILDING);
+}
+fn wall_connectable(state: u32) -> bool {
+    WALLS.on_block(state) || (block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state))
+}
+
+fn refresh_wall_sides(w: &World, p: BlockPos) {
+    if !WALLS.on_block(w.block(p)) {
+        return;
+    }
+    for d in Facings::HORIZONTAL.dirs() {
+        let o = d.offset();
+        let want = if wall_connectable(w.block(p.offset(o.x, o.y, o.z))) { "true" } else { "false" };
+        if w.prop(p, d.name()) != Some(want) {
+            w.prop_set(p, d.name(), want);
+        }
+    }
+    let tall = if wall_connectable(w.block(p.offset(0, 1, 0))) { "true" } else { "false" };
+    if w.prop(p, "tall") != Some(tall) {
+        w.prop_set(p, "tall", tall);
+    }
+}
+
+/// name is expected to be a valid block name
+fn wall<'a>(r: &'a mut Registry, name: &str) -> BlockBuilder<'a> {
+    r.tag(&format!("wall_of/{}", name), &[name]);
+    let b = r
+        .block(Block::generated(format!("{}_wall", name.to_string())))
+        .texture(name)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tag(NON_FULL_BLOCK.name());
+    let b = if name == "sandstone" { b.top("sandstone_top").bottom("sandstone_bottom") } else { b };
+    b.prop("north", ["false", "true"])
+        .prop("east", ["false", "true"])
+        .prop("south", ["false", "true"])
+        .prop("west", ["false", "true"])
+        .prop("tall", ["false", "true"])
+        .on_neighbor(|e| refresh_wall_sides(&e.world(), e.pos()))
+        .states(|p, s| {
+            let straight = (p.is("north", "true") && p.is("south", "true") && !p.is("east", "true") && !p.is("west", "true"))
+                || (p.is("east", "true") && p.is("west", "true") && !p.is("north", "true") && !p.is("south", "true"));
+            let top = if p.is("tall", "true") { 16.0 } else { 14.0 };
+            let post = ([4.0, 0.0, 4.0], [12.0, 16.0, 12.0]);
+            let mut s = if straight { s } else { s.model_box(post.0, post.1) };
+            for d in Facings::HORIZONTAL.dirs().filter(|d| p.is(d.name(), "true")) {
+                let o = d.offset().to_array().map(|v| v as f32);
+                let lo = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 { 0.0 } else if o[a] > 0.0 { 8.0 } else { 4.0 }
+                });
+                let hi = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 { 8.0 } else if o[a] > 0.0 { 16.0 } else { 12.0 }
+                });
+                s = s.model_box([lo[0], 0.0, lo[1]], [hi[0], top, hi[1]]);
+            }
+            s
+        })
+        .tag("wall")
+        .tag(&format!("wall/{}", name))
+        .tab(&crate::tabs::BUILDING)
 }
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
@@ -671,7 +737,7 @@ pub fn register(r: &mut Registry) {
                 .set(&FUEL, 300)
                 .tab(&crate::tabs::BUILDING);
             if i == 0 {
-                generate_shapes(r, h);
+                generate_shapes(r, h, false);
             }
         }
         board(r, board_block, 4.0)
@@ -970,7 +1036,7 @@ pub fn register(r: &mut Registry) {
         .tag("bricks")
         // .tag("bricks/clay")
         .tab(&crate::tabs::BUILDING);
-    generate_shapes(r, &BRICKS);
+    generate_shapes(r, &BRICKS, true);
 
     stone_blockset(
         r,
@@ -1028,7 +1094,11 @@ pub fn register(r: &mut Registry) {
         .hardness(0.8)
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING);
-    generate_shapes(r, &SANDSTONE);
+    generate_shapes(r, &SANDSTONE, false);
+    wall(r, "sandstone")
+        .texture("sandstone_side")
+        .top("sandstone_top")
+        .bottom("sandstone_bottom");
     stone_blockset(
         r,
         "sandstone",
