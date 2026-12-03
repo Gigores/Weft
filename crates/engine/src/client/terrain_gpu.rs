@@ -134,7 +134,7 @@ pub fn describe(c: &Content, dim: u32, seed: u64) -> Option<Vec<i32>> {
 fn steps(w: &mut Vec<i32>, e: &Expr, seed: u64) -> (i32, i32) {
     let start = w.len() as i32;
     for s in &e.0 {
-        let noisy = matches!(s.kind, ek::NOISE | ek::SITE);
+        let noisy = matches!(s.kind, ek::NOISE | ek::SITE | ek::ERODE);
         w.extend_from_slice(&[s.kind as i32, if noisy { seed32(seed, s.salt) as i32 } else { 0 }, s.a, s.b, s.c]);
     }
     (start, e.0.len() as i32)

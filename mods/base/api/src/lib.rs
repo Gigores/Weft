@@ -50,3 +50,15 @@ pub mod resources;
 
 /// Vanilla's creative tabs.
 pub mod tabs;
+
+/// Vanilla's tree generation helper.
+pub mod tree_kind;
+
+/// Vanilla's biomes.
+pub mod biomes;
+
+/// Utility functions.
+pub mod util;
+
+/// Constant values for vanilla.
+pub mod consts;

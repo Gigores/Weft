@@ -1,19 +1,12 @@
 //! Base's worldgen as data: biomes, the overworld's terrain, ores, trees (a scatter the engine
 //! places in every dimension whose biomes ask for them) and plants (a decoration).
-pub mod consts;
+//pub mod consts;
+//mod decor;
 mod decor;
-pub mod statics;
-pub mod tree_algorythms;
-pub mod tree_kinds;
-mod util;
-
-use consts::*;
 use decor::*;
-use statics::*;
-pub use tree_algorythms::grow_tree;
-use tree_algorythms::register as register_trees;
-use tree_kinds::*;
-use util::gentle;
+
+use base_api::consts::*;
+use base_api::util::*;
 
 use weft_sdk::*;
 
@@ -21,6 +14,9 @@ use crate::blocks::*;
 
 use weft_sdk::noise::*;
 use weft_sdk::terrain::*;
+
+use base_api::tree_kind::*;
+use base_api::biomes::*;
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
@@ -36,6 +32,41 @@ const SNOW_FLOOR: i32 = 165;
 const BAND: f64 = 0.1;
 /// Afaik no mountain gets higher than this so a climate whose snow line is above it has none
 const SNOW_TOP: i32 = SEA + 190;
+const SNOW_FINE: f64 = 0.1;
+const PEAK_FACE: f64 = 3773.0;
+const CHAIN_FACE: f64 = 1930.0;
+const TREELINE_FACE: f64 = 965.0;
+const MOUNTAIN_FIELD: f64 = 0.45;
+
+fn peak_relief() -> f64 {
+    2.0 * ((SNOW_FLOOR - (SEA - 8)) as f64)
+}
+fn chain_relief() -> f64 {
+    peak_relief() * CHAIN_FACE / PEAK_FACE
+}
+fn foot_relief() -> f64 {
+    peak_relief() * TREELINE_FACE / PEAK_FACE
+}
+fn band_blocks() -> i32 {
+    (LAPSE * BAND).round() as i32
+}
+fn stone_from(range_height: f64) -> i32 {
+    let halfway = (SEA - 8) + (range_height / 2.0) as i32;
+    let treeline = (SEA - 8) + foot_relief() as i32;
+    halfway.min(treeline)
+}
+
+fn peaks_at(name: Option<&str>, temp: impl std::ops::RangeBounds<f64>, from: i32, exposed: bool) -> BiomeRule {
+    let rule = BiomeRule::new("peaks")
+        .field("base:surface_mountains", MOUNTAIN_FIELD..)
+        .temperature(temp)
+        .height(from..);
+    let rule = if exposed { rule.field("base:surface_patch", 0.0..) } else { rule };
+    match name {
+        Some(name) => rule.named(name),
+        None => rule,
+    }
+}
 
 fn snow_bands() -> Vec<(f64, f64, i32)> {
     let coldest = f64::from(SNOW_FLOOR - SNOW_LINE) / LAPSE;
@@ -56,9 +87,12 @@ fn snow_bands() -> Vec<(f64, f64, i32)> {
 /// `.frozen(..)`), `dry` (cacti).
 
 pub fn register(r: &mut Registry) {
+    add_tree(r, "base:oak", TreeKind::kind("base", "oak"));
+    add_tree(r, "base:birch", TreeKind::kind("base", "birch"));
+    add_tree(r, "base:spruce", TreeKind::kind("base", "spruce").shape("cone"));
+
     // Tags say what a biome is (spawning, decoration and mods ask these, not names).
     let (grass, foliage, water) = (&tints::GRASS, &tints::FOLIAGE, &tints::WATER);
-    register_trees();
     r.biome(&PLAINS)
         .surface("grass", "dirt", 3)
         .tag("animals")
@@ -91,7 +125,7 @@ pub fn register(r: &mut Registry) {
         .tint(grass, 0x88bb67)
         .tint(foliage, 0x6ba941)
         .set(&TREES, 0.025)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]))
+        .set(&TREE_KINDS, "base:spruce".to_string())
         .set(&GRASS_COVER, 0.5)
         .set(&TALL_GRASS_COVER, 0.05)
         .set(&BOULDER_COVER, 0.06)
@@ -137,7 +171,7 @@ pub fn register(r: &mut Registry) {
         .set(&COARSE_DIRT_COVER, 0.4)
         // .set_text(&FLOWERS, "base:rose base:dandelion base:fern base:fern")
         // .set(&FLOWER_COVER, 0.02)
-        .set(&TREE_KINDS, TreeKinds::from([("base:oak", 4), ("base:birch", 1)]));
+        .set(&TREE_KINDS, "base:oak;4 base:birch;1".to_string());
     r.biome(&BIRCH_FOREST)
         .temperature(..0.1)
         .humidity(0.05..)
@@ -154,7 +188,7 @@ pub fn register(r: &mut Registry) {
         .set(&FUNGI_COVER, 0.001)
         // .set_text(&FLOWERS, "base:rose base:dandelion base:fern base:fern")
         // .set(&FLOWER_COVER, 0.02)
-        .set(&TREE_KINDS, TreeKinds::from([("base:birch", 1)]));
+        .set(&TREE_KINDS, "base:birch".to_string());
     r.biome(&TAIGA)
         .temperature(..-0.15)
         .surface("grass", "dirt", 3)
@@ -166,7 +200,7 @@ pub fn register(r: &mut Registry) {
         .tag("animals")
         .set(&TREES, 0.45)
         .set(&GRASS_COVER, 0.08)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+        .set(&TREE_KINDS, "base:spruce".to_string());
     r.biome(&SNOWY)
         .snows()
         .temperature(..-0.25)
@@ -178,7 +212,7 @@ pub fn register(r: &mut Registry) {
         .tag("cold")
         .tag("animals")
         .set(&TREES, 0.03)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+        .set(&TREE_KINDS, "base:spruce".to_string());
     r.biome(&DESERT)
         .temperature(0.25..)
         .humidity(..0.1)
@@ -194,9 +228,31 @@ pub fn register(r: &mut Registry) {
         .tint(foliage, 0x6da36b)
         .tag("mountain")
         .tag("animals")
-        .set(&TREES, 0.06)
-        .set(&GRASS_COVER, 0.05)
-        .set(&TREE_KINDS, TreeKinds::from([("base:spruce", 1)]));
+        .set(&TREES, 0.02)
+        .set(&GRASS_COVER, 0.3)
+        .set(&TALL_GRASS_COVER, 0.03)
+        .set(&BOULDER_COVER, 0.03)
+        .set(&TREE_KINDS, "base:spruce".to_string())
+        .erosion(chain_relief(), 117.0, 0.22, 0.5);
+    r.biome(&PEAKS)
+        .surface("stone", "stone", 0)
+        .tint(grass, 0x9aaa9a)
+        .tint(foliage, 0x7d8f7c)
+        .tag("mountain")
+        .tag("cold")
+        .erosion(peak_relief(), 99.0, 0.22, 0.5);
+    r.biome(&HIGHLANDS)
+        .surface("grass", "dirt", 3)
+        .tint(grass, 0x8fbb78)
+        .tint(foliage, 0x72a864)
+        .tag("mountain")
+        .tag("animals")
+        .set(&TREES, 0.12)
+        .set(&GRASS_COVER, 0.35)
+        .set(&TALL_GRASS_COVER, 0.04)
+        .set(&BOULDER_COVER, 0.04)
+        .set(&TREE_KINDS, "base:spruce;2 base:oak;1".to_string())
+        .erosion(foot_relief(), 153.0, 0.22, 0.5);
     r.biome(&SNOWY_PEAKS)
         .snows()
         .surface("snow", "snow", 3)
@@ -255,7 +311,7 @@ pub fn register(r: &mut Registry) {
         .field("base:randomness", Expr::fbm(0x4A7, 700.0, 3).ramp(-0.2, 0.2))
         .field(
             "base:mountains",
-            Expr::fbm(0x44, 700.0, 3)
+            Expr::fbm(0x44, 1400.0, 3)
                 .ramp(-0.1, 0.3)
                 .and(Expr::continent().ramp(0.0, 0.2)),
         )
@@ -271,12 +327,6 @@ pub fn register(r: &mut Registry) {
             Expr::fbm(0x81, 210.0, 3) * Expr::value(0.78) + Expr::fbm(0x82, 39.0, 2) * Expr::value(0.22)
                 - Expr::humidity() * Expr::value(0.18)
                 + Expr::field("base:surface_patch") * Expr::value(0.18),
-        )
-        .field(
-            "base:rock_line",
-            Expr::fbm(0x85, 175.0, 3) * Expr::value(0.66)
-                + Expr::fbm(0x86, 37.0, 2) * Expr::value(0.34)
-                + Expr::field("base:surface_patch") * Expr::value(0.66),
         )
         .field("base:surface_mountains", Expr::field("base:mountains") + Expr::field("base:biome_edge") * Expr::value(0.18))
         .field("base:surface_plains", Expr::field("base:plains") + Expr::field("base:biome_edge") * Expr::value(0.18))
@@ -299,16 +349,11 @@ pub fn register(r: &mut Registry) {
                     .and(Expr::humidity().ramp(0.1, -0.05)),
             ),
         )
-        .landform(
-            preset::mountains(150.0, 260.0)
-                .mask(Expr::field("base:mountains"))
-                .named("mountains"),
-        )
         // Slight jittering so snow doesn't fall on visible contours
         .field(
             "base:alpine",
-            Expr::field("base:surface_temperature") + Expr::noise(400.0) * Expr::value(0.2) + Expr::noise(70.0) * Expr::value(0.1)
-                - Expr::humidity() * Expr::value(0.1),
+            Expr::field("base:surface_temperature") + Expr::noise(70.0) * Expr::value(SNOW_FINE)
+                - Expr::humidity() * Expr::value(SNOW_FINE),
         )
         // Biomes bring their climate and surface; rules only add where else they must hold.
         .rule(
@@ -360,10 +405,11 @@ pub fn register(r: &mut Registry) {
                 .surface("dirt", "dirt", 2)
                 .height(..SEA),
         );
+    let band = band_blocks();
     let mut terrain = terrain;
     for (i, (cold, warm, line)) in snow_bands().into_iter().enumerate() {
         let alpine = BiomeRule::new("snowy_peaks")
-            .field("base:surface_mountains", 0.45..)
+            .field("base:surface_mountains", MOUNTAIN_FIELD..)
             .field("base:alpine", cold..warm);
         terrain = terrain
             .rule(
@@ -374,37 +420,35 @@ pub fn register(r: &mut Registry) {
             )
             .rule(
                 alpine
-                    .height(line - 1..line)
-                    .field("base:surface_patch", ..-0.08)
+                    .height((line - band)..line)
+                    .field("base:surface_patch", ..0.0)
                     .surface("snowy_grass", "dirt", 2)
                     .named(&format!("snow_patches_{i}")),
             );
     }
-    for i in 0..9 {
-        let lo = if i == 0 { f64::NEG_INFINITY } else { (i - 5) as f64 * 0.13 };
-        let hi = if i == 8 { f64::INFINITY } else { (i - 4) as f64 * 0.13 };
-        let line = 106 + i * 6;
-        let mountains = BiomeRule::new("mountains")
-            .field("base:surface_mountains", 0.45..)
-            .field("base:rock_line", lo..hi);
-        terrain = terrain
-            .rule(
-                mountains
-                    .clone()
-                    .named(&format!("exposed_rock_{i}"))
-                    .height(line..)
-                    .surface("limestone", "limestone", 0),
-            )
-            .rule(
-                mountains
-                    .named(&format!("thin_soil_{i}"))
-                    .height(line - 7..line)
-                    .field("base:surface_patch", 0.02..)
-                    .surface("coarse_dirt", "dirt", 1),
-            );
-    }
+    let exposed = |tall: f64| stone_from(tall) - band;
+    let mountain = |biome: &str| BiomeRule::new(biome).field("base:surface_mountains", MOUNTAIN_FIELD..);
     terrain
-        .rule(BiomeRule::new("mountains").field("base:surface_mountains", 0.45..))
+        .rule(peaks_at(Some("peaks_exposed"), ..-0.05, exposed(peak_relief()), true))
+        .rule(peaks_at(None, ..-0.05, stone_from(peak_relief()), false))
+        .rule(peaks_at(Some("temperate_exposed"), -0.05..0.15, exposed(chain_relief()), true))
+        .rule(peaks_at(Some("temperate_rock"), -0.05..0.15, stone_from(chain_relief()), false))
+        .rule(peaks_at(Some("warm_exposed"), 0.15.., exposed(foot_relief()), true))
+        .rule(peaks_at(Some("warm_rock"), 0.15.., stone_from(foot_relief()), false))
+        .rule(mountain("highlands").temperature(0.15..))
+        .rule(
+            mountain("snowy_plains")
+                .named("cold_valley")
+                .temperature(..-0.25)
+                .height(..exposed(peak_relief())),
+        )
+        .rule(
+            mountain("taiga")
+                .named("cold_woods")
+                .temperature(..-0.05)
+                .height(..exposed(peak_relief())),
+        )
+        .rule(mountain("mountains"))
         .rule(
             BiomeRule::new("snowy_plains")
                 .temperature(..)
@@ -460,20 +504,16 @@ pub fn register(r: &mut Registry) {
         .reach(20)
         .density(&TREES)
         .ground("#plant_soil")
-        .plan(|s| {
+        .plan(|s: &mut Plan| {
             if COARSE_DIRT.is(s.read(s.pos().below())) {
                 return;
             }
-            let kinds = TREE_KINDS.on_biome(s.biome());
-            let mut rng = Rng(s.random());
-            // Biomes that ask for trees without naming kinds grow oaks, as they always did.
-            let name = match &kinds {
-                Some(kinds) => kinds.pick(rng.next()),
-                None => Some("base:oak"),
-            };
-            let Some(name) = name else { return };
-            let Some(place_tree) = tree_place(name) else { return };
-            place_tree(&mut TreePlaceData::new(s));
+            let kinds = TREE_KINDS
+                .on_biome(s.biome())
+                .unwrap_or_else(|| "base:oak".to_owned());
+            if let Some(tree) = TreeKind::pick_worldgen(s, kinds) {
+                place_tree(&mut TreePlaceData::new(s), tree);
+            }
         });
     r.scatter(&BOULDER_SITES)
         .impostor()
@@ -566,6 +606,7 @@ pub fn register(r: &mut Registry) {
             let mut rng = Rng(s.random());
             s.put(s.pos(), fungi[rng.next() as usize % fungi.len()].id());
         });
+
     r.decoration(decorate).surface_cover(plant_at);
 }
 
@@ -578,7 +619,6 @@ static TREE_SITES: Feature = Feature::named("trees");
 
 /// The test dimension: flat, bounded in height, nothing else.
 pub fn flat(g: &mut Gen) {
-    g.biomes().fill(PLAINS.id() as u16);
     let BlockPos { y: oy, .. } = g.origin();
     for y in 0..16usize {
         let wy = oy + y as i32;

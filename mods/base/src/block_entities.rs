@@ -41,13 +41,7 @@ pub fn register(r: &mut Registry) {
         .opens(&FURNACE_MENU);
     r.menu(&FURNACE_MENU)
         .group("input", Slots::single().holder())
-        .group(
-            "fuel",
-            Slots::single()
-                .accepts("#fuel")
-                .priority(1, "")
-                .holder(),
-        )
+        .group("fuel", Slots::single().accepts("#fuel").priority(1, "").holder())
         .group("output", Slots::single().output().holder())
         .recipes(&crate::recipes::SMELTING)
         .player_inventory()
@@ -58,10 +52,17 @@ pub fn register(r: &mut Registry) {
                     ui.spacer();
                     ui.column(S::column().gap(2.0), |ui| {
                         ui.group("input");
-                        ui.progress_bind_dir("flame", S::default().size(14.0, 14.0).self_align(abi::ui_align::CENTER), abi::ui_dir::UP, |c| {
-                            c.menu_component(&SMELTING)
-                                .map_or(0.0, |s| ratio(s.burn, s.burn_max))
-                        });
+                        ui.progress_bind_dir(
+                            "flame",
+                            S::default()
+                                .size(14.0, 14.0)
+                                .self_align(abi::ui_align::CENTER),
+                            abi::ui_dir::UP,
+                            |c| {
+                                c.menu_component(&SMELTING)
+                                    .map_or(0.0, |s| ratio(s.burn, s.burn_max))
+                            },
+                        );
                         ui.group("fuel");
                     });
                     ui.recipe_arrow_bind(|c| {
