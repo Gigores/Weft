@@ -13,28 +13,47 @@ pub(crate) static AIR_LIKE: Tag = Tag::named("air_like");
 static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 
+#[derive(PartialEq)]
+enum LogType {
+    Regular,
+    Stripped,
+    Wood
+}
+
 /// A log that grows into a tree of `leaves` (a cone, like a spruce, when `cone`).
-fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: bool) {
-    let side = format!("log_{wood}");
-    let top = format!("log_{wood}_top");
+fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: LogType) {
+    let side = if wood_block == LogType::Stripped {format!("log_{wood}_stripped")} else {format!("log_{wood}")};
+    let top = if wood_block == LogType::Stripped {format!("log_{wood}_top_stripped")} else {format!("log_{wood}_top")};
     let b = crate::leaf_decay::support(r.block(handle))
         .sound_group("wood")
         .hardness(2.0)
         .mined_by("axe", tool_tier::HAND)
         .set(&FLAMMABLE, 5)
-        .set(&FUEL, 300)
-        .tab(&crate::tabs::NATURAL);
-    if wood_block {
-        b.tag(&format!("wood/{wood}"))
-            .tag("wood")
-            .facing(Facings::HORIZONTAL, Toward::Player)
-            .texture(side.as_str());
-    } else {
-        b.tag(&format!("logs/{wood}"))
-            .tag("logs")
-            .axis()
-            .texture(&side)
-            .ends(&top);
+        .set(&FUEL, 300);
+    match wood_block {
+        LogType::Wood => {
+            b.tag(&format!("wood/{wood}"))
+                .tag("wood")
+                .facing(Facings::HORIZONTAL, Toward::Player)
+                .texture(side.as_str())
+                .tab(&crate::tabs::NATURAL);
+        }
+        LogType::Stripped => {
+            b.tag(&format!("stripped_logs/{wood}"))
+                .tag("stripped_logs")
+                .axis()
+                .texture(&side)
+                .ends(&top)
+                .tab(&crate::tabs::BUILDING);
+        }
+        LogType::Regular => {
+            b.tag(&format!("logs/{wood}"))
+                .tag("logs")
+                .axis()
+                .texture(&side)
+                .ends(&top)
+                .tab(&crate::tabs::NATURAL);
+        }
     }
 }
 fn ore(r: &mut Registry, block: &'static Block, drop: &str, material: &str, tier: u32) {
@@ -477,12 +496,15 @@ pub fn register(r: &mut Registry) {
     ore(r, &GOLD_ORE, "raw_gold", "gold", tool_tier::IRON);
     ore(r, &COPPER_ORE, "raw_copper", "copper", tool_tier::WOOD);
     ore(r, &DIAMOND_ORE, "diamond", "diamond", tool_tier::IRON);
-    log(r, &OAK_LOG, "oak", false);
-    log(r, &BIRCH_LOG, "birch", false);
-    log(r, &SPRUCE_LOG, "spruce", false);
-    log(r, &OAK_WOOD, "oak", true);
-    log(r, &BIRCH_WOOD, "birch", true);
-    log(r, &SPRUCE_WOOD, "spruce", true);
+    log(r, &OAK_LOG, "oak", LogType::Regular);
+    log(r, &STRIPPED_OAK_LOG, "oak", LogType::Stripped);
+    log(r, &OAK_WOOD, "oak", LogType::Wood);
+    log(r, &BIRCH_LOG, "birch", LogType::Regular);
+    log(r, &STRIPPED_BIRCH_LOG, "birch", LogType::Stripped);
+    log(r, &BIRCH_WOOD, "birch", LogType::Wood);
+    log(r, &SPRUCE_LOG, "spruce", LogType::Regular);
+    log(r, &STRIPPED_SPRUCE_LOG, "spruce", LogType::Stripped);
+    log(r, &SPRUCE_WOOD, "spruce", LogType::Wood);
     r.shapes_of("hollow_log", "#logs", "_hollow")
         .sound_group("wood")
         .model_file("hollow_log")
