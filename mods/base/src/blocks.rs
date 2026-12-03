@@ -11,8 +11,9 @@ pub static PRICKED: DamageCause = DamageCause::named("cactus");
 static TILLABLE: Tag = Tag::named("tillable");
 pub(crate) static AIR_LIKE: Tag = Tag::named("air_like");
 static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
-static FENCES: Tag = Tag::named("fences");
-static WALLS: Tag = Tag::named("walls");
+static FENCES: Tag = Tag::named("fence");
+static WALLS: Tag = Tag::named("wall");
+static BOARDS: Tag = Tag::named("board");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 
 #[derive(PartialEq)]
@@ -399,6 +400,20 @@ fn refresh_sides(w: &World, p: BlockPos) {
     }
 }
 
+fn refresh_fence_low(w: &World, p: BlockPos) {
+    let parts = w.parts(p);
+    if !parts.iter().any(|&s| FENCES.on_block(s)) {
+        return;
+    }
+    let low = parts
+        .iter()
+        .any(|&s| BOARDS.on_block(s) && state_prop(s, "up") == Some("true"));
+    let want = if low { "true" } else { "false" };
+    if w.prop(p, "low") != Some(want) {
+        w.prop_set(p, "low", want);
+    }
+}
+
 fn refresh_diagonals(w: &World, p: BlockPos) {
     if !FENCES.on_block(w.block(p)) {
         return;
@@ -452,15 +467,23 @@ fn fence(r: &mut Registry, block: &'static Block, name: &'static str) {
         .prop("north_west", ["false", "true"])
         .prop("south_east", ["false", "true"])
         .prop("south_west", ["false", "true"])
+        .prop("low", ["false", "true"])
+        .shares_cell_with("#water")
+        .shares_cell_with("#board")
         .on_neighbor(|e| {
             let w = e.world();
             refresh_sides(&w, e.pos());
             refresh_diagonals_around(&w, e.pos());
+            refresh_fence_low(&w, e.pos());
         })
-        .on_place(|w, b| refresh_diagonals_around(w, b.pos))
+        .on_place(|w, b| {
+            refresh_diagonals_around(w, b.pos);
+            refresh_fence_low(w, b.pos);
+        })
         .on_break(|w, b| refresh_diagonals_around(w, b.pos))
         .states(move |p, s| {
-            let post = ([6.0, 0.0, 6.0], [10.0, 16.0, 10.0]);
+            let top = if p.is("low", "true") { 15.0 } else { 16.0 };
+            let post = ([6.0, 0.0, 6.0], [10.0, top, 10.0]);
             let side = format!("log_{name}_stripped");
             let top = format!("log_{name}_top_stripped");
             let mut s = s
@@ -535,6 +558,7 @@ fn wall<'a>(r: &'a mut Registry, name: &str) -> BlockBuilder<'a> {
         .sound_group("stone")
         .hardness(1.5)
         .mined_by("pickaxe", 0)
+        .shares_cell_with("#water")
         .tag(NON_FULL_BLOCK.name());
     let b = if name == "sandstone" { b.top("sandstone_top").bottom("sandstone_bottom") } else { b };
     b.prop("north", ["false", "true"])
@@ -744,6 +768,9 @@ pub fn register(r: &mut Registry) {
             .texture(&format!("planks_{}", wood))
             .tag("board")
             .tag(&format!("board/{}", wood))
+            .on_neighbor(|e| refresh_fence_low(&e.world(), e.pos()))
+            .on_place(|w, b| refresh_fence_low(w, b.pos))
+            .on_break(|w, b| refresh_fence_low(w, b.pos))
             .tab(&crate::tabs::BUILDING);
         fence(r, fence_block, wood);
         glass(r, window)
