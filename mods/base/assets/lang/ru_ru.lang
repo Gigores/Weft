@@ -458,6 +458,12 @@ block.base.spruce_window = Еловое окно
 block.base.oak_board = Дубовая панель
 block.base.birch_board = Берёзовая панель
 block.base.spruce_board = Еловая панель
+block.base.oak_fence = Дубовый забор
+block.base.birch_fence = Берёзовые забор
+block.base.spruce_fence = Еловыё забор
+block.base.oak_seat = Дубовое сидение
+block.base.birch_seat = Берёзовое сидение
+block.base.spruce_seat = Еловое сидение
 
 block.base.limestone = Известняк
 block.base.cobbled_limestone = Известняковый булыжник

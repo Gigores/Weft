@@ -498,6 +498,12 @@ block.base.spruce_window = Spruce Window
 block.base.oak_board = Oak Board
 block.base.birch_board = Birch Board
 block.base.spruce_board = Spruce Board
+block.base.oak_fence = Oak Fence
+block.base.birch_fence = Birch Fence
+block.base.spruce_fence = Spruce Fence
+block.base.oak_seat = Oak Seat
+block.base.birch_seat = Birch Seat
+block.base.spruce_seat = Spruce Seat
 
 block.base.limestone = Limestone
 block.base.cobbled_limestone = Cobbled Limestone
