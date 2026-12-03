@@ -214,68 +214,93 @@ fn generate_shapes(r: &mut Registry, block: &'static Block) {
 }
 
 fn stone_blockset(r: &mut Registry, set_name: &str,
-    stone_block: &'static Block,
-    cobblestone: &'static Block,
-    mossy_cobblestone: &'static Block,
-    smooth: &'static Block,
-    bricks: &'static Block,
-    cracked_bricks: &'static Block,
-    mossy_bricks: &'static Block,
-    tiles: &'static Block,
-    cracked_tiles: &'static Block,
-    mossy_tiles: &'static Block,
-    pillar: &'static Block,
+    stone_block: Option<&'static Block>,
+    cobblestone: Option<&'static Block>,
+    mossy_cobblestone: Option<&'static Block>,
+    smooth: Option<&'static Block>,
+    bricks: Option<&'static Block>,
+    cracked_bricks: Option<&'static Block>,
+    mossy_bricks: Option<&'static Block>,
+    tiles: Option<&'static Block>,
+    cracked_tiles: Option<&'static Block>,
+    mossy_tiles: Option<&'static Block>,
+    pillar: Option<&'static Block>,
 ) {
-    stone(r, stone_block)
-        .drops(cobblestone.name(), 1)
-        .tag("stone_ore_replaceables")
-        .tag("rock")
-        .tag(&format!("rock/{}", set_name))
-        .tag(set_name);
-    generate_shapes(r, stone_block);
-    stone(r, cobblestone)
-        .tag("cobblestone")
-        .tag(&format!("cobblestone/{}", set_name));
-    generate_shapes(r, cobblestone);
-    stone(r, mossy_cobblestone)
-        .tag("mossy_cobblestone")
-        .tag(&format!("mossy_cobblestone/{}", set_name));
-    generate_shapes(r, mossy_cobblestone);
-    stone(r, smooth)
-        .tag("smooth_rock")
-        .tag(&format!("smooth_rock/{}", set_name))
-        .tag(set_name);
-    stone(r, bricks)
-        .tag("bricks")
-        .tag(&format!("bricks/{}", set_name))
-        .tag(set_name);
-    generate_shapes(r, bricks);
-    stone(r, cracked_bricks)
-        .tag("cracked_bricks")
-        .tag(&format!("cracked_bricks/{}", set_name));
-    generate_shapes(r, cracked_bricks);
-    stone(r, mossy_bricks)
-        .tag("mossy_bricks")
-        .tag(&format!("mossy_bricks/{}", set_name));
-    generate_shapes(r, mossy_bricks);
-    stone(r, tiles)
-        .tag("tiles")
-        .tag(&format!("tiles/{}", set_name))
-        .tag(set_name);
-    generate_shapes(r, tiles);
-    stone(r, cracked_tiles)
-        .tag("cracked_tiles")
-        .tag(&format!("cracked_tiles/{}", set_name));
-    generate_shapes(r, cracked_tiles);
-    stone(r, mossy_tiles)
-        .tag("mossy_tiles")
-        .tag(&format!("mossy_tiles/{}", set_name));
-    generate_shapes(r, mossy_tiles);
-    stone(r, pillar)
-        .tag("rock_pillar")
-        .tag(&format!("rock_pillar/{}", set_name))
-        .top(&format!("{}_column_top", set_name)).bottom(&format!("{}_column_top", set_name))
-        .tag(set_name);
+    if let Some(stone_block) = stone_block {
+        let mut stone = stone(r, stone_block)
+            .tag("stone_ore_replaceables")
+            .tag("rock")
+            .tag(&format!("rock/{}", set_name))
+            .tag(set_name);
+        if let Some(cobblestone) = cobblestone {
+            stone = stone.drops(cobblestone.name(), 1);
+        }
+        std::mem::drop(stone);
+        generate_shapes(r, stone_block);
+    }
+    if let Some(cobblestone) = cobblestone {
+        stone(r, cobblestone)
+            .tag("cobblestone")
+            .tag(&format!("cobblestone/{}", set_name));
+        generate_shapes(r, cobblestone);
+    }
+    if let Some(mossy_cobblestone) = mossy_cobblestone {
+        stone(r, mossy_cobblestone)
+            .tag("mossy_cobblestone")
+            .tag(&format!("mossy_cobblestone/{}", set_name));
+        generate_shapes(r, mossy_cobblestone);
+    }
+    if let Some(smooth) = smooth {
+        stone(r, smooth)
+            .tag("smooth_rock")
+            .tag(&format!("smooth_rock/{}", set_name))
+            .tag(set_name);
+    }
+    if let Some(bricks) = bricks {
+        stone(r, bricks)
+            .tag("bricks")
+            .tag(&format!("bricks/{}", set_name))
+            .tag(set_name);
+        generate_shapes(r, bricks);
+    }
+    if let Some(cracked_bricks) = cracked_bricks {
+        stone(r, cracked_bricks)
+            .tag("cracked_bricks")
+            .tag(&format!("cracked_bricks/{}", set_name));
+        generate_shapes(r, cracked_bricks);
+    }
+    if let Some(mossy_bricks) = mossy_bricks {
+        stone(r, mossy_bricks)
+            .tag("mossy_bricks")
+            .tag(&format!("mossy_bricks/{}", set_name));
+        generate_shapes(r, mossy_bricks);
+    }
+    if let Some(tiles) = tiles {
+        stone(r, tiles)
+            .tag("tiles")
+            .tag(&format!("tiles/{}", set_name))
+            .tag(set_name);
+        generate_shapes(r, tiles);
+    }
+    if let Some(cracked_tiles) = cracked_tiles {
+        stone(r, cracked_tiles)
+            .tag("cracked_tiles")
+            .tag(&format!("cracked_tiles/{}", set_name));
+        generate_shapes(r, cracked_tiles);
+    }
+    if let Some(mossy_tiles) = mossy_tiles {
+        stone(r, mossy_tiles)
+            .tag("mossy_tiles")
+            .tag(&format!("mossy_tiles/{}", set_name));
+        generate_shapes(r, mossy_tiles);
+    }
+    if let Some(pillar) = pillar {
+        stone(r, pillar)
+            .tag("rock_pillar")
+            .tag(&format!("rock_pillar/{}", set_name))
+            .top(&format!("{}_column_top", set_name)).bottom(&format!("{}_column_top", set_name))
+            .tag(set_name);
+    }
 }
 fn side_plate(d: Dir, thickness: f32) -> ([f32; 3], [f32; 3]) {
     let (mut min, mut max) = ([0.0; 3], [16.0; 3]);
@@ -429,15 +454,6 @@ pub fn register(r: &mut Registry) {
         .tag("clay")
         .drops("clay_ball", 4)
         .tab(&crate::tabs::NATURAL);
-    r.block(&SANDSTONE)
-        .sound_group("stone")
-        .texture("sandstone_side")
-        .top("sandstone_top")
-        .bottom("sandstone_bottom")
-        .hardness(0.8)
-        .mined_by("pickaxe", 0)
-        .tab(&crate::tabs::BUILDING);
-    generate_shapes(r, &SANDSTONE);
     r.block(&SNOW)
         .sound_group("sand")
         .hardness(0.2)
@@ -817,43 +833,65 @@ pub fn register(r: &mut Registry) {
     generate_shapes(r, &BRICKS);
 
     stone_blockset(r, "stone",
-        &STONE,
-        &COBBLESTONE,
-        &MOSSY_COBBLESTONE,
-        &SMOOTH_STONE,
-        &STONE_BRICKS,
-        &CRACKED_STONE_BRICKS,
-        &MOSSY_STONE_BRICKS,
-        &STONE_TILES,
-        &CRACKED_STONE_TILES,
-        &MOSSY_STONE_TILES,
-        &STONE_COLUMN,
+        Some(&STONE),
+        Some(&COBBLESTONE),
+        Some(&MOSSY_COBBLESTONE),
+        Some(&SMOOTH_STONE),
+        Some(&STONE_BRICKS),
+        Some(&CRACKED_STONE_BRICKS),
+        Some(&MOSSY_STONE_BRICKS),
+        Some(&STONE_TILES),
+        Some(&CRACKED_STONE_TILES),
+        Some(&MOSSY_STONE_TILES),
+        Some(&STONE_COLUMN),
     );
     stone_blockset(r, "basalt",
-        &BASALT,
-        &BASALT_COBBLESTONE,
-        &MOSSY_BASALT_COBBLESTONE,
-        &SMOOTH_BASALT,
-        &BASALT_BRICKS,
-        &CRACKED_BASALT_BRICKS,
-        &MOSSY_BASALT_BRICKS,
-        &BASALT_TILES,
-        &CRACKED_BASALT_TILES,
-        &MOSSY_BASALT_TILES,
-        &BASALT_COLUMN,
+        Some(&BASALT),
+        Some(&BASALT_COBBLESTONE),
+        Some(&MOSSY_BASALT_COBBLESTONE),
+        Some(&SMOOTH_BASALT),
+        Some(&BASALT_BRICKS),
+        Some(&CRACKED_BASALT_BRICKS),
+        Some(&MOSSY_BASALT_BRICKS),
+        Some(&BASALT_TILES),
+        Some(&CRACKED_BASALT_TILES),
+        Some(&MOSSY_BASALT_TILES),
+        Some(&BASALT_COLUMN),
     );
     stone_blockset(r, "marble",
-        &MARBLE,
-        &MARBLE_COBBLESTONE,
-        &MOSSY_MARBLE_COBBLESTONE,
-        &SMOOTH_MARBLE,
-        &MARBLE_BRICKS,
-        &CRACKED_MARBLE_BRICKS,
-        &MOSSY_MARBLE_BRICKS,
-        &MARBLE_TILES,
-        &CRACKED_MARBLE_TILES,
-        &MOSSY_MARBLE_TILES,
-        &MARBLE_COLUMN,
+        Some(&MARBLE),
+        Some(&MARBLE_COBBLESTONE),
+        Some(&MOSSY_MARBLE_COBBLESTONE),
+        Some(&SMOOTH_MARBLE),
+        Some(&MARBLE_BRICKS),
+        Some(&CRACKED_MARBLE_BRICKS),
+        Some(&MOSSY_MARBLE_BRICKS),
+        Some(&MARBLE_TILES),
+        Some(&CRACKED_MARBLE_TILES),
+        Some(&MOSSY_MARBLE_TILES),
+        Some(&MARBLE_COLUMN),
+    );
+    r.block(&SANDSTONE)
+        .sound_group("stone")
+        .texture("sandstone_side")
+        .top("sandstone_top")
+        .bottom("sandstone_bottom")
+        .hardness(0.8)
+        .mined_by("pickaxe", 0)
+        .tab(&crate::tabs::BUILDING);
+    generate_shapes(r, &SANDSTONE);
+    stone_blockset(r, "sandstone",
+        None,
+        Some(&SANDSTONE_COBBLESTONE),
+        Some(&MOSSY_SANDSTONE_COBBLESTONE),
+        Some(&SMOOTH_SANDSTONE),
+        Some(&SANDSTONE_BRICKS),
+        Some(&CRACKED_SANDSTONE_BRICKS),
+        Some(&MOSSY_SANDSTONE_BRICKS),
+        Some(&SANDSTONE_TILES),
+        Some(&CRACKED_SANDSTONE_TILES),
+        Some(&MOSSY_SANDSTONE_TILES),
+        Some(&SANDSTONE_COLUMN),
     );
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
