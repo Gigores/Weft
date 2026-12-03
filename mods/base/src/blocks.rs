@@ -896,6 +896,19 @@ pub fn register(r: &mut Registry) {
         Some(&MOSSY_SANDSTONE_TILES),
         Some(&SANDSTONE_COLUMN),
     );
+    stone_blockset(r, "granite",
+        Some(&GRANITE),
+        Some(&GRANITE_COBBLESTONE),
+        Some(&MOSSY_GRANITE_COBBLESTONE),
+        Some(&SMOOTH_GRANITE),
+        Some(&GRANITE_BRICKS),
+        Some(&CRACKED_GRANITE_BRICKS),
+        Some(&MOSSY_GRANITE_BRICKS),
+        Some(&GRANITE_TILES),
+        Some(&CRACKED_GRANITE_TILES),
+        Some(&MOSSY_GRANITE_TILES),
+        Some(&GRANITE_COLUMN),
+    );
     storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
     storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);

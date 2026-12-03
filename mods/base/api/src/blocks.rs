@@ -182,3 +182,16 @@ pub static SANDSTONE_TILES: Block = Block::named("base:sandstone_tiles");
 pub static CRACKED_SANDSTONE_TILES: Block = Block::named("base:cracked_sandstone_tiles");
 pub static MOSSY_SANDSTONE_TILES: Block = Block::named("base:mossy_sandstone_tiles");
 pub static SANDSTONE_COLUMN: Block = Block::named("base:sandstone_column");
+
+// granite blockset
+pub static GRANITE: Block = Block::named("base:granite");
+pub static GRANITE_COBBLESTONE: Block = Block::named("base:granite_cobblestone");
+pub static MOSSY_GRANITE_COBBLESTONE: Block = Block::named("base:mossy_granite_cobblestone");
+pub static SMOOTH_GRANITE: Block = Block::named("base:smooth_granite");
+pub static GRANITE_BRICKS: Block = Block::named("base:granite_bricks");
+pub static CRACKED_GRANITE_BRICKS: Block = Block::named("base:cracked_granite_bricks");
+pub static MOSSY_GRANITE_BRICKS: Block = Block::named("base:mossy_granite_bricks");
+pub static GRANITE_TILES: Block = Block::named("base:granite_tiles");
+pub static CRACKED_GRANITE_TILES: Block = Block::named("base:cracked_granite_tiles");
+pub static MOSSY_GRANITE_TILES: Block = Block::named("base:mossy_granite_tiles");
+pub static GRANITE_COLUMN: Block = Block::named("base:granite_column");
