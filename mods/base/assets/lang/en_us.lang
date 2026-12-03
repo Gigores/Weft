@@ -541,3 +541,15 @@ block.base.sandstone_tiles = Sandstone Tiles
 block.base.cracked_sandstone_tiles = Cracked Sandstone Tiles
 block.base.mossy_sandstone_tiles = Mossy Sandstone Tiles
 block.base.sandstone_column = Sandstone Column
+
+block.base.granite = Granite
+block.base.granite_cobblestone = Cobbled Granite
+block.base.mossy_granite_cobblestone = Mossy Cobbled Granite
+block.base.smooth_granite = Smooth Granite
+block.base.granite_bricks = Granite Bricks
+block.base.cracked_granite_bricks = Cracked Granite Bricks
+block.base.mossy_granite_bricks = Mossy Granite Bricks
+block.base.granite_tiles = Granite Tiles
+block.base.cracked_granite_tiles = Cracked Granite Tiles
+block.base.mossy_granite_tiles = Mossy Granite Tiles
+block.base.granite_column = Granite Column

@@ -503,3 +503,15 @@ block.base.sandstone_tiles = Песчаниковые бруски
 block.base.cracked_sandstone_tiles = Потрескавшиеся песчаниковые бруски
 block.base.mossy_sandstone_tiles = Замшелые песчаниковые бруски
 block.base.sandstone_column = Песчаниковая колонна
+
+block.base.granite = Гранит
+block.base.granite_cobblestone = Булыжник гранита
+block.base.mossy_granite_cobblestone = Замшелый булыжник гранита
+block.base.smooth_granite = Гладкий гранит
+block.base.granite_bricks = Гранитные кирпичи
+block.base.cracked_granite_bricks = Потрескавшиеся гранитные кирпичи
+block.base.mossy_granite_bricks = Замшелые гранитные кирпичи
+block.base.granite_tiles = Гранитные бруски
+block.base.cracked_granite_tiles = Потрескавшиеся гранитные бруски
+block.base.mossy_granite_tiles = Замшелые гранитные бруски
+block.base.granite_column = Гранитная колонна
