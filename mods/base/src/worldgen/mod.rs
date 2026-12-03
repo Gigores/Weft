@@ -235,7 +235,7 @@ pub fn register(r: &mut Registry) {
         .set(&TREE_KINDS, "base:spruce".to_string())
         .erosion(chain_relief(), 117.0, 0.22, 0.5);
     r.biome(&PEAKS)
-        .surface("stone", "stone", 0)
+        .surface("limestone", "limestone", 0)
         .tint(grass, 0x9aaa9a)
         .tint(foliage, 0x7d8f7c)
         .tag("mountain")

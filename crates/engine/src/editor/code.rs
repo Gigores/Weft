@@ -31,7 +31,7 @@ impl What {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Call {
     pub method: String,
-    /// Each argument as code (`"base:stone"`, `1.5`, `[0.0, 0.0, 0.0]`).
+    /// Each argument as code (`"base:limestone"`, `1.5`, `[0.0, 0.0, 0.0]`).
     pub args: Vec<String>,
 }
 
@@ -53,7 +53,7 @@ impl Thing {
     pub fn new(kind: What, name: &str) -> Thing {
         let calls = match kind {
             What::Block => vec![
-                Call::new("texture", &["\"base:stone\""]),
+                Call::new("texture", &["\"base:limestone\""]),
                 Call::new("sound_group", &["\"base:block.stone\""]),
                 Call::new("hardness", &["1.5"]),
                 Call::new("mined_by", &["\"pickaxe\"", "abi::tool_tier::WOOD"]),
@@ -81,7 +81,7 @@ impl Thing {
 /// The tool tiers `mined_by` names, as `abi::tool_tier::<name>`.
 pub const TIERS: [&str; 5] = ["HAND", "WOOD", "STONE", "IRON", "DIAMOND"];
 
-/// A builder's picture argument (`base:stone`) as the content names it (`base:block/stone`).
+/// A builder's picture argument (`base:limestone`) as the content names it (`base:block/stone`).
 /// Relative names are the mod's own, which the game running the editor doesn't have.
 pub fn picture_name(arg: &str, folder: &str) -> Option<String> {
     let mut valid = true;
@@ -491,7 +491,7 @@ mod tests {
         b.calls
             .push(Call::new("model_box", &["[0.0, 0.0, 0.0]", "[16.0, 8.0, 16.0]"]));
         b.calls
-            .push(Call::new("rule", &["Rule::random(4.0).becomes(\"base:stone\")"]));
+            .push(Call::new("rule", &["Rule::random(4.0).becomes(\"base:limestone\")"]));
         b.calls.push(Call::new("falling", &[]));
         b.calls
             .push(Call::new("tab", &["&CreativeTab::named(\"base:building\")"]));

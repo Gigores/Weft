@@ -19,7 +19,7 @@
 //! symmetry = opposite    # random: none, opposite (pairs opposite faces), all
 //! width = 2              # repeat
 //! height = 2
-//! blocks = base:stone #ores/* !base:oak_log[axis=y]
+//! blocks = base:limestone #ores/* !base:oak_log[axis=y]
 //! heights = 0-40 100-    # world y ranges
 //! biomes = !base:desert #cold
 //!

@@ -4435,7 +4435,7 @@ pub struct Host {
     /// `CommandArgs` with `client` set.
     pub reg_command: unsafe extern "C" fn(reg: *mut Registrar, name: Str, usage: Str, client: u32, cb: Callback),
 
-    /// Looks up a frozen id by full name ("base:stone"), `u32::MAX` if missing. Blocks give their
+    /// Looks up a frozen id by full name ("base:limestone"), `u32::MAX` if missing. Blocks give their
     /// first state and write the state count to `count` (others write 1). `kind` is `entry_kind`.
     pub find: unsafe extern "C" fn(kind: u32, name: Str, count: *mut u32) -> u32,
     /// State id -> first state id of its block.

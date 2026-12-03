@@ -44,7 +44,7 @@ fn stair_shape(w: &crate::World, pos: BlockPos) -> &'static str {
 }
 
 impl Registry {
-    /// Blocks made of others: `sources` are names and tags (`#has_shapes`, `#planks/*`, `base:stone`),
+    /// Blocks made of others: `sources` are names and tags (`#has_shapes`, `#planks/*`, `base:limestone`),
     /// and each full cube among them, of any mod, gets a block `<its name><suffix>` from this one.
     /// It shows the source's textures on what `.states(..)` leaves to it, and is mined and
     /// sounds like it. The lang key `shape.<name>` names them, `{0}` being the source. Each is
