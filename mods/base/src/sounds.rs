@@ -1,8 +1,8 @@
 //! Sound events: block groups (`block.<group>.break|place|step|hit`) blocks pick with
 //! `.sound_group(group)`, and the background music; mobs' voices come with them (`mobs.rs`). Files are in `assets/sounds/`.
 
-use weft_sdk::*;
 use base_api::biomes::*;
+use weft_sdk::*;
 
 static SHEEP: Music = Music::named("sheep");
 static CRICKETS: Music = Music::named("crickets");

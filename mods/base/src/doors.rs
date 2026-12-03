@@ -50,6 +50,12 @@ pub fn register(r: &mut Registry) {
                 e.world().prop_set(e.pos(), "open", open);
             })
             .tab(&crate::tabs::REDSTONE);
-        r.shaped(&base_api::recipes::CRAFTING, &format!("{}_door", family), 3, &["pp", "pp", "pp"], &[('p', &format!("{}_planks", family))]);
+        r.shaped(
+            &base_api::recipes::CRAFTING,
+            &format!("{}_door", family),
+            3,
+            &["pp", "pp", "pp"],
+            &[('p', &format!("{}_planks", family))],
+        );
     }
 }

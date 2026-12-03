@@ -47,8 +47,7 @@ fn ore(r: &mut Registry, block: &'static Block, drop: &str, material: &str, tier
         .tag(&format!("ores/{}", material))
         .tab(&crate::tabs::NATURAL);
 }
-fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardness: f32, tier: u32)
-{
+fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardness: f32, tier: u32) {
     r.block(block)
         .sound_group("stone")
         .hardness(hardness)
@@ -213,7 +212,9 @@ fn generate_shapes(r: &mut Registry, block: &'static Block) {
         .tab(&crate::tabs::BUILDING);
 }
 
-fn stone_blockset(r: &mut Registry, set_name: &str,
+fn stone_blockset(
+    r: &mut Registry,
+    set_name: &str,
     stone_block: Option<&'static Block>,
     cobblestone: Option<&'static Block>,
     mossy_cobblestone: Option<&'static Block>,
@@ -299,7 +300,8 @@ fn stone_blockset(r: &mut Registry, set_name: &str,
         stone(r, pillar)
             .tag("rock_pillar")
             .tag(&format!("rock_pillar/{}", set_name))
-            .top(&format!("{}_pillar_top", set_name)).bottom(&format!("{}_pillar_top", set_name))
+            .top(&format!("{}_pillar_top", set_name))
+            .bottom(&format!("{}_pillar_top", set_name))
             .tag(set_name);
     }
 }
@@ -317,18 +319,12 @@ fn board<'a>(r: &'a mut Registry, block: &'static Block, thickness: f32) -> Bloc
     let sides: Vec<Dir> = Facings::ALL.dirs().collect();
     let mut b = r.block(block).grid_placement();
     for (i, d) in sides.iter().enumerate() {
-        b = b.prop(
-            d.name(),
-            if i == 0 { ["true", "false"] } else { ["false", "true"] },
-        );
+        b = b.prop(d.name(), if i == 0 { ["true", "false"] } else { ["false", "true"] });
     }
     b = b
         .placement(|place, props| {
             let look = place.look_dir();
-            let on = Dir::nearest(
-                [look.x as f32, look.y as f32, look.z as f32],
-                Facings::ALL,
-            );
+            let on = Dir::nearest([look.x as f32, look.y as f32, look.z as f32], Facings::ALL);
             for d in Facings::ALL.dirs() {
                 props.set(d.name(), if d == on { "true" } else { "false" });
             }
@@ -352,10 +348,7 @@ fn board<'a>(r: &'a mut Registry, block: &'static Block, thickness: f32) -> Bloc
         // let off = Rule::neighbor()
         //     .when(Cond::new(&format!("!side({})", d.name())))
         //     .sheds(&left);
-        b = b.state_where(&format!("{}=true", d.name()), move |s| {
-            s.piece(min, max, &left, &alone)
-                .model_box(min, max)
-        });
+        b = b.state_where(&format!("{}=true", d.name()), move |s| s.piece(min, max, &left, &alone).model_box(min, max));
     }
     let all_off = sides
         .iter()
@@ -479,16 +472,16 @@ pub fn register(r: &mut Registry) {
         .hardness(50.0)
         .mined_by("pickaxe", tool_tier::DIAMOND)
         .tab(&crate::tabs::NATURAL);
-    ore(r, &COAL_ORE,    "coal",       "coal",    tool_tier::WOOD);
-    ore(r, &IRON_ORE,    "raw_iron",   "iron",    tool_tier::STONE);
-    ore(r, &GOLD_ORE,    "raw_gold",   "gold",    tool_tier::IRON);
-    ore(r, &COPPER_ORE,  "raw_copper", "copper",  tool_tier::WOOD);
-    ore(r, &DIAMOND_ORE, "diamond",    "diamond", tool_tier::IRON);
-    log(r, &OAK_LOG,     "oak",    false);
-    log(r, &BIRCH_LOG,   "birch",  false);
-    log(r, &SPRUCE_LOG,  "spruce", false);
-    log(r, &OAK_WOOD,    "oak",    true);
-    log(r, &BIRCH_WOOD,  "birch",  true);
+    ore(r, &COAL_ORE, "coal", "coal", tool_tier::WOOD);
+    ore(r, &IRON_ORE, "raw_iron", "iron", tool_tier::STONE);
+    ore(r, &GOLD_ORE, "raw_gold", "gold", tool_tier::IRON);
+    ore(r, &COPPER_ORE, "raw_copper", "copper", tool_tier::WOOD);
+    ore(r, &DIAMOND_ORE, "diamond", "diamond", tool_tier::IRON);
+    log(r, &OAK_LOG, "oak", false);
+    log(r, &BIRCH_LOG, "birch", false);
+    log(r, &SPRUCE_LOG, "spruce", false);
+    log(r, &OAK_WOOD, "oak", true);
+    log(r, &BIRCH_WOOD, "birch", true);
     log(r, &SPRUCE_WOOD, "spruce", true);
     r.shapes_of("hollow_log", "#logs", "_hollow")
         .sound_group("wood")
@@ -510,16 +503,12 @@ pub fn register(r: &mut Registry) {
         .signal_blocker()
         .mined_by("shears", tool_tier::HAND)
         .tab(&crate::tabs::NATURAL);
-    let forms = [
-        ("planks_{}", "planks"),
-        ("carved_{}_planks", "carved_planks"),
-        ("{}_tiles", "tiles"),
-        ("large_{}_planks", "large_planks"),
-    ];
+    let forms =
+        [("planks_{}", "planks"), ("carved_{}_planks", "carved_planks"), ("{}_tiles", "tiles"), ("large_{}_planks", "large_planks")];
     for (hs, window, board_block, wood) in [
         ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, "oak"),
         ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, "birch"),
-        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, "spruce")
+        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, "spruce"),
     ] {
         for (i, h) in hs.into_iter().enumerate() {
             let mut tag = String::from(forms[i].1);
@@ -600,11 +589,7 @@ pub fn register(r: &mut Registry) {
         .flowing_turns_into("cobbled_limestone")
         .below_turns_into("limestone");
 
-    for (block, texture) in [
-        (&TALL_GRASS, "tallgrass"),
-        (&SHORT_GRASS, "short_grass"),
-        (&BLUEGRASS, "bluegrass"),
-    ] {
+    for (block, texture) in [(&TALL_GRASS, "tallgrass"), (&SHORT_GRASS, "short_grass"), (&BLUEGRASS, "bluegrass")] {
         r.block(block)
             .sound_group("grass")
             .texture(texture)
@@ -633,11 +618,7 @@ pub fn register(r: &mut Registry) {
         let name = format!("tulip_{color}");
         plant(r, Block::generated(name.clone()), name.as_str());
     }
-    for (block, name) in [
-        (&INULA, "inula"),
-        (&VERBASCUM, "verbascum"),
-        (&LAVENDER, "lavender"),
-    ] {
+    for (block, name) in [(&INULA, "inula"), (&VERBASCUM, "verbascum"), (&LAVENDER, "lavender")] {
         r.block(block)
             .sound_group("grass")
             .tall_plant(&format!("{}_bottom", name), &format!("{}_top", name))
@@ -766,8 +747,7 @@ pub fn register(r: &mut Registry) {
         .drops("dirt", 1)
         .tab(&crate::tabs::NATURAL);
 
-    glass(r, &GLASS)
-        .tag("glass");
+    glass(r, &GLASS).tag("glass");
     // Every color of glass and wool is one white picture tinted: a color more is a line here.
     for &(name, glass, wool, filter, light) in COLORS {
         r.block(Block::generated(format!("{name}_stained_glass")))
@@ -848,7 +828,9 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::BUILDING);
     generate_shapes(r, &BRICKS);
 
-    stone_blockset(r, "limestone",
+    stone_blockset(
+        r,
+        "limestone",
         Some(&LIMESTONE),
         Some(&COBBLED_LIMESTONE),
         Some(&MOSSY_COBBLED_LIMESTONE),
@@ -861,7 +843,9 @@ pub fn register(r: &mut Registry) {
         Some(&MOSSY_LIMESTONE_TILES),
         Some(&LIMESTONE_PILLAR),
     );
-    stone_blockset(r, "basalt",
+    stone_blockset(
+        r,
+        "basalt",
         Some(&BASALT),
         Some(&COBBLED_BASALT),
         Some(&MOSSY_COBBLED_BASALT),
@@ -874,7 +858,9 @@ pub fn register(r: &mut Registry) {
         Some(&MOSSY_BASALT_TILES),
         Some(&BASALT_PILLAR),
     );
-    stone_blockset(r, "marble",
+    stone_blockset(
+        r,
+        "marble",
         Some(&MARBLE),
         Some(&COBBLED_MARBLE),
         Some(&MOSSY_COBBLED_MARBLE),
@@ -899,7 +885,9 @@ pub fn register(r: &mut Registry) {
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING);
     generate_shapes(r, &SANDSTONE);
-    stone_blockset(r, "sandstone",
+    stone_blockset(
+        r,
+        "sandstone",
         None,
         Some(&COBBLED_SANDSTONE),
         Some(&MOSSY_COBBLED_SANDSTONE),
@@ -912,7 +900,9 @@ pub fn register(r: &mut Registry) {
         Some(&MOSSY_SANDSTONE_TILES),
         Some(&SANDSTONE_PILLAR),
     );
-    stone_blockset(r, "granite",
+    stone_blockset(
+        r,
+        "granite",
         Some(&GRANITE),
         Some(&COBBLED_GRANITE),
         Some(&MOSSY_COBBLED_GRANITE),
@@ -925,11 +915,11 @@ pub fn register(r: &mut Registry) {
         Some(&MOSSY_GRANITE_TILES),
         Some(&GRANITE_PILLAR),
     );
-    storage_block(r, &IRON_BLOCK,    "iron",    5.0, tool_tier::STONE);
-    storage_block(r, &GOLD_BLOCK,    "gold",    3.0, tool_tier::IRON);
+    storage_block(r, &IRON_BLOCK, "iron", 5.0, tool_tier::STONE);
+    storage_block(r, &GOLD_BLOCK, "gold", 3.0, tool_tier::IRON);
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);
-    storage_block(r, &COPPER_BLOCK,  "copper",  3.0, tool_tier::STONE);
-    storage_block(r, &COAL_BLOCK,    "coal",    5.0, tool_tier::WOOD);
+    storage_block(r, &COPPER_BLOCK, "copper", 3.0, tool_tier::STONE);
+    storage_block(r, &COAL_BLOCK, "coal", 5.0, tool_tier::WOOD);
     r.block(&WOOL)
         .sound_group("cloth")
         .texture("wool_white")

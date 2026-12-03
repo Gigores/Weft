@@ -731,7 +731,10 @@ pub async fn inventory_hotkeys(t: T) -> R {
     t.frames(3).await?;
     hover(21)?;
     t.secs(0.8).await?;
-    t.check(t.slot("me", 20).await?.1 == 0 && t.slot("me", 21).await?.1 == 0, "shift-sweeping moved both cobbled_limestone stacks to the hotbar");
+    t.check(
+        t.slot("me", 20).await?.1 == 0 && t.slot("me", 21).await?.1 == 0,
+        "shift-sweeping moved both cobbled_limestone stacks to the hotbar",
+    );
     t.secs(0.5).await?;
 
     // The drop keys over a slot: one, then with Ctrl the rest.

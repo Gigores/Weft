@@ -35,16 +35,12 @@ pub fn register(r: &mut Registry) {
             })
             .writable_sign()
             .opens(&SIGN);
-        r.shaped(&base_api::recipes::CRAFTING,
-            &format!("{}_sign", family), 3,
-            &[
-                "ppp",
-                "ppp",
-                " s ",
-            ],
-            &[
-                ('p', &format!("{}_planks", family)),
-                ('s', "stick"),
-        ]);
+        r.shaped(
+            &base_api::recipes::CRAFTING,
+            &format!("{}_sign", family),
+            3,
+            &["ppp", "ppp", " s "],
+            &[('p', &format!("{}_planks", family)), ('s', "stick")],
+        );
     }
 }

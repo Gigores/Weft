@@ -15,8 +15,8 @@ use crate::blocks::*;
 use weft_sdk::noise::*;
 use weft_sdk::terrain::*;
 
-use base_api::tree_kind::*;
 use base_api::biomes::*;
+use base_api::tree_kind::*;
 
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;

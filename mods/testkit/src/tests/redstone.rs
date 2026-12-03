@@ -329,7 +329,12 @@ pub async fn redstone_piston(t: T) -> R {
     settle(&t).await?;
     t.set(switch, &lever(true)).await?;
     settle(&t).await?;
-    t.check(t.block(add(f, [5, 0, z])).await?.contains("cobbled_limestone"), "pushed");
+    t.check(
+        t.block(add(f, [5, 0, z]))
+            .await?
+            .contains("cobbled_limestone"),
+        "pushed",
+    );
     t.check(
         t.block(block)
             .await?
@@ -339,7 +344,12 @@ pub async fn redstone_piston(t: T) -> R {
     t.check(t.block(piston).await?.contains("power=on"), "the piston out");
     t.set(switch, &lever(false)).await?;
     settle(&t).await?;
-    t.check(t.block(add(f, [5, 0, z])).await?.contains("cobbled_limestone"), "a plain one leaves it");
+    t.check(
+        t.block(add(f, [5, 0, z]))
+            .await?
+            .contains("cobbled_limestone"),
+        "a plain one leaves it",
+    );
     t.check(t.block(block).await?.contains("air"), "the head in");
 
     let z = -8;
@@ -367,7 +377,12 @@ pub async fn redstone_piston(t: T) -> R {
     settle(&t).await?;
     t.set(switch, &lever(true)).await?;
     settle(&t).await?;
-    t.check(t.block(add(f, [5, 0, z])).await?.contains("cobbled_limestone"), "it stays where it is");
+    t.check(
+        t.block(add(f, [5, 0, z]))
+            .await?
+            .contains("cobbled_limestone"),
+        "it stays where it is",
+    );
     t.check(t.block(add(f, [4, 0, z])).await?.contains("power=off"), "neither moves");
     t.check(t.block(add(f, [6, 0, z])).await?.contains("power=off"), "neither moves");
 
@@ -422,7 +437,12 @@ pub async fn redstone_piston_moves(t: T) -> R {
     let went = t.state().pos.x - start;
     t.probe("carried along", went as f32, (0.9..1.1).contains(&went));
     t.probe("largest step of a frame when carried", largest as f32, largest < 0.15);
-    t.check(t.block(add(f, [1, -1, 0])).await?.contains("cobbled_limestone"), "the block got there");
+    t.check(
+        t.block(add(f, [1, -1, 0]))
+            .await?
+            .contains("cobbled_limestone"),
+        "the block got there",
+    );
     t.fill(add(f, [-3, -2, -3]), add(f, [6, 2, 3]), "air")
         .await?;
     t.fill(add(f, [-3, -2, -3]), add(f, [8, -2, 3]), "base:limestone")
@@ -453,7 +473,8 @@ pub async fn redstone_piston_moves(t: T) -> R {
     t.set(add(f, [0, 3, z]), "base:sticky_piston[facing=east]")
         .await?;
     t.set(add(f, [1, 3, z]), "base:slime_block").await?;
-    t.set(add(f, [1, 3, z + 1]), "base:cobbled_limestone").await?;
+    t.set(add(f, [1, 3, z + 1]), "base:cobbled_limestone")
+        .await?;
     t.set(add(f, [1, 3, z - 1]), "base:obsidian").await?;
     t.set(add(f, [0, 4, z]), "base:redstone_block").await?;
     settle(&t).await?;
@@ -570,7 +591,8 @@ pub async fn redstone_timing(t: T) -> R {
         t.set(at, "base:piston[facing=east]").await?;
     }
     t.set(block, "base:cobbled_limestone").await?;
-    t.set(add(f, [4, 0, z - 3]), "base:cobbled_limestone").await?;
+    t.set(add(f, [4, 0, z - 3]), "base:cobbled_limestone")
+        .await?;
     settle(&t).await?;
     t.fill(add(f, [2, 0, z - 3]), add(f, [2, 0, z]), &wire(&[DOWN]))
         .await?;
@@ -757,7 +779,8 @@ pub async fn redstone_moves_chest(t: T) -> R {
         .op(&format!("block_instance {} {} {}", chest[0], chest[1], chest[2]))
         .await?;
     t.check(id != "0", "the chest owns block data");
-    t.op(&format!("put {id} 0 base:cobbled_limestone 9")).await?;
+    t.op(&format!("put {id} 0 base:cobbled_limestone 9"))
+        .await?;
     let powered = add(f, [2, 0, z]);
     t.set(powered, &lever(true)).await?;
     settle(&t).await?;

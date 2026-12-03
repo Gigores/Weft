@@ -248,7 +248,8 @@ pub async fn break_overlay(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let wall = add(f, [0, 0, -2]);
-    t.fill(wall, add(wall, [0, 1, 0]), "cobbled_limestone").await?;
+    t.fill(wall, add(wall, [0, 1, 0]), "cobbled_limestone")
+        .await?;
     let ladder = add(wall, [0, 0, 1]);
     t.set(ladder, "ladder[west=false,north=true]").await?;
     t.look_at(ladder);

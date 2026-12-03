@@ -82,7 +82,8 @@ pub async fn body_chest(t: T) -> R {
             .collect();
         <[f64; 3]>::try_from(values).map_err(|_| format!("bad block position {text}"))
     };
-    t.op(&format!("put {chest} 0 base:cobbled_limestone 7")).await?;
+    t.op(&format!("put {chest} 0 base:cobbled_limestone 7"))
+        .await?;
     // It is where its block is, however the structure goes.
     let (a, b) = (pos_of(&t, &id.to_string()).await?, block_pos(t.clone(), id, chest.clone()).await?);
     // Asked a tick apart, the structure having gone on by 0.3 of a block.
@@ -170,7 +171,8 @@ pub async fn body_sneak_edge(t: T) -> R {
         .await?;
     let cross_at = add(f, [8, y, 0]);
     for p in [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] {
-        t.set(add(cross_at, [p[0], 0, p[1]]), "base:limestone").await?;
+        t.set(add(cross_at, [p[0], 0, p[1]]), "base:limestone")
+            .await?;
     }
     let cross = t
         .op(&format!("lift {} {} {} 1", cross_at[0], cross_at[1], cross_at[2]))
@@ -251,7 +253,8 @@ pub async fn body_place(t: T) -> R {
     t.secs(0.5).await?;
     t.check_eq(t.op(&format!("sblock {id} 1 0 1")).await?, "base:oak_planks".to_string(), "and another");
 
-    t.op(&format!("sblock {id} 0 0 0 base:limestone_slab")).await?;
+    t.op(&format!("sblock {id} 0 0 0 base:limestone_slab"))
+        .await?;
     t.op("put me 0 base:water_bucket 1").await?;
     t.look_at(center);
     t.frames(3).await?;
@@ -285,7 +288,8 @@ pub async fn assembly_contact(t: T) -> R {
         .await?;
     t.fill(origin, add(origin, [0, 2, 0]), "base:ladder[north=true]")
         .await?;
-    t.set(add(origin, [0, -1, 0]), "base:cobbled_limestone").await?;
+    t.set(add(origin, [0, -1, 0]), "base:cobbled_limestone")
+        .await?;
     let id = t.op(&format!("lift {x} {y} {z} 3")).await?;
     let id: u64 = id
         .trim()
@@ -1004,7 +1008,12 @@ pub async fn skiff_blocks(t: T) -> R {
     .await?;
     t.check_eq(t.op(&sb([0, 1, -1])).await?, sa, "the limestone still rides on the flying deck");
     // A mod's write, then the player breaks the stone.
-    t.check_eq(t.op(&format!("{} base:cobbled_limestone", sb([1, 1, 1]))).await?, "1".to_string(), "a mod sets a block of it");
+    t.check_eq(
+        t.op(&format!("{} base:cobbled_limestone", sb([1, 1, 1])))
+            .await?,
+        "1".to_string(),
+        "a mod sets a block of it",
+    );
     t.check_eq(t.op(&sb([1, 1, 1])).await?, "base:cobbled_limestone".to_string(), "and reads it back");
     t.c().set_look(0.0, -60.0);
     t.secs(0.2).await?;

@@ -457,7 +457,9 @@ fn init(r: &mut Registry) {
         .replaces_with("basalt", &BASALT_TIN_ORE)
         .exposed(0.5);
     static LOD_PLAIN: Dimension = Dimension::named("lod_plain");
-    r.terrain(&LOD_PLAIN).stone("base:limestone").base_height(7.0);
+    r.terrain(&LOD_PLAIN)
+        .stone("base:limestone")
+        .base_height(7.0);
     r.dimension(&LOD_PLAIN)
         .bare()
         .height_cubes(-1, 4)
