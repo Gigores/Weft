@@ -107,6 +107,9 @@ pub static SPRUCE_DOOR: Block = Block::named("base:spruce_door");
 pub static OAK_BOARD: Block = Block::named("base:oak_board");
 pub static BIRCH_BOARD: Block = Block::named("base:birch_board");
 pub static SPRUCE_BOARD: Block = Block::named("base:spruce_board");
+pub static OAK_SEAT: Block = Block::named("base:oak_seat");
+pub static BIRCH_SEAT: Block = Block::named("base:birch_seat");
+pub static SPRUCE_SEAT: Block = Block::named("base:spruce_seat");
 
 pub static WHEEL_SMALL: Block = Block::named("base:wheel_small");
 pub static WHEEL: Block = Block::named("base:wheel");

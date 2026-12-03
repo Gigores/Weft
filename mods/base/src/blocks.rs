@@ -14,6 +14,7 @@ static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
 static FENCES: Tag = Tag::named("fence");
 static WALLS: Tag = Tag::named("wall");
 static BOARDS: Tag = Tag::named("board");
+static SEAT_ENTITY: EntityKind = EntityKind::named("seat");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 
 #[derive(PartialEq)]
@@ -589,6 +590,57 @@ fn wall<'a>(r: &'a mut Registry, name: &str) -> BlockBuilder<'a> {
         .tag(&format!("wall/{}", name))
         .tab(&crate::tabs::BUILDING)
 }
+fn seat<'a>(r: &'a mut Registry, block: &'static Block, family: &str) -> BlockBuilder<'a> {
+    let side = format!("{}_seat_side", family);
+    let planks = format!("planks_{}", family);
+    r.block(block)
+        .sound_group("wood")
+        .hardness(0.5)
+        .mined_by("axe", tool_tier::HAND)
+        .tag("seat")
+        .tag(&format!("seat/{}", family))
+        .tag(NON_FULL_BLOCK.name())
+        .sneak_use(abi::sneak_use::ALWAYS)
+        .tag("seat")
+        .tag(&format!("seat/{}", family))
+        .on_use(|u| {
+            let w = u.world();
+            let p = u.pos();
+            let player = u.player();
+            let center = [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5];
+            let seat = w
+                .entities_near(center, 0.75, Some(&SEAT_ENTITY))
+                .into_iter()
+                .find(|&id| w.riders(id).iter().all(Option::is_none))
+                .unwrap_or_else(|| w.spawn(&SEAT_ENTITY, center));
+            w.mount(player, seat)
+        })
+        .on_break(|w, b| {
+            let p = b.pos;
+            let center = [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5];
+            for id in w.entities_near(center, 0.75, Some(&SEAT_ENTITY)) {
+                for rider in w.riders(id).into_iter().flatten() {
+                    w.dismount(rider);
+                }
+                w.despawn(id);
+            }
+        })
+        .states(move |_, s| {
+            s.model_box_faces(
+                [0.0, 0.0, 0.0],
+                [16.0, 8.0, 16.0],
+                [
+                    (&side, UV_FROM_BOX),
+                    (&side, UV_FROM_BOX),
+                    (&planks, UV_FROM_BOX),
+                    ("helm_top", UV_FROM_BOX),
+                    (&side, UV_FROM_BOX),
+                    (&side, UV_FROM_BOX),
+                ],
+            )
+        })
+        .tab(&crate::tabs::BUILDING)
+}
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
     r.condition(&GRASS_COVER, |ctx| {
@@ -736,12 +788,20 @@ pub fn register(r: &mut Registry) {
         .signal_blocker()
         .mined_by("shears", tool_tier::HAND)
         .tab(&crate::tabs::NATURAL);
+    r.entity(&SEAT_ENTITY)
+        .no_egg()
+        .texture("core:player")
+        .kinematic()
+        .unpushable()
+        .size(0.1, 0.1)
+        .invulnerable()
+        .seat(Seat::at([0.0, -0.6, 0.0]).exit(Exit::nearest(1.0)));
     let forms =
         [("planks_{}", "planks"), ("carved_{}_planks", "carved_planks"), ("{}_tiles", "tiles"), ("large_{}_planks", "large_planks")];
-    for (hs, window, board_block, fence_block, wood) in [
-        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, &OAK_FENCE, "oak"),
-        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, &BIRCH_FENCE, "birch"),
-        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, &SPRUCE_FENCE, "spruce"),
+    for (hs, window, board_block, fence_block, seat_block, wood) in [
+        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, &OAK_FENCE, &OAK_SEAT, "oak"),
+        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, &BIRCH_FENCE, &BIRCH_SEAT, "birch"),
+        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, &SPRUCE_FENCE, &SPRUCE_SEAT, "spruce"),
     ] {
         for (i, h) in hs.into_iter().enumerate() {
             let mut tag = String::from(forms[i].1);
@@ -773,6 +833,7 @@ pub fn register(r: &mut Registry) {
             .on_break(|w, b| refresh_fence_low(w, b.pos))
             .tab(&crate::tabs::BUILDING);
         fence(r, fence_block, wood);
+        seat(r, seat_block, wood);
         glass(r, window)
             .tag("window")
             .tag(&format!("window/{wood}"));

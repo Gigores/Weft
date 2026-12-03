@@ -15,7 +15,7 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "stick", 4, &["#", "#"], &[('#', "#planks")]);
     r.shaped(C, "assembly_tool", 1, &["i", "s"], &[('i', "#ingots/iron"), ('s', "#stick")]);
     r.shaped(C, "thruster", 1, &["iii", "frf", "iii"], &[('i', "#ingots/iron"), ('f', "furnace"), ('r', "redstone")]);
-    r.shaped(C, "helm", 1, &[" s ", "sps", "ppp"], &[('s', "#stick"), ('p', "#planks")]);
+    r.shaped(C, "helm", 1, &[" s ", "sps", "ppp"], &[('s', "#stick"), ('p', "#ingots/iron")]);
     r.shaped(C, "music_player", 1, &["ppp", "pip", "ppp"], &[('p', "#planks"), ('i', "#ingots/iron")]);
 
     // Shapes and back, by eighths of a block with nothing lost: stairs 6, slabs 4, beams 2.
@@ -59,6 +59,7 @@ pub fn register(r: &mut Registry) {
     r.shapeless(C, "#mossy_cobblestone/{m}", 1, &["#cobblestone/{m}", "moss"], 0);
     r.shaped(C, "#bricks/{m}", 4, &["##", "##"], &[('#', "#rock/{m}")]);
     r.shaped(C, "#board/{m}", 8, &["##"], &[('#', "#planks/{m}")]);
+    r.shaped(C, "#seat/{m}", 2, &["W", "P"], &[('P', "#planks/{m}"), ('W', "wool")]);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
