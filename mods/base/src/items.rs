@@ -21,7 +21,7 @@ struct Material {
 }
 
 const MATERIALS: [Material; 6] = [
-    Material { name: "wood", level: tool_tier::WOOD, speed: 2.0, durability: 59, damage: 0.0, is_metal: false},
+    Material { name: "wood", level: tool_tier::WOOD, speed: 2.0, durability: 59, damage: 0.0, is_metal: false },
     Material { name: "stone", level: tool_tier::STONE, speed: 4.0, durability: 131, damage: 1.0, is_metal: false },
     Material { name: "copper", level: tool_tier::STONE, speed: 5.0, durability: 190, damage: 1.0, is_metal: true },
     Material { name: "iron", level: tool_tier::IRON, speed: 6.0, durability: 250, damage: 2.0, is_metal: true },
