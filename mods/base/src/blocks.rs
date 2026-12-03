@@ -876,6 +876,9 @@ pub fn register(r: &mut Registry) {
         .texture("sandstone_side")
         .top("sandstone_top")
         .bottom("sandstone_bottom")
+        .tag("rock")
+        .tag("rock/sandstone")
+        .tag("sandstone")
         .hardness(0.8)
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING);
