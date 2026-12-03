@@ -335,6 +335,8 @@ pub fn register(r: &mut Registry) {
         .drops("coal", 1)
         .tag("ores")
         .tag("ores/coal")
+        .texture("stone")
+        .layer("coal_ore")
         .tab(&crate::tabs::NATURAL);
     r.block(&IRON_ORE)
         .sound_group("stone")
@@ -343,6 +345,8 @@ pub fn register(r: &mut Registry) {
         .drops("raw_iron", 1)
         .tag("ores")
         .tag("ores/iron")
+        .texture("stone")
+        .layer("iron_ore")
         .tab(&crate::tabs::NATURAL);
     r.block(&COPPER_ORE)
         .sound_group("stone")
@@ -361,6 +365,8 @@ pub fn register(r: &mut Registry) {
         .drops("raw_gold", 1)
         .tag("ores")
         .tag("ores/gold")
+        .texture("stone")
+        .layer("gold_ore")
         .tab(&crate::tabs::NATURAL);
     r.block(&DIAMOND_ORE)
         .sound_group("stone")
@@ -369,6 +375,8 @@ pub fn register(r: &mut Registry) {
         .drops("diamond", 1)
         .tag("ores")
         .tag("ores/diamond")
+        .texture("stone")
+        .layer("diamond_ore")
         .tab(&crate::tabs::NATURAL);
 
     log(r, &OAK_LOG, "oak", false);
