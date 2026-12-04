@@ -63,7 +63,6 @@ pub static COPPER_BLOCK: Block = Block::named("base:copper_block");
 pub static GOLD_BLOCK: Block = Block::named("base:gold_block");
 pub static DIAMOND_BLOCK: Block = Block::named("base:diamond_block");
 pub static COAL_BLOCK: Block = Block::named("base:coal_block");
-pub static WOOL: Block = Block::named("base:wool");
 pub static TALL_TALL_GRASS: Block = Block::named("base:tall_tallgrass");
 pub static BUSH_STEM: Block = Block::named("base:bush_stem");
 pub static RASPBERRY_LEAVES: Block = Block::named("base:raspberry_leaves");
@@ -107,9 +106,6 @@ pub static SPRUCE_DOOR: Block = Block::named("base:spruce_door");
 pub static OAK_BOARD: Block = Block::named("base:oak_board");
 pub static BIRCH_BOARD: Block = Block::named("base:birch_board");
 pub static SPRUCE_BOARD: Block = Block::named("base:spruce_board");
-pub static OAK_SEAT: Block = Block::named("base:oak_seat");
-pub static BIRCH_SEAT: Block = Block::named("base:birch_seat");
-pub static SPRUCE_SEAT: Block = Block::named("base:spruce_seat");
 
 pub static WHEEL_SMALL: Block = Block::named("base:wheel_small");
 pub static WHEEL: Block = Block::named("base:wheel");

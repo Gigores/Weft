@@ -80,10 +80,12 @@ fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardne
 }
 
 /// Dyed blocks' colors: name, glass tint, wool tint, the light the glass takes away per channel.
-const COLORS: &[(&str, u32, u32, [u8; 3], [u8; 3])] = &[
-    ("red", 0xED3737, 0xB02E26, [0, 12, 12], [15u8, 3, 2]),
-    ("green", 0x37C837, 0x5E7C16, [12, 0, 12], [2, 15, 4]),
-    ("blue", 0x375BFF, 0x3C44AA, [12, 12, 0], [3, 6, 15]),
+pub(crate) const COLORS: &[(&str, u32, u32, [u8; 3], [u8; 3])] = &[
+//   name     glass     wool      filter        light
+    ("white", 0xEEEEEE, 0xEEEEEE, [12, 12, 12], [15u8, 15u8, 15u8]),
+    ("red",   0xED3737, 0xB02E26, [0, 12, 12],  [15u8, 3, 2]),
+    ("green", 0x37C837, 0x5E7C16, [12, 0, 12],  [2, 15, 4]),
+    ("blue",  0x375BFF, 0x3C44AA, [12, 12, 0],  [3, 6, 15]),
 ];
 
 fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool, sapling: &Block) {
@@ -590,19 +592,17 @@ fn wall<'a>(r: &'a mut Registry, name: &str) -> BlockBuilder<'a> {
         .tag(&format!("wall/{}", name))
         .tab(&crate::tabs::BUILDING)
 }
-fn seat<'a>(r: &'a mut Registry, block: &'static Block, family: &str) -> BlockBuilder<'a> {
-    let side = format!("{}_seat_side", family);
-    let planks = format!("planks_{}", family);
+fn seat<'a>(r: &'a mut Registry, block: &'static Block, color_name: &str, tint: u32) -> BlockBuilder<'a> {
+    let side = format!("seat_side seat_pillow#{tint:06x}");
+    let planks = "planks_oak";
     r.block(block)
         .sound_group("wood")
         .hardness(0.5)
         .mined_by("axe", tool_tier::HAND)
         .tag("seat")
-        .tag(&format!("seat/{}", family))
+        .tag(&format!("seat/{}", color_name))
         .tag(NON_FULL_BLOCK.name())
         .sneak_use(abi::sneak_use::ALWAYS)
-        .tag("seat")
-        .tag(&format!("seat/{}", family))
         .on_use(|u| {
             let w = u.world();
             let p = u.pos();
@@ -633,13 +633,13 @@ fn seat<'a>(r: &'a mut Registry, block: &'static Block, family: &str) -> BlockBu
                     (&side, UV_FROM_BOX),
                     (&side, UV_FROM_BOX),
                     (&planks, UV_FROM_BOX),
-                    ("helm_top", UV_FROM_BOX),
+                    (&format!("seat_top#{tint:06x}"), UV_FROM_BOX),
                     (&side, UV_FROM_BOX),
                     (&side, UV_FROM_BOX),
                 ],
             )
         })
-        .tab(&crate::tabs::BUILDING)
+        .tab(&crate::tabs::FUNCTIONAL)
 }
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
@@ -798,10 +798,10 @@ pub fn register(r: &mut Registry) {
         .seat(Seat::at([0.0, -0.6, 0.0]).exit(Exit::nearest(1.0)));
     let forms =
         [("planks_{}", "planks"), ("carved_{}_planks", "carved_planks"), ("{}_tiles", "tiles"), ("large_{}_planks", "large_planks")];
-    for (hs, window, board_block, fence_block, seat_block, wood) in [
-        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, &OAK_FENCE, &OAK_SEAT, "oak"),
-        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, &BIRCH_FENCE, &BIRCH_SEAT, "birch"),
-        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, &SPRUCE_FENCE, &SPRUCE_SEAT, "spruce"),
+    for (hs, window, board_block, fence_block, wood) in [
+        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, &OAK_FENCE, "oak"),
+        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, &BIRCH_FENCE, "birch"),
+        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, &SPRUCE_FENCE, "spruce"),
     ] {
         for (i, h) in hs.into_iter().enumerate() {
             let mut tag = String::from(forms[i].1);
@@ -833,7 +833,6 @@ pub fn register(r: &mut Registry) {
             .on_break(|w, b| refresh_fence_low(w, b.pos))
             .tab(&crate::tabs::BUILDING);
         fence(r, fence_block, wood);
-        seat(r, seat_block, wood);
         glass(r, window)
             .tag("window")
             .tag(&format!("window/{wood}"));
@@ -1060,6 +1059,7 @@ pub fn register(r: &mut Registry) {
             .tab(&crate::tabs::COLORED);
         r.block(Block::generated(format!("{name}_wool")))
             .sound_group("cloth")
+            .tag("wool")
             .tag(&format!("wool/{name}"))
             .texture("wool_white")
             .tint(wool)
@@ -1074,6 +1074,7 @@ pub fn register(r: &mut Registry) {
             .tint(glass)
             .hardness(0.3)
             .tab(&crate::tabs::COLORED);
+        seat(r, Block::generated(format!("{}_seat", name)), name, wool);
     }
     r.block(&CRAFTING_TABLE)
         .sound_group("wood")
@@ -1222,12 +1223,6 @@ pub fn register(r: &mut Registry) {
     storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);
     storage_block(r, &COPPER_BLOCK, "copper", 3.0, tool_tier::STONE);
     storage_block(r, &COAL_BLOCK, "coal", 5.0, tool_tier::WOOD);
-    r.block(&WOOL)
-        .sound_group("cloth")
-        .texture("wool_white")
-        .hardness(0.8)
-        .set(&FLAMMABLE, 30)
-        .tab(&crate::tabs::COLORED);
     r.block(&MOSS)
         .grid_placement()
         .on_sides(Facings::ALL)

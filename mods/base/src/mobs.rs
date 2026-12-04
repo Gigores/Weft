@@ -164,7 +164,7 @@ pub fn register(r: &mut Registry) {
     r.loot(&SKELETON)
         .pool(Pool::new().items("arrow", 0, 2))
         .pool(Pool::new().items("bone", 0, 2));
-    r.loot(&SHEEP).pool(Pool::new().item("wool")).pool(
+    r.loot(&SHEEP).pool(Pool::new().item("white_wool")).pool(
         Pool::new().entry(
             Entry::item("mutton")
                 .count(1, 2)

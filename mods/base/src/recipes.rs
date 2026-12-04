@@ -39,13 +39,16 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "ladder", 3, &["s s", "sss", "s s"], &[('s', "#stick")]);
     r.shaped(C, "bread", 1, &["www"], &[('w', "#crops/wheat")]);
     r.shaped(C, "paper", 3, &["sss"], &[('s', "sugar_cane")]);
-    r.shaped(C, "wool", 1, &["ss", "ss"], &[('s', "#string")]);
-    r.shaped(C, "bed", 1, &["www", "ppp"], &[('w', "wool"), ('p', "#planks")]);
+    r.shaped(C, "white_wool", 1, &["ss", "ss"], &[('s', "#string")]);
+    for color in ["green", "blue"] {
+        let dye = format!("#dyes/{color}");
+        r.shapeless(C, &format!("{color}_bed"), 1, &["red_bed", &dye], 0);
+    }
     r.shaped(C, "bucket", 1, &["i i", " i "], &[('i', "#ingots/iron")]);
     r.shaped(C, "glowstone", 1, &["ttt", "tgt", "ttt"], &[('t', "#torches"), ('g', "#glass")]);
     r.shapeless(C, "#lamps/{m}", 1, &["#glowstone", "#dyes/{m}"], 0);
     r.shapeless(C, "#stained_glass/{m}", 1, &["#glass", "#dyes/{m}"], 0);
-    r.shapeless(C, "#wool/{m}", 1, &["wool", "#dyes/{m}"], 0);
+    r.shapeless(C, "#wool/{m}", 1, &["#wool", "#dyes/{m}"], 0);
     r.shaped(C, "clay", 1, &["##", "##"], &[('#', "clay_ball")]);
     r.shaped(C, "#logs/{m}", 4, &["##", "##"], &[('#', "#wood/{m}")]);
     r.shaped(C, "#wood/{m}", 4, &["##", "##"], &[('#', "#logs/{m}")]);
@@ -59,7 +62,6 @@ pub fn register(r: &mut Registry) {
     r.shapeless(C, "#mossy_cobblestone/{m}", 1, &["#cobblestone/{m}", "moss"], 0);
     r.shaped(C, "#bricks/{m}", 4, &["##", "##"], &[('#', "#rock/{m}")]);
     r.shaped(C, "#board/{m}", 8, &["##"], &[('#', "#planks/{m}")]);
-    r.shaped(C, "#seat/{m}", 2, &["W", "P"], &[('P', "#planks/{m}"), ('W', "wool")]);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
