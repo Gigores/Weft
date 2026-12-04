@@ -2,6 +2,7 @@ use base_api::components::FoodItem as _;
 use weft_sdk::*;
 
 pub use base_api::items::*;
+use crate::blocks::COLORS;
 
 pub use base_api::{
     attributes::{ARMOR, ARMOR_TOUGHNESS},
@@ -147,6 +148,12 @@ pub fn register(r: &mut Registry) {
     for name in ["bone", "string", "sugar", "gunpowder", "feather", "arrow", "egg", "paper"] {
         r.item(Item::generated(name.into()))
             .tag(name)
+            .tab(&crate::tabs::INGREDIENTS);
+    }
+    for &(name, tint, _, _) in COLORS {
+        r.item(Item::generated(format!("{}_dye", name)))
+            .texture("dye")
+            .tint(tint)
             .tab(&crate::tabs::INGREDIENTS);
     }
 
