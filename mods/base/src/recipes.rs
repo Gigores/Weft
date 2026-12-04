@@ -91,6 +91,15 @@ pub fn register(r: &mut Registry) {
     r.shapeless(C, "pink_dye", 2, &["red_dye", "white_dye"], 0);
     r.shapeless(C, "brown_dye", 2, &["orange_dye", "black_dye"], 0);
 
+    r.shaped(C, "#wool/{m}", 8, &["###", "#@#", "###"], &[('#', "#wool"), ('@', "{m}_dye")]);
+    r.shaped(C, "#stained_glass/{m}", 8, &["###", "#@#", "###"], &[('#', "#glass"), ('@', "{m}_dye")]);
+    r.shapeless(C, "#seat/{m}", 1, &["#seat", "{m}_dye"], 0);
+    r.shaped(C, "#seat/{m}", 4, &["WW", "##"], &[('W', "#wool/{m}"), ('#', "#planks")]);
+    r.shapeless(C, "#bed/{m}", 1, &["#bed", "{m}_dye"], 0);
+    r.shaped(C, "#bed/{m}", 1, &["WWW", "###"], &[('W', "#wool/{m}"), ('#', "#planks")]);
+    r.shapeless(C, "#led/{m}", 1, &["#led", "{m}_dye"], 0);
+    r.shaped(C, "#led/{m}", 2, &[" G ", "GLG", " G "], &[('G', "#stained_glass/{m}"), ('L', "redstone_lamp")]);
+
     // A `pickaxes/<m>` or `armor_chest/<m>` item is made from `materials/<m>`.
     for (tool, pattern) in [
         ("pickaxes", &["XXX", " # ", " # "][..]),

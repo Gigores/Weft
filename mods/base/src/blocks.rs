@@ -1074,6 +1074,7 @@ pub fn register(r: &mut Registry) {
         r.block(Block::generated(format!("{name}_stained_glass")))
             .signal_blocker()
             .sound_group("glass")
+            .tag("glass")
             .tag(&format!("stained_glass/{name}"))
             .texture("stained_glass")
             .tint(glass)
@@ -1093,7 +1094,8 @@ pub fn register(r: &mut Registry) {
         let lamp = r
             .block(Block::generated(format!("{name}_led")))
             .sound_group("glass")
-            .tag(&format!("lamps/{name}"))
+            .tag("led")
+            .tag(&format!("led/{name}"))
             .signal_sink()
             .prop("power", ["off", "on"])
             .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass) } else { s.texture("lamp_white_off").tint(glass) })

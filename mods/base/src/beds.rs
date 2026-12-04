@@ -13,7 +13,7 @@ pub use base_api::components::{BED_SPAWN, BedSpawn};
 use base_api::blocks::BED;
 use crate::blocks::COLORS;
 
-static BEDS: Tag = Tag::named("beds");
+static BEDS: Tag = Tag::named("bed");
 
 value! {
     /// Lying in the bed at `bed` (its foot) since world time `since`, during night number `night`
@@ -190,12 +190,13 @@ fn bed_face(name: &str, uv: [f32; 4], tint: Option<u32>) -> String {
     }
 }
 
-fn bed(r: &mut Registry, block: &'static Block, tint: Option<u32>, drops_red: bool, tab: bool) {
-    let mut b = r
+fn bed(r: &mut Registry, block: &'static Block, tint: Option<u32>, color: &str) {
+    let b = r
         .block(block)
         .sound_group("wood")
         .facing(Facings::HORIZONTAL, Toward::Player)
-        .tag("beds")
+        .tag("bed")
+        .tag(&format!("bed/{}", color))
         // One block on two cells, its own the foot, the head away from the player.
         .states(move |p, s| {
             // What the model file of a bed says for one facing south, turned to this one; the head
@@ -219,20 +220,15 @@ fn bed(r: &mut Registry, block: &'static Block, tint: Option<u32>, drops_red: bo
         .hardness(0.2)
         .mined_by("axe", tool_tier::HAND)
         .set(&crate::items::FUEL, 300)
-        .on_use(use_bed);
-    if drops_red {
-        b = b.drops("red_bed", 1);
-    }
-    if tab {
-        b = b.tab(&crate::tabs::FUNCTIONAL);
-    }
+        .on_use(use_bed)
+        .tab(&crate::tabs::FUNCTIONAL);
     drop(b);
 }
 
 pub fn register(r: &mut Registry) {
     // bed(r, &BED, None, true, false);
     for &(name, _, tint, _) in COLORS {
-        bed(r, Block::generated(format!("{name}_bed")), Some(tint), false, true);
+        bed(r, Block::generated(format!("{name}_bed")), Some(tint), name);
     }
     r.entity_component(
         &BED_SPAWN,
