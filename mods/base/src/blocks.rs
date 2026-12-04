@@ -101,7 +101,7 @@ pub(crate) const COLORS: &[(&str, u32, u32, [u8; 3])] = &[
     ("black",      0x1D1D21, 0x1D1D21, [13, 13, 13]),
 ];
 
-fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool, sapling: &Block) {
+fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool, sapling: &Block, sapling_chance: f32) {
     let mut b = crate::leaf_decay::leaves(r.block(handle))
         .sound_group("grass")
         .texture(tex)
@@ -126,7 +126,7 @@ fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool, sapli
     table = table.pool(
         Pool::new()
             .when(no_shears.clone())
-            .when(Cond::chance(0.05))
+            .when(Cond::chance(sapling_chance))
             .item(sapling.name()),
     );
     if std::ptr::eq(handle, &OAK_LEAVES) {
@@ -145,6 +145,7 @@ fn berry_leaves(
     texture_berried: &'static str,
     item: &'static Item,
     sapling: &Block,
+    sapling_chance: f32,
 ) {
     crate::leaf_decay::leaves(r.block(handle))
         .sound_group("grass")
@@ -173,7 +174,7 @@ fn berry_leaves(
         .pool(
             Pool::new()
                 .when(!Cond::tool("#tools/shears"))
-                .when(Cond::chance(0.05))
+                .when(Cond::chance(sapling_chance))
                 .item(sapling.name()),
         );
 }
@@ -770,7 +771,7 @@ pub fn register(r: &mut Registry) {
     ore(r, &COAL_ORE, "coal", "coal", tool_tier::WOOD);
     ore(r, &IRON_ORE, "raw_iron", "iron", tool_tier::STONE);
     ore(r, &GOLD_ORE, "raw_gold", "gold", tool_tier::IRON);
-    ore(r, &COPPER_ORE, "raw_copper", "copper", tool_tier::WOOD);
+    ore(r, &COPPER_ORE, "raw_copper", "copper", tool_tier::STONE);
     ore(r, &DIAMOND_ORE, "diamond", "diamond", tool_tier::IRON);
     log(r, &OAK_LOG, "oak", LogType::Regular);
     log(r, &STRIPPED_OAK_LOG, "oak", LogType::Stripped);
@@ -853,12 +854,12 @@ pub fn register(r: &mut Registry) {
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);
     }
-    leaves(r, &OAK_LEAVES, "leaves_oak", true, &SAPLING);
-    leaves(r, &BIRCH_LEAVES, "leaves_birch", true, &BIRCH_SAPLING);
-    leaves(r, &SPRUCE_LEAVES, "leaves_spruce", true, &SPRUCE_SAPLING);
-    leaves(r, &BUSH_LEAVES, "raspberry_leaves", false, &BUSH_SAPLING);
-    berry_leaves(r, &RASPBERRY_LEAVES, "raspberry_leaves", "raspberry_leaves_berried", &crate::items::RASPBERRY, &RASPBERRY_SAPLING);
-    berry_leaves(r, &SNOWBERRY_LEAVES, "raspberry_leaves", "snowberry_leaves_berried", &crate::items::SNOWBERRY, &SNOWBERRY_SAPLING);
+    leaves(r, &OAK_LEAVES, "leaves_oak", true, &SAPLING, 0.05);
+    leaves(r, &BIRCH_LEAVES, "leaves_birch", true, &BIRCH_SAPLING, 0.05);
+    leaves(r, &SPRUCE_LEAVES, "leaves_spruce", true, &SPRUCE_SAPLING, 0.05);
+    leaves(r, &BUSH_LEAVES, "raspberry_leaves", false, &BUSH_SAPLING, 0.1);
+    berry_leaves(r, &RASPBERRY_LEAVES, "raspberry_leaves", "raspberry_leaves_berried", &crate::items::RASPBERRY, &RASPBERRY_SAPLING, 0.1);
+    berry_leaves(r, &SNOWBERRY_LEAVES, "raspberry_leaves", "snowberry_leaves_berried", &crate::items::SNOWBERRY, &SNOWBERRY_SAPLING, 0.1);
     // Vanilla numbers: water steps every 5 ticks and reaches 7 blocks, lava every 30 and 3.
     // Players swim in water; what they wear may add more (`SWIMS_IN` on an item).
     r.edit(&PLAYER).set_text(&SWIMS_IN, "#water");
