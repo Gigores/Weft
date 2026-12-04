@@ -685,3 +685,9 @@ block.base.mossy_granite_bricks_wall = Mossy Granite Bricks Wall
 block.base.granite_tiles_wall = Granite Tiles Wall
 block.base.cracked_granite_tiles_wall = Cracked Granite Tiles Wall
 block.base.mossy_granite_tiles_wall = Mossy Granite Tiles Wall
+
+item.base.stone_mortar = Mortar and Stone Pestle
+item.base.copper_mortar = Mortar and Copper Pestle
+item.base.iron_mortar = Mortar and Iron Pestle
+item.base.gold_mortar = Mortar and Gold Pestle
+item.base.diamond_mortar = Mortar and Diamond Pestle

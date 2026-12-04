@@ -645,3 +645,9 @@ block.base.mossy_granite_bricks_wall = Стена из замшелых гран
 block.base.granite_tiles_wall = Стена из гранитных брусков
 block.base.cracked_granite_tiles_wall = Стена из потрескавшихся гранитных брусков
 block.base.mossy_granite_tiles_wall = Стена из замшелых гранитных брусков
+
+item.base.stone_mortar = Ступка и каменный пестик
+item.base.copper_mortar = Ступка и медный пестик
+item.base.iron_mortar = Ступка и железный пестик
+item.base.gold_mortar = Ступка и золотой пестик
+item.base.diamond_mortar = Ступка и алмазный пестик

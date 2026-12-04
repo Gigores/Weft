@@ -189,6 +189,10 @@ pub fn register(r: &mut Registry) {
         tool(r, "axe", axe_damage, axe_speed);
         tool(r, "hoe", 1.0, hoe_speed);
         tool(r, "shears", 1.0, 1.0);
+        if m.name == "wood" { continue }
+        r.item(Item::generated(format!("{}_mortar", m.name)))
+            .durability(m.durability)
+            .tab(&crate::tabs::TOOLS);
     }
 
     // Points per piece, head to feet, as in modern.
