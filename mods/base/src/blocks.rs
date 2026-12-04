@@ -286,6 +286,7 @@ fn stone_blockset(
     if let Some(cobblestone) = cobblestone {
         stone(r, cobblestone)
             .tag("cobblestone")
+            .tag("materials/stone")
             .tag(&format!("cobblestone/{}", set_name));
         generate_shapes(r, cobblestone, true);
     }

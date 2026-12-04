@@ -217,6 +217,7 @@ pub fn register(r: &mut Registry) {
         r.item(Item::generated(format!("{}_mortar", m.name)))
             .durability(m.durability)
             .tag("mortar")
+            .tag(&format!("mortar/{}", m.name))
             .tab(&crate::tabs::TOOLS);
     }
 

@@ -111,6 +111,7 @@ pub fn register(r: &mut Registry) {
     ] {
         r.shaped(C, &format!("#{tool}/{{m}}"), 1, pattern, &[('X', "#materials/{m}"), ('#', "#stick")]);
     }
+    r.shaped(C, "#mortar/{m}", 1, &[" X ", "#X#", " # "], &[('X', "#materials/{m}"), ('#', "#rock")]);
     for (slot, pattern) in
         crate::items::ARMOR_SLOTS
             .iter()
