@@ -12,7 +12,10 @@
 //! `@p` nearest player, `@a` all players, `@e` entities, `@s` yourself, `@r` a random player, with
 //! filters like `@e[type=zombie,distance=..10,limit=3,sort=nearest]`).
 
-use crate::ui::text::{Arg, Msg};
+use crate::{
+    physics::Hit,
+    ui::text::{Arg, Msg},
+};
 use glam::DVec3;
 use weft_abi::{Callback, ModId, entry_kind as ek};
 
@@ -645,7 +648,7 @@ fn complete_selector(c: &Content, partial: &str, players: &[String]) -> Vec<Stri
     suggestions
 }
 
-pub fn complete(c: &Content, server: &[CommandDef], line: &str, players: &[String], permission: u32) -> Completion {
+pub fn complete(c: &Content, server: &[CommandDef], line: &str, players: &[String], permission: u32, target: Option<Hit>) -> Completion {
     let from = line.rfind(' ').map_or(0, |i| i + 1);
     let partial = &line[from..];
     let done: Vec<&str> = line[..from].split_whitespace().collect();
@@ -698,7 +701,21 @@ pub fn complete(c: &Content, server: &[CommandDef], line: &str, players: &[Strin
                 .map(|t| t.0.to_string())
                 .filter(|n| n.starts_with(partial))
                 .collect(),
-            Kind::Pos if partial.is_empty() || partial == "~" => vec![if within == 0 { "~ ~ ~".to_string() } else { "~".to_string() }],
+            Kind::Pos if partial.is_empty() || partial == "~" => {
+                if within == 0 {
+                    vec!["~ ~ ~".to_string()]
+                        .into_iter()
+                        .chain(
+                            target
+                                .filter(|h| h.frame == 0)
+                                .map(|h| h.block)
+                                .map(|c| format!("{} {} {}", c.x, c.y, c.z)),
+                        )
+                        .collect()
+                } else {
+                    vec!["~".to_string()]
+                }
+            }
             Kind::Pos if partial == "^" => vec![if within == 0 { "^ ^ ^".to_string() } else { "^".to_string() }],
             _ => Vec::new(),
         };

@@ -396,7 +396,7 @@ impl ChatState {
         self.selected = 0;
         self.stem = None;
         self.completion = text.strip_prefix('/').zip(client).map(|(line, c)| {
-            let mut comp = crate::commands::complete(content(), &c.server_commands, line, &c.players, c.permission);
+            let mut comp = crate::commands::complete(content(), &c.server_commands, line, &c.players, c.permission, c.target);
             comp.from += 1;
             comp
         });
