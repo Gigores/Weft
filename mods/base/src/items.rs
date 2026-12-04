@@ -51,6 +51,7 @@ pub fn register(r: &mut Registry) {
     r.item(&COAL)
         .tag("gems/coal")
         .set(&FUEL, 1600)
+        .tag("dye_source/black")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(&IRON_INGOT)
         .tag("ingots/iron")
@@ -67,16 +68,20 @@ pub fn register(r: &mut Registry) {
     // Metal ores drop raw pieces (like modern versions) that smelt into ingots.
     r.item(Item::generated("raw_iron".into()))
         .tag("raw_ores/iron")
+        .tag("dye_source/ochre")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(&RAW_COPPER)
         .tag("raw_ores/copper")
+        .tag("dye_source/orange")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(Item::generated("raw_gold".into()))
         .tag("raw_ores/gold")
+        .tag("dye_source/yellow")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(&DIAMOND)
         .tag("gems/diamond")
         .tag("materials/diamond")
+        .tag("dye_source/light_blue")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(&WHEAT_SEEDS)
         .places(&crate::blocks::WHEAT)
@@ -119,6 +124,8 @@ pub fn register(r: &mut Registry) {
             i.tag(tag);
         }
     }
+    r.tag("dye_source/brown", &["porcini"]);
+    r.tag("dye_source/orange", &["chanterelle"]);
     r.item(&TOADSTOOL)
         .set(&FOOD, Food { hunger: 1, saturation: 1.2 })
         .use_ticks(16)
@@ -126,6 +133,7 @@ pub fn register(r: &mut Registry) {
         .gives_effect(&crate::effects::NAUSEA, 1, 20.0)
         .gives_effect(&crate::effects::POISON, 1, 30.0)
         .tag("mushrooms")
+        .tag("dye_source/red")
         .tab(&crate::tabs::FOOD);
     r.item(&SNOWBERRY)
         .set(&FOOD, Food { hunger: 0, saturation: 1.2 })
@@ -133,11 +141,13 @@ pub fn register(r: &mut Registry) {
         .on_use(base_api::components::eat)
         .gives_effect(&crate::effects::NAUSEA, 1, 20.0)
         .gives_effect(&crate::effects::POISON, 1, 30.0)
+        .tag("dye_source/light_gray")
         .tab(&crate::tabs::FOOD);
     r.item(&RASPBERRY)
         .set(&FOOD, Food { hunger: 1, saturation: 1.2 })
         .use_ticks(16)
         .on_use(base_api::components::eat)
+        .tag("dye_source/red")
         .tab(&crate::tabs::FOOD);
     r.item(&DRYADS_SADDLE)
         .tag("mushrooms")
@@ -145,7 +155,14 @@ pub fn register(r: &mut Registry) {
     r.item(Item::generated("leather".into()))
         .tag("materials/leather")
         .tab(&crate::tabs::INGREDIENTS);
-    for name in ["bone", "string", "sugar", "gunpowder", "feather", "arrow", "egg", "paper"] {
+    r.item(&BONE)
+        .tag("bone")
+        .tag("dye_source/white")
+        .tab(&crate::tabs::INGREDIENTS);
+    r.item(&GUNPOWDER)
+        .tag("dye_source/gray")
+        .tab(&crate::tabs::INGREDIENTS);
+    for name in ["string", "sugar", "feather", "arrow", "egg", "paper"] {
         r.item(Item::generated(name.into()))
             .tag(name)
             .tab(&crate::tabs::INGREDIENTS);
@@ -199,6 +216,7 @@ pub fn register(r: &mut Registry) {
         if m.name == "wood" { continue }
         r.item(Item::generated(format!("{}_mortar", m.name)))
             .durability(m.durability)
+            .tag("mortar")
             .tab(&crate::tabs::TOOLS);
     }
 

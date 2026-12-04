@@ -179,8 +179,14 @@ fn berry_leaves(
         );
 }
 
-fn plant(r: &mut Registry, handle: &'static Block, tex: &str) {
-    r.block(handle)
+fn plant<'a>(r: &'a mut Registry, handle: &'static Block, tex: &str) -> BlockBuilder<'a> {
+    r.loot(handle).pool(
+        Pool::new()
+            .when(Cond::tool("#tools/shears"))
+            .item(handle.name()),
+    );
+    let b = r
+        .block(handle)
         .sound_group("grass")
         .texture(tex)
         .plant()
@@ -191,11 +197,7 @@ fn plant(r: &mut Registry, handle: &'static Block, tex: &str) {
         .random_yaw(0.0, 90.0)
         .needs_below("#plant_soil")
         .tab(&crate::tabs::NATURAL);
-    r.loot(handle).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(handle.name()),
-    );
+    b
 }
 fn stone<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
     r.block(block)
@@ -754,13 +756,13 @@ pub fn register(r: &mut Registry) {
         .signal_blocker()
         .sound_group("glass")
         .tag("ice")
-        .tag("dyes/blue")
         .hardness(0.5)
         .translucent()
         .light_opacity(2)
         .friction(0.98)
         .mined_by("pickaxe", tool_tier::HAND)
         .drops_nothing()
+        .tag("dye_source/blue")
         .tab(&crate::tabs::NATURAL);
     r.block(&OBSIDIAN)
         .immovable()
@@ -901,7 +903,7 @@ pub fn register(r: &mut Registry) {
         .below_turns_into("limestone");
 
     for (block, texture) in [(&TALL_GRASS, "tallgrass"), (&SHORT_GRASS, "short_grass"), (&BLUEGRASS, "bluegrass")] {
-        r.block(block)
+        let b = r.block(block)
             .sound_group("grass")
             .texture(texture)
             .plant()
@@ -912,6 +914,9 @@ pub fn register(r: &mut Registry) {
             .needs_below("#plant_soil")
             .tint_kind(&tints::GRASS)
             .tab(&crate::tabs::NATURAL);
+        if texture == "bluegrass" {
+            b.tag("dye_source/blue");
+        }
     }
     r.block(&TALL_TALL_GRASS)
         .sound_group("grass")
@@ -923,19 +928,23 @@ pub fn register(r: &mut Registry) {
         // .state_where("half=lower", |s| s.needs_below("#plant_6oil"))
         .tint_kind(&tints::GRASS)
         .tab(&crate::tabs::NATURAL);
-    plant(r, &DANDELION, "flower_dandelion");
-    plant(r, &ROSE, "flower_rose");
+    plant(r, &DANDELION, "flower_dandelion")
+        .tag("dye_source/yellow");
+    plant(r, &ROSE, "flower_rose")
+        .tag("dye_source/red");
     for color in ["orange", "pink", "purple", "red", "white", "yellow"] {
         let name = format!("tulip_{color}");
-        plant(r, Block::generated(name.clone()), name.as_str());
+        plant(r, Block::generated(name.clone()), name.as_str())
+            .tag(&format!("dye_source/{}", color));
     }
-    for (block, name) in [(&INULA, "inula"), (&VERBASCUM, "verbascum"), (&LAVENDER, "lavender")] {
+    for (block, name, color) in [(&INULA, "inula", "yellow"), (&VERBASCUM, "verbascum", "yellow"), (&LAVENDER, "lavender", "purple")] {
         r.block(block)
             .sound_group("grass")
             .tall_plant(&format!("{}_bottom", name), &format!("{}_top", name))
             .replaceable()
             .needs_below("#plant_soil")
             .item_texture(name)
+            .tag(&format!("dye_source/{}", color))
             .tab(&crate::tabs::NATURAL);
         r.loot(block).pool(
             Pool::new()
@@ -1030,6 +1039,7 @@ pub fn register(r: &mut Registry) {
         .hazard(Hazard::touch(1.0, &PRICKED))
         .grows(270.0, 0)
         .on_grow(|e| grow_column(e, &CACTUS))
+        .tag("dye_source/green")
         .tab(&crate::tabs::NATURAL);
     r.block(&WHEAT)
         .sound_group("grass")
@@ -1248,6 +1258,7 @@ pub fn register(r: &mut Registry) {
         .shares_cell_with("#water")
         .hardness(0.1)
         .signal_blocker()
+        .tag("dye_source/dark_green")
         .tab(&crate::tabs::NATURAL);
     for (block, texture, item) in [
         (&PORCINI_MUSHROOM, "porcini_mushroom", "porcini"),
@@ -1307,6 +1318,7 @@ pub fn register(r: &mut Registry) {
         .tint_kind(&tints::GRASS)
         .tab(&crate::tabs::NATURAL)
         .not_solid()
+        .tag("dye_source/green")
         .hitbox([2.0, 0.0, 2.0], [14.0, 16.0, 14.0]);
     let shears = Cond::tool("#tools/shears");
     for (grass, chance) in
@@ -1325,8 +1337,6 @@ pub fn register(r: &mut Registry) {
     // What may grow or stand where, from the common `dirt` and `sand` tags like modern vanilla:
     // a mod's sand tagged `sand` gets cactus and sugar cane, in the world and from players.
     r.tag("plant_soil", &["#dirt"]);
-    r.tag("dyes/red", &["rose"]);
-    r.tag("dyes/green", &["cactus"]);
     r.tag("torches", &["torch"]);
     r.tag("furnaces", &["furnace"]);
     r.tag("crafting_tables", &["crafting_table"]);

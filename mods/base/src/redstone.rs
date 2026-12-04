@@ -48,6 +48,7 @@ pub fn register(r: &mut Registry) {
         .item_texture("redstone")
         .sound_group("stone")
         .tag("dusts/redstone")
+        .tag("dye_source/red")
         .tab(&crate::tabs::REDSTONE);
 
     r.block(&REDSTONE_ORE)

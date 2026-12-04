@@ -4,6 +4,7 @@
 use weft_sdk::*;
 
 pub use base_api::recipes::{CRAFTING, SMELTING};
+use crate::blocks::COLORS;
 const C: &RecipeKind = &CRAFTING;
 const S: &RecipeKind = &SMELTING;
 
@@ -40,15 +41,8 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "bread", 1, &["www"], &[('w', "#crops/wheat")]);
     r.shaped(C, "paper", 3, &["sss"], &[('s', "sugar_cane")]);
     r.shaped(C, "white_wool", 1, &["ss", "ss"], &[('s', "#string")]);
-    for color in ["green", "blue"] {
-        let dye = format!("#dyes/{color}");
-        r.shapeless(C, &format!("{color}_bed"), 1, &["red_bed", &dye], 0);
-    }
     r.shaped(C, "bucket", 1, &["i i", " i "], &[('i', "#ingots/iron")]);
     r.shaped(C, "glowstone", 1, &["ttt", "tgt", "ttt"], &[('t', "#torches"), ('g', "#glass")]);
-    r.shapeless(C, "#lamps/{m}", 1, &["#glowstone", "#dyes/{m}"], 0);
-    r.shapeless(C, "#stained_glass/{m}", 1, &["#glass", "#dyes/{m}"], 0);
-    r.shapeless(C, "#wool/{m}", 1, &["#wool", "#dyes/{m}"], 0);
     r.shaped(C, "clay", 1, &["##", "##"], &[('#', "clay_ball")]);
     r.shaped(C, "#logs/{m}", 4, &["##", "##"], &[('#', "#wood/{m}")]);
     r.shaped(C, "#wood/{m}", 4, &["##", "##"], &[('#', "#logs/{m}")]);
@@ -77,6 +71,25 @@ pub fn register(r: &mut Registry) {
     r.shapeless(S, "cooked_dryads_saddle", 1, &["dryads_saddle"], 200);
     r.shaped(C, "#fence/{m}", 6, &["/#/", "/#/"], &[('#', "#stripped_logs/{m}"), ('/', "stick")]);
     r.shaped(C, "#wall/{m}", 6, &["###", "###"], &[('#', "#wall_of/{m}")]);
+
+    for &(name, _, _, _) in COLORS {
+        if name == "dark_gray" { continue }
+        r.shapeless(C,
+            &format!("{}_dye", name), 1,
+            &["#mortar", &format!("#dye_source/{}", name)],
+        0).wear(0, 1);
+    }
+    r.shapeless(C, "gray_dye", 2, &["white_dye", "black_dye"], 0);
+    r.shapeless(C, "light_gray_dye", 2, &["white_dye", "gray_dye"], 0);
+    r.shapeless(C, "dark_gray_dye", 2, &["gray_dye", "black_dye"], 0);
+    r.shapeless(C, "light_blue_dye", 2, &["blue_dye", "white_dye"], 0);
+    r.shapeless(C, "dark_green_dye", 2, &["green_dye", "black_dye"], 0);
+    r.shapeless(C, "ochre_dye", 2, &["yellow_dye", "brown_dye"], 0);
+    r.shapeless(C, "orange_dye", 2, &["red_dye", "yellow_dye"], 0);
+    r.shapeless(C, "green_dye", 2, &["yellow_dye", "blue_dye"], 0);
+    r.shapeless(C, "purple_dye", 2, &["red_dye", "blue_dye"], 0);
+    r.shapeless(C, "pink_dye", 2, &["red_dye", "white_dye"], 0);
+    r.shapeless(C, "brown_dye", 2, &["orange_dye", "black_dye"], 0);
 
     // A `pickaxes/<m>` or `armor_chest/<m>` item is made from `materials/<m>`.
     for (tool, pattern) in [
