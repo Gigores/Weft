@@ -79,13 +79,26 @@ fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardne
         .tab(&crate::tabs::BUILDING);
 }
 
-/// Dyed blocks' colors: name, glass tint, wool tint, the light the glass takes away per channel.
-pub(crate) const COLORS: &[(&str, u32, u32, [u8; 3], [u8; 3])] = &[
-//   name     glass     wool      filter        light
-    ("white", 0xEEEEEE, 0xEEEEEE, [12, 12, 12], [15u8, 15u8, 15u8]),
-    ("red",   0xED3737, 0xB02E26, [0, 12, 12],  [15u8, 3, 2]),
-    ("green", 0x37C837, 0x5E7C16, [12, 0, 12],  [2, 15, 4]),
-    ("blue",  0x375BFF, 0x3C44AA, [12, 12, 0],  [3, 6, 15]),
+/// Dyed blocks' colors: name, glass tint, wool tint, the light the glass takes away per channel,
+/// and the light a lamp of it gives (only the colors that have one).
+pub(crate) const COLORS: &[(&str, u32, u32, [u8; 3])] = &[
+//   name          glass     wool      filter
+    ("white",      0xF9FFFE, 0xE9ECEC, [1, 1, 1]),
+    ("yellow",     0xFCF305, 0xF8C627, [0, 1, 15]),
+    ("orange",     0xFF8000, 0xF07613, [0, 7, 15]),
+    ("red",        0xED3737, 0xB02E26, [0, 12, 12]),
+    ("pink",       0xF228A4, 0xF38BAA, [1, 13, 5]),
+    ("purple",     0x8A2BE2, 0x8932B8, [7, 12, 2]),
+    ("blue",       0x375BFF, 0x3C44AA, [12, 12, 0]),
+    ("light_blue", 0x02ABEA, 0x3AB3DA, [15, 5, 1]),
+    ("green",      0x37C837, 0x5E7C16, [12, 0, 12]),
+    ("dark_green", 0x17A817, 0x3E4C06, [14, 5, 14]),
+    ("brown",      0x8B5A2B, 0x835432, [7, 10, 12]),
+    ("ochre",      0xC49A3A, 0xB08A2E, [3, 6, 12]),
+    ("light_gray", 0xC6C6C6, 0x9D9D97, [3, 3, 3]),
+    ("gray",       0x8A8A8A, 0x6B6B6B, [7, 7, 7]),
+    ("dark_gray",  0x4A4A4A, 0x3A3A3A, [11, 11, 11]),
+    ("black",      0x1D1D21, 0x1D1D21, [13, 13, 13]),
 ];
 
 fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool, sapling: &Block) {
@@ -1046,7 +1059,7 @@ pub fn register(r: &mut Registry) {
 
     glass(r, &GLASS).tag("glass");
     // Every color of glass and wool is one white picture tinted: a color more is a line here.
-    for &(name, glass, wool, filter, light) in COLORS {
+    for &(name, glass, wool, filter) in COLORS {
         r.block(Block::generated(format!("{name}_stained_glass")))
             .signal_blocker()
             .sound_group("glass")
@@ -1066,14 +1079,18 @@ pub fn register(r: &mut Registry) {
             .hardness(0.8)
             .set(&FLAMMABLE, 30)
             .tab(&crate::tabs::COLORED);
-        r.block(Block::generated(format!("{name}_lamp")))
+        let lamp = r
+            .block(Block::generated(format!("{name}_led")))
             .sound_group("glass")
             .tag(&format!("lamps/{name}"))
+            .signal_sink()
+            .prop("power", ["off", "on"])
+            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass) } else { s.texture("lamp_white_off").tint(glass) })
             .texture(&format!("lamp_white"))
-            .light_rgb(light[0], light[1], light[2])
             .tint(glass)
             .hardness(0.3)
             .tab(&crate::tabs::COLORED);
+        drop(lamp);
         seat(r, Block::generated(format!("{}_seat", name)), name, wool);
     }
     r.block(&CRAFTING_TABLE)

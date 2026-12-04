@@ -231,7 +231,7 @@ fn bed(r: &mut Registry, block: &'static Block, tint: Option<u32>, drops_red: bo
 
 pub fn register(r: &mut Registry) {
     // bed(r, &BED, None, true, false);
-    for &(name, tint, _, _, _) in COLORS {
+    for &(name, _, tint, _) in COLORS {
         bed(r, Block::generated(format!("{name}_bed")), Some(tint), false, true);
     }
     r.entity_component(
