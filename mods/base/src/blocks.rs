@@ -823,6 +823,131 @@ pub fn register(r: &mut Registry) {
         .hardness(50.0)
         .mined_by("pickaxe", tool_tier::DIAMOND)
         .tab(&crate::tabs::NATURAL);
+    r.block(&CHAIN)
+        .sound_group("stone")
+        .texture("chain1")
+        .cutout()
+        .hardness(0.5)
+        .not_solid()
+        .hitbox([6.0, 0.0, 6.0], [10.0, 16.0, 10.0])
+        .model_box_faces(
+            [0.0, 0.0, 8.0],
+            [16.0, 16.0, 8.0],
+            [
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("chain1", [0.0, 0.0, 16.0, 16.0]),
+                ("chain1", [0.0, 0.0, 16.0, 16.0]),
+            ],
+        )
+        .unshaded()
+        .tilted([8.0, 0.0, 8.0], Dir::Up, 45.0)
+        .model_box_faces(
+            [0.0, 0.0, 8.0],
+            [16.0, 16.0, 8.0],
+            [
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("chain2", [0.0, 0.0, 16.0, 16.0]),
+                ("chain2", [0.0, 0.0, 16.0, 16.0]),
+            ],
+        )
+        .unshaded()
+        .tilted([8.0, 0.0, 8.0], Dir::Up, -45.0)
+        .item_sprite(Dir::North)
+        .tag("chain")
+        .rule(
+            Rule::neighbor()
+                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                .breaks(),
+        )
+        .tab(&crate::tabs::BUILDING);
+    fn lantern_chain(body: State) -> State {
+        body
+            .model_box_faces(
+                [6.0, 11.0, 8.0],
+                [10.0, 16.0, 8.0],
+                chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]),
+            )
+            .unshaded()
+            .tilted([8.0, 12.0, 8.0], Dir::Up, 45.0)
+            .model_box_faces(
+                [6.0, 11.0, 8.0],
+                [10.0, 16.0, 8.0],
+                chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]),
+            )
+            .unshaded()
+            .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
+            .hitbox([6.0, 11.0, 6.0], [10.0, 16.0, 10.0])
+    }
+    fn iron_faces() -> [(&'static str, [f32; 4]); 6] {
+        const Y: f32 = 9.0;
+        [
+            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
+            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
+            ("iron_block", [5.0, Y, 10.0, 15.0]),
+            ("iron_block", [5.0, Y, 10.0, 15.0]),
+            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
+            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
+        ]
+    }
+    fn lantern_faces() -> [(&'static str, [f32; 4]); 6] {
+        let side = ("lantern_side", [4.0, 3.0, 12.0, 14.0]);
+        let metal = ("lantern_bottom", [4.0, 4.0, 12.0, 12.0]);
+        [side, side, metal, metal, side, side]
+    }
+    fn lantern_bars_faces() -> [(&'static str, [f32; 4]); 6] {
+        let side = ("lantern_bars", [4.0, 3.0, 12.0, 14.0]);
+        let metal = ("lantern_bars_bottom", [4.0, 4.0, 12.0, 12.0]);
+        [side, side, metal, metal, side, side]
+    }
+    r.block(&LANTERN)
+        .sound_group("stone")
+        .cutout()
+        .hardness(0.5)
+        .light_rgb(15, 14, 13)
+        // Solid for the player, but walls and fences do not join to a light fixture.
+        .tag(NON_FULL_BLOCK.name())
+        .facing(Facings::HORIZONTAL, Toward::Face)
+        .prop("mount", ["floor", "ceiling", "wall"])
+        .placement(|place, props| {
+            props.set(
+                "mount",
+                match place.face() {
+                    Dir::Up => "floor",
+                    Dir::Down => "ceiling",
+                    _ => "wall",
+                },
+            );
+        })
+        .hitbox([3.0, 0.0, 3.0], [13.0, 11.0, 13.0])
+        .states(|p, s| {
+            let body = s
+                .model_box_faces([4.0, 0.0, 4.0], [12.0, 11.0, 12.0], lantern_faces())
+                .model_box_faces([3.0, 0.0, 3.0], [13.0, 11.0, 13.0], lantern_bars_faces());
+            if p.is("mount", "wall") {
+                // The pole is written toward the south; facing turns it to the clicked side. A
+                // wall mount hangs on that pole, not on a chain.
+                lantern_chain(body)
+                    .hitbox([6.0, 14.0, 6.0], [10.0, 16.0, 16.0])
+                    .model_box_faces([6.0, 14.0, 6.0], [10.0, 16.0, 16.0], iron_faces())
+                    .needs(Dir::South, "")
+            } else if p.is("mount", "ceiling") {
+                lantern_chain(body)
+                    .rule(
+                            Rule::neighbor()
+                                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                                .breaks(),
+                        )
+            } else {
+                body.needs_below("")
+            }
+        })
+        .tab(&crate::tabs::BUILDING);
     ore(r, &COAL_ORE, "coal", "coal", tool_tier::WOOD);
     ore(r, &IRON_ORE, "raw_iron", "iron", tool_tier::STONE);
     ore(r, &GOLD_ORE, "raw_gold", "gold", tool_tier::IRON);
@@ -1377,131 +1502,6 @@ pub fn register(r: &mut Registry) {
         .not_solid()
         .tag("dye_source/green")
         .hitbox([2.0, 0.0, 2.0], [14.0, 16.0, 14.0]);
-    r.block(&CHAIN)
-        .sound_group("stone")
-        .texture("chain1")
-        .cutout()
-        .hardness(0.5)
-        .not_solid()
-        .hitbox([6.0, 0.0, 6.0], [10.0, 16.0, 10.0])
-        .model_box_faces(
-            [0.0, 0.0, 8.0],
-            [16.0, 16.0, 8.0],
-            [
-                ("", UV_NO_FACE),
-                ("", UV_NO_FACE),
-                ("", UV_NO_FACE),
-                ("", UV_NO_FACE),
-                ("chain1", [0.0, 0.0, 16.0, 16.0]),
-                ("chain1", [0.0, 0.0, 16.0, 16.0]),
-            ],
-        )
-        .unshaded()
-        .tilted([8.0, 0.0, 8.0], Dir::Up, 45.0)
-        .model_box_faces(
-            [0.0, 0.0, 8.0],
-            [16.0, 16.0, 8.0],
-            [
-                ("", UV_NO_FACE),
-                ("", UV_NO_FACE),
-                ("", UV_NO_FACE),
-                ("", UV_NO_FACE),
-                ("chain2", [0.0, 0.0, 16.0, 16.0]),
-                ("chain2", [0.0, 0.0, 16.0, 16.0]),
-            ],
-        )
-        .unshaded()
-        .tilted([8.0, 0.0, 8.0], Dir::Up, -45.0)
-        .item_sprite(Dir::North)
-        .tag("chain")
-        .rule(
-            Rule::neighbor()
-                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
-                .breaks(),
-        )
-        .tab(&crate::tabs::BUILDING);
-    fn lantern_chain(body: State) -> State {
-        body
-            .model_box_faces(
-                [6.0, 11.0, 8.0],
-                [10.0, 16.0, 8.0],
-                chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]),
-            )
-            .unshaded()
-            .tilted([8.0, 12.0, 8.0], Dir::Up, 45.0)
-            .model_box_faces(
-                [6.0, 11.0, 8.0],
-                [10.0, 16.0, 8.0],
-                chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]),
-            )
-            .unshaded()
-            .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
-            .hitbox([6.0, 11.0, 6.0], [10.0, 16.0, 10.0])
-    }
-    fn iron_faces() -> [(&'static str, [f32; 4]); 6] {
-        const Y: f32 = 9.0;
-        [
-            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
-            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
-            ("iron_block", [5.0, Y, 10.0, 15.0]),
-            ("iron_block", [5.0, Y, 10.0, 15.0]),
-            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
-            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
-        ]
-    }
-    fn lantern_faces() -> [(&'static str, [f32; 4]); 6] {
-        let side = ("lantern_side", [4.0, 3.0, 12.0, 14.0]);
-        let metal = ("lantern_bottom", [4.0, 4.0, 12.0, 12.0]);
-        [side, side, metal, metal, side, side]
-    }
-    fn lantern_bars_faces() -> [(&'static str, [f32; 4]); 6] {
-        let side = ("lantern_bars", [4.0, 3.0, 12.0, 14.0]);
-        let metal = ("lantern_bars_bottom", [4.0, 4.0, 12.0, 12.0]);
-        [side, side, metal, metal, side, side]
-    }
-    r.block(&LANTERN)
-        .sound_group("stone")
-        .cutout()
-        .hardness(0.5)
-        .light(15)
-        // Solid for the player, but walls and fences do not join to a light fixture.
-        .tag(NON_FULL_BLOCK.name())
-        .facing(Facings::HORIZONTAL, Toward::Face)
-        .prop("mount", ["floor", "ceiling", "wall"])
-        .placement(|place, props| {
-            props.set(
-                "mount",
-                match place.face() {
-                    Dir::Up => "floor",
-                    Dir::Down => "ceiling",
-                    _ => "wall",
-                },
-            );
-        })
-        .hitbox([3.0, 0.0, 3.0], [13.0, 11.0, 13.0])
-        .states(|p, s| {
-            let body = s
-                .model_box_faces([4.0, 0.0, 4.0], [12.0, 11.0, 12.0], lantern_faces())
-                .model_box_faces([3.0, 0.0, 3.0], [13.0, 11.0, 13.0], lantern_bars_faces());
-            if p.is("mount", "wall") {
-                // The pole is written toward the south; facing turns it to the clicked side. A
-                // wall mount hangs on that pole, not on a chain.
-                lantern_chain(body)
-                    .hitbox([6.0, 14.0, 6.0], [10.0, 16.0, 16.0])
-                    .model_box_faces([6.0, 14.0, 6.0], [10.0, 16.0, 16.0], iron_faces())
-                    .needs(Dir::South, "")
-            } else if p.is("mount", "ceiling") {
-                lantern_chain(body)
-                    .rule(
-                            Rule::neighbor()
-                                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
-                                .breaks(),
-                        )
-            } else {
-                body.needs_below("")
-            }
-        })
-        .tab(&crate::tabs::BUILDING);
     let shears = Cond::tool("#tools/shears");
     for (grass, chance) in
         [(&TALL_GRASS, 0.125), (&SHORT_GRASS, 0.125), (&BLUEGRASS, 0.125), (&CLOVER, 0.125), (&FERN, 0.125), (&TALL_TALL_GRASS, 0.25)]
