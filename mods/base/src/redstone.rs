@@ -58,7 +58,7 @@ pub fn register(r: &mut Registry) {
         .drops("redstone", 4)
         .tag("ores")
         .tag("ores/redstone")
-        .texture("stone")
+        .texture("limestone")
         .layer("redstone_ore")
         .tab(&crate::tabs::NATURAL);
 
