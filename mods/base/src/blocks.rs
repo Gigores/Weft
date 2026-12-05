@@ -181,6 +181,25 @@ fn berry_leaves(
         );
 }
 
+/// A lantern's box: glass sides and metal top and bottom, with the pictures' spare margins cropped.
+fn lantern_faces() -> [(&'static str, [f32; 4]); 6] {
+    let side = ("lantern_side", [3.0, 2.0, 13.0, 14.0]);
+    let metal = ("lantern_bottom", [3.0, 3.0, 13.0, 13.0]);
+    [side, side, metal, metal, side, side]
+}
+
+/// One plane of the chain that hangs a lantern from the cell above.
+fn chain_segment_faces(tex: &'static str, uv: [f32; 4]) -> [(&'static str, [f32; 4]); 6] {
+    [
+        ("", UV_NO_FACE),
+        ("", UV_NO_FACE),
+        ("", UV_NO_FACE),
+        ("", UV_NO_FACE),
+        (tex, uv),
+        (tex, uv),
+    ]
+}
+
 fn plant<'a>(r: &'a mut Registry, handle: &'static Block, tex: &str) -> BlockBuilder<'a> {
     r.loot(handle).pool(
         Pool::new()
@@ -1367,6 +1386,46 @@ pub fn register(r: &mut Registry) {
                 .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
                 .breaks(),
         )
+        .tab(&crate::tabs::BUILDING);
+    r.block(&LANTERN)
+        .sound_group("stone")
+        .cutout()
+        .hardness(0.5)
+        .light(15)
+        .not_solid()
+        .grid_placement()
+        .prop("hanging", ["false", "true"])
+        .placement(|place, props| {
+            props.set("hanging", if place.face() == Dir::Down { "true" } else { "false" });
+        })
+        .hitbox([3.0, 0.0, 3.0], [13.0, 12.0, 13.0])
+        .states(|p, s| {
+            let body = s.model_box_faces([3.0, 0.0, 3.0], [13.0, 12.0, 13.0], lantern_faces());
+            if p.is("hanging", "true") {
+                body.hitbox([6.0, 12.0, 6.0], [10.0, 16.0, 10.0])
+                    .rule(
+                        Rule::neighbor()
+                            .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                            .breaks(),
+                    )
+                    .model_box_faces(
+                        [6.0, 12.0, 8.0],
+                        [10.0, 16.0, 8.0],
+                        chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]),
+                    )
+                    .unshaded()
+                    .tilted([8.0, 12.0, 8.0], Dir::Up, 45.0)
+                    .model_box_faces(
+                        [6.0, 12.0, 8.0],
+                        [10.0, 16.0, 8.0],
+                        chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]),
+                    )
+                    .unshaded()
+                    .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
+            } else {
+                body.needs_below("")
+            }
+        })
         .tab(&crate::tabs::BUILDING);
     let shears = Cond::tool("#tools/shears");
     for (grass, chance) in
