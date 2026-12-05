@@ -154,6 +154,13 @@ pub fn place_strata(g: &mut Gen) {
                     blocks[b] = host[i];
                 }
             }
+            let top = col.height - oy;
+            if snows(col.biome) && col.height >= SEA && (0..16).contains(&top) {
+                let b = (top as usize * 16 + z) * 16 + x;
+                if stone_block(blocks[b]) {
+                    blocks[b] = SNOW.id();
+                }
+            }
         }
     }
     if !lava.is_empty() {
