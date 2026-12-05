@@ -3452,6 +3452,9 @@ impl Gen {
         let c = self.args.cube;
         [c.x * 16, c.y * 16, c.z * 16].into()
     }
+    pub fn peek(&self) -> &[u32; 4096] {
+        unsafe { &*(self.args.blocks as *const [u32; 4096]) }
+    }
     pub fn blocks(&mut self) -> &mut [u32; 4096] {
         if !self.args.written.is_null() {
             unsafe { std::slice::from_raw_parts_mut(self.args.written, 64).fill(u64::MAX) };
