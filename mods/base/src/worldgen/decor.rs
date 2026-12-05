@@ -5,6 +5,52 @@ use weft_sdk::*;
 use base_api::consts::*;
 use base_api::tree_kind::*;
 
+const COVER: i32 = 32;
+const MARBLE_BAND: i32 = 12;
+
+fn stone_of(y: i32, surface: i32) -> u32 {
+    let at = surface - y;
+    if at >= COVER + MARBLE_BAND {
+        return GRANITE.id();
+    }
+    if at >= COVER {
+        return MARBLE.id();
+    }
+    LIMESTONE.id()
+}
+
+pub fn place_strata(g: &mut Gen) {
+    let Some(&cols) = g.columns() else { return };
+    let BlockPos { y: oy, .. } = g.origin();
+    let max_h = cols.iter().map(|c| c.height).max().unwrap_or(i32::MIN);
+    if oy > max_h {
+        return;
+    }
+    let lime = LIMESTONE.id();
+    let blocks = g.blocks();
+    for z in 0..16usize {
+        for x in 0..16usize {
+            let col = cols[z * 16 + x];
+            if oy > col.height {
+                continue;
+            }
+            for y in 0..16usize {
+                let wy = oy + y as i32;
+                if wy > col.height {
+                    break;
+                }
+                let b = (y * 16 + z) * 16 + x;
+                if blocks[b] == lime {
+                    let rock = stone_of(wy, col.height);
+                    if rock != lime {
+                        blocks[b] = rock;
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn plant_at(seed: u64, surface: BlockPos, biome: u32, ground: u32) -> u32 {
     if surface.y < SEA || FROZEN.on_biome(biome) || !PLANT_SOIL.on_block(ground) {
         return 0;

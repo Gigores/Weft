@@ -608,6 +608,7 @@ pub fn register(r: &mut Registry) {
         });
 
     r.decoration(decorate).surface_cover(plant_at);
+    r.decoration(place_strata).named("strata");
 }
 
 static FUNGI_SITES: Feature = Feature::named("fungis");
