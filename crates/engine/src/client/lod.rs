@@ -205,7 +205,7 @@ impl TileTerrain {
             .as_ref()
             .expect("LOD terrain description");
         let strata = self.description.get(crate::gpu_layout::terrain::d::STRATA as usize).copied().unwrap_or(-1);
-        let strata_blocks: Vec<u32> = [0, 1, 2, 21].into_iter().filter_map(|i| {
+        let strata_blocks: Vec<u32> = [0, 1, 2, 20].into_iter().filter_map(|i| {
             let b = self.description.get((strata.max(0) as usize) + i).copied().unwrap_or(-1);
             (strata >= 0 && b >= 0).then_some(b as u32)
         }).collect();

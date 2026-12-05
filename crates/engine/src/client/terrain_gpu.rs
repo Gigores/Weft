@@ -164,7 +164,6 @@ fn strata_record(c: &Content, seed: u64) -> Option<Vec<i32>> {
         seed(salt::CLIMB),
         seed(salt::WORN),
         biome("beach"),
-        seed(0x0C70),
         biome("mountains"),
         biome("highlands"),
         biome("peaks"),

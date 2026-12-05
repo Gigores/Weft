@@ -63,20 +63,19 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
     let shield = strata_fbm(desc[o + 10u], x, z, 2400);
     let sea = select(63, desc[D_SEA], desc[D_HAS_SEA] != 0);
     let worn = strata_fbm(desc[o + 11u], x, z, 640);
-    let uplift = biome == desc[o + 14u] || biome == desc[o + 15u] || biome == desc[o + 16u] || biome == desc[o + 17u];
-    let snows = biome == desc[o + 17u] || biome == desc[o + 19u];
+    let uplift = biome == desc[o + 13u] || biome == desc[o + 14u] || biome == desc[o + 15u] || biome == desc[o + 16u];
+    let snows = biome == desc[o + 16u] || biome == desc[o + 18u];
     var extra = strata_climb(shield);
     if uplift {
-        extra = max(extra, strata_climb(strata_fbm(desc[o + 20u], x, z, 2200)));
+        extra = max(extra, strata_climb(strata_fbm(desc[o + 19u], x, z, 2200)));
     }
     let cut = clamp(worn / 280, -4, 4) + extra;
-    let deep = biome == desc[o + 22u] && y <= sea - 8 + clamp(worn / 400, -6, 6);
-    let sanded = cut < 32 && !uplift && !snows && !deep && (biome == desc[o + 18u] || biome == desc[o + 12u]);
-    let outcrop = false;
-    let exposed = biome == desc[o + 22u] && y < sea && strata_fbm(desc[o + 23u], x, z, 700) > 400;
+    let deep = biome == desc[o + 21u] && y <= sea - 8 + clamp(worn / 400, -6, 6);
+    let sanded = cut < 32 && !uplift && !snows && !deep && (biome == desc[o + 17u] || biome == desc[o + 12u]);
+    let exposed = biome == desc[o + 21u] && y < sea && strata_fbm(desc[o + 22u], x, z, 700) > 400;
     var host = desc[D_STONE];
     if deep {
-        host = desc[o + 21u];
+        host = desc[o + 20u];
     } else if cut >= 44 {
         host = desc[o];
     } else if cut >= 32 {
@@ -86,7 +85,7 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
     }
     var t = top;
     var u = under;
-    if t == desc[D_STONE] || ((outcrop || exposed) && strata_soil(o, t)) {
+    if t == desc[D_STONE] || (exposed && strata_soil(o, t)) {
         t = host;
     }
     if u == desc[D_STONE] || strata_soil(o, u) || u == desc[o + 3u] || u == desc[o + 6u] {

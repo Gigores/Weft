@@ -198,12 +198,7 @@ pub mod terrain {
             LAVA_FROM = 7, LAVA_TO = 8, FIELDS = 9, FEATURES = 10, RULES = 11, CAVE_BIOMES = 12,
             /// The noise seeds, in `SEEDS` order.
             SEEDS = 13,
-            FIELD_OFF = 18, FEAT_OFF = 19, RULE_OFF = 20, CAVE_OFF = 21,
-            /// Word index of the strata record, or -1. The record is the surface rocks
-            /// (granite, marble, sandstone, snow), the soil they replace, four noise seeds,
-            /// then the mountain, highland, peak, snowy peak, desert and snowy plains biomes,
-            /// the orogen seed, the basalt block, the ocean biome and the seabed seed.
-            STRATA = 22,
+            FIELD_OFF = 18, FEAT_OFF = 19, RULE_OFF = 20, CAVE_OFF = 21, STRATA = 22,
             /// The header's length.
             LEN = 23,
         }
