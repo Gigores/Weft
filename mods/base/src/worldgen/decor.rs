@@ -54,6 +54,10 @@ fn cover(block: u32) -> bool {
     GRASS.is(block) || DIRT.is(block) || COARSE_DIRT.is(block) || SAND.is(block) || GRAVEL.is(block)
 }
 
+fn stone_block(block: u32) -> bool {
+    LIMESTONE.is(block) || GRANITE.is(block) || MARBLE.is(block) || SANDSTONE.is(block) || BASALT.is(block)
+}
+
 fn under_soil(surface: i32, mut read: impl FnMut(i32) -> u32) -> i32 {
     let mut y = surface;
     for _ in 0..6 {
@@ -110,6 +114,7 @@ pub fn place_strata(g: &mut Gen) {
             host[i] = stone_of(&plan[i], y, col.height);
         }
     }
+    let lava = lava_near(g, ox, oy, oz);
     let blocks = g.blocks();
     for z in 0..16usize {
         for x in 0..16usize {
@@ -132,6 +137,52 @@ pub fn place_strata(g: &mut Gen) {
                     }
                 } else if layer.outcrop && wy > col.height - 4 && cover(blocks[b]) {
                     blocks[b] = host[i];
+                }
+            }
+        }
+    }
+    if !lava.is_empty() {
+        basalt_shell(blocks, &lava);
+    }
+}
+
+fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
+    if oy >= 11 {
+        return Vec::new();
+    }
+    let lava = LAVA.id();
+    let (y_lo, y_hi) = (oy - 2, oy + 17);
+    let mut cells = Vec::new();
+    for band in fixed::div_floor(y_lo, 64).0..=fixed::div_floor(y_hi, 64).0 {
+        let h = fixed::hash(fixed::seed32(g.seed(), fixed::salt::LAVA), 0, band, 0);
+        if h & 1 == 0 {
+            continue;
+        }
+        let level = band * 64 + 16 + ((h >> 8) % 32) as i32;
+        for wy in (level - 6).max(y_lo)..=(level + 1).min(y_hi) {
+            for z in -2..18 {
+                for x in -2..18 {
+                    if g.read([ox + x, wy, oz + z]) == lava {
+                        cells.push((x, wy - oy, z));
+                    }
+                }
+            }
+        }
+    }
+    cells
+}
+
+fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
+    for z in 0..16i32 {
+        for y in 0..16i32 {
+            for x in 0..16i32 {
+                let b = ((y * 16 + z) * 16 + x) as usize;
+                if !stone_block(blocks[b]) {
+                    continue;
+                }
+                let near = lava.iter().any(|&(lx, ly, lz)| (x - lx).abs() <= 2 && (y - ly).abs() <= 2 && (z - lz).abs() <= 2);
+                if near {
+                    blocks[b] = BASALT.id();
                 }
             }
         }
