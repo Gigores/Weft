@@ -43,6 +43,48 @@ fn far_color(block: u32, biome: u32, palette: u32) -> u32 {
     return far_pack(vec4((rgba.rgb * shade.rgb + vec3(127u)) / 255u, rgba.a));
 }
 
+fn strata_fbm(salt: i32, x: i32, z: i32, scale: i32) -> i32 {
+    return fbm(bitcast<u32>(salt), x * 16, z * 16, scale * 16, 2u);
+}
+
+fn strata_soil(o: u32, b: i32) -> bool {
+    return b == desc[o + 4u] || b == desc[o + 5u] || b == desc[o + 7u] || b == desc[o + 8u] || b == desc[o + 9u];
+}
+
+fn strata_climb(noise: i32) -> i32 {
+    return clamp(noise - 800, 0, 900) * 52 / 900;
+}
+
+fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2<i32> {
+    if desc[D_STRATA] < 0 {
+        return vec2<i32>(top, under);
+    }
+    let o = u32(desc[D_STRATA]);
+    let uplift = biome == desc[o + 13u] || biome == desc[o + 14u] || biome == desc[o + 15u] || biome == desc[o + 16u];
+    let snows = biome == desc[o + 16u] || biome == desc[o + 18u];
+    var extra = strata_climb(strata_fbm(desc[o + 10u], x, z, 2400));
+    if uplift {
+        extra = max(extra, strata_climb(strata_fbm(desc[o + 19u], x, z, 2200)));
+    }
+    let cut = clamp(strata_fbm(desc[o + 11u], x, z, 640) / 280, -4, 4) + extra;
+    let sea = select(63, desc[D_SEA], desc[D_HAS_SEA] != 0);
+    let ocean = biome == desc[o + 21u] && y < sea;
+    var host = desc[D_STONE];
+    if cut >= 44 {
+        host = desc[o];
+    } else if cut >= 32 {
+        host = desc[o + 1u];
+    } else if ocean {
+        host = desc[o + 20u];
+    } else if !uplift && !snows && (biome == desc[o + 17u] || biome == desc[o + 12u]) {
+        host = desc[o + 2u];
+    }
+    let exposed = ocean && strata_fbm(desc[o + 22u], x, z, 700) > 400;
+    let t = select(top, host, top == desc[D_STONE] || (exposed && strata_soil(o, top)));
+    let u = select(under, host, under == desc[D_STONE] || strata_soil(o, under) || under == desc[o + 3u] || under == desc[o + 6u]);
+    return vec2<i32>(t, u);
+}
+
 fn far_corner(x: i32, z: i32, palette: u32) -> FarSample {
     let c = column(x, z);
     let y = clamp(c.height, -32766, 32766);
@@ -70,6 +112,7 @@ fn far_corner(x: i32, z: i32, palette: u32) -> FarSample {
             return FarSample(clamp(desc[D_SEA], -32766, 32766), surface, 0u);
         }
     }
+    top = strata_pair(x, z, y, c.biome, top, top).x;
     return FarSample(y, far_color(u32(top), u32(c.biome), palette), surface);
 }
 
@@ -1137,6 +1180,9 @@ fn lod(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) la
             soil = 0u;
         }
     }
+    let rock = strata_pair(bx, bz, y, biome, top, under);
+    top = rock.x;
+    under = rock.y;
     let o = (tile * LOD_SAMPLES + k) * LOD_WORDS;
     outp[o] = (u32(y) & 65535u) | (u32(top) << 16u);
     outp[o + 1u] = (u32(biome) & 65535u) | (u32(under) << 16u);

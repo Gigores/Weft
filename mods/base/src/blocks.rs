@@ -71,6 +71,32 @@ fn ore(r: &mut Registry, block: &'static Block, drop: &str, material: &str, tier
         .tag("ores")
         .tag(&format!("ores/{}", material))
         .tab(&crate::tabs::NATURAL);
+    ore_rocks(r, drop, 1, material, tier);
+}
+fn ore_rocks(r: &mut Registry, drop: &str, count: u32, material: &str, tier: u32) {
+    for rock in ["granite", "marble", "basalt", "sandstone"] {
+        let block = Block::generated(format!("{}_{}_ore", rock, material));
+        let b = r
+            .block(block)
+            .sound_group("stone")
+            .hardness(3.0)
+            .mined_by("pickaxe", tier)
+            .drops(drop, count)
+            .tag("ores")
+            .tag(&format!("ores/{}", material));
+        let overlay = format!("{}_ore", material);
+        if rock == "sandstone" {
+            b.texture("sandstone_side")
+                .layer(&overlay)
+                .top("sandstone_top")
+                .layer(&overlay)
+                .bottom("sandstone_bottom")
+                .layer(&overlay)
+                .tab(&crate::tabs::NATURAL);
+        } else {
+            b.texture(rock).layer(&overlay).tab(&crate::tabs::NATURAL);
+        }
+    }
 }
 fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardness: f32, tier: u32) {
     r.block(block)
@@ -802,6 +828,7 @@ pub fn register(r: &mut Registry) {
     ore(r, &GOLD_ORE, "raw_gold", "gold", tool_tier::IRON);
     ore(r, &COPPER_ORE, "raw_copper", "copper", tool_tier::STONE);
     ore(r, &DIAMOND_ORE, "diamond", "diamond", tool_tier::IRON);
+    ore_rocks(r, "redstone", 4, "redstone", tool_tier::IRON);
     log(r, &OAK_LOG, "oak", LogType::Regular);
     log(r, &STRIPPED_OAK_LOG, "oak", LogType::Stripped);
     log(r, &OAK_WOOD, "oak", LogType::Wood);
@@ -1237,6 +1264,7 @@ pub fn register(r: &mut Registry) {
         .tag("rock")
         .tag("rock/sandstone")
         .tag("sandstone")
+        .tag("stone_ore_replaceables")
         .hardness(0.8)
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING);

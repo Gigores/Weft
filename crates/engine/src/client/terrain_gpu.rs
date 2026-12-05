@@ -12,7 +12,7 @@ use weft_abi::entry_kind as entries;
 use crossbeam_channel::{Receiver, Sender};
 use glam::IVec3;
 use weft_abi::{TerrainColumn, expr as ek};
-use weft_noise::fixed::seed32;
+use weft_noise::fixed::{salt, seed32};
 use weft_render::{Backend, BufferId, Cmd, CommandList, ComputeDesc, PipelineId, usage};
 
 use crate::content::{Content, content};
@@ -69,6 +69,7 @@ pub fn describe(c: &Content, dim: u32, seed: u64) -> Option<Vec<i32>> {
     put(d::FEATURES, t.features.len() as i32);
     put(d::RULES, t.rules.len() as i32);
     put(d::CAVE_BIOMES, t.cave_biomes.len() as i32);
+    put(d::STRATA, -1);
     for (i, (_, salt)) in layout::SEEDS.iter().enumerate() {
         put(d::SEEDS + i as u32, seed32(seed, *salt) as i32);
     }
@@ -127,7 +128,53 @@ pub fn describe(c: &Content, dim: u32, seed: u64) -> Option<Vec<i32>> {
             [b.biome as i32, b.depth, b.size, b.threshold, seed32(seed, weft_noise::fixed::salt::CAVE_BIOME ^ k as u64) as i32];
         w.extend_from_slice(&cave);
     }
+    if let Some(strata) = strata_record(c, seed) {
+        let at = w.len() as i32;
+        w[d::STRATA as usize] = at;
+        w.extend(strata);
+    }
     Some(w)
+}
+
+fn strata_record(c: &Content, seed: u64) -> Option<Vec<i32>> {
+    let block = |name: &str| c.state_by_name(name).map(|s| s as i32).unwrap_or(-1);
+    let granite = block("base:granite");
+    if granite < 0 {
+        return None;
+    }
+    let biome = |name: &str| {
+        c.biomes
+            .iter()
+            .position(|b| b.name == name || b.name.ends_with(&format!(":{name}")))
+            .map(|i| i as i32)
+            .unwrap_or(-1)
+    };
+    let seed = |salt: u64| seed32(seed, salt) as i32;
+    Some(vec![
+        granite,
+        block("base:marble"),
+        block("base:sandstone"),
+        block("base:snow"),
+        block("base:dirt"),
+        block("base:coarse_dirt"),
+        block("base:snowy_grass"),
+        block("base:grass"),
+        block("base:sand"),
+        block("base:gravel"),
+        seed(salt::CLIMB),
+        seed(salt::WORN),
+        biome("beach"),
+        biome("mountains"),
+        biome("highlands"),
+        biome("peaks"),
+        biome("snowy_peaks"),
+        biome("desert"),
+        biome("snowy_plains"),
+        seed(salt::RIDGES),
+        block("base:basalt"),
+        biome("ocean"),
+        seed(salt::SEABED),
+    ])
 }
 
 /// Appends the steps of `e` (the noise seeds made from `seed`); returns where they start and how many.

@@ -204,13 +204,19 @@ impl TileTerrain {
             .terrain
             .as_ref()
             .expect("LOD terrain description");
+        let strata = self.description.get(crate::gpu_layout::terrain::d::STRATA as usize).copied().unwrap_or(-1);
+        let strata_blocks: Vec<u32> = [0, 1, 2, 20].into_iter().filter_map(|i| {
+            let b = self.description.get((strata.max(0) as usize) + i).copied().unwrap_or(-1);
+            (strata >= 0 && b >= 0).then_some(b as u32)
+        }).collect();
         let states = std::iter::once(terrain.stone)
             .chain(terrain.sea.map(|(_, state)| state))
             .chain(terrain.rules.iter().flat_map(|r| {
                 [r.top, r.deep_top.map(|(b, _)| b), r.ice]
                     .into_iter()
                     .flatten()
-            }));
+            }))
+            .chain(strata_blocks);
         let mut used = FxHashSet::default();
         let mut pixels = FxHashMap::default();
         let linear = |byte: u8| ((f32::from(byte) / 255.0).powf(2.2) * 255.0).round() as u8;
