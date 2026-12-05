@@ -10,6 +10,7 @@ use base_api::tree_kind::*;
 
 const COVER: i32 = 32;
 const MARBLE_BAND: i32 = 12;
+const LAVA_BASALT: i32 = 16;
 
 static ROCK: Tag = Tag::named("rock");
 
@@ -206,11 +207,11 @@ pub fn place_strata(g: &mut Gen) {
 }
 
 fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
-    if oy >= 11 {
+    if oy >= 11 + LAVA_BASALT {
         return Vec::new();
     }
     let lava = LAVA.id();
-    let (y_lo, y_hi) = (oy - 2, oy + 17);
+    let (y_lo, y_hi) = (oy - LAVA_BASALT, oy + 15 + LAVA_BASALT);
     let mut cells = Vec::new();
     for band in fixed::div_floor(y_lo, 64).0..=fixed::div_floor(y_hi, 64).0 {
         let h = fixed::hash(fixed::seed32(g.seed(), fixed::salt::LAVA), 0, band, 0);
@@ -219,8 +220,8 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
         }
         let level = band * 64 + 16 + ((h >> 8) % 32) as i32;
         for wy in (level - 6).max(y_lo)..=(level + 1).min(y_hi) {
-            for z in -2..18 {
-                for x in -2..18 {
+            for z in -LAVA_BASALT..16 + LAVA_BASALT {
+                for x in -LAVA_BASALT..16 + LAVA_BASALT {
                     if g.read([ox + x, wy, oz + z]) == lava {
                         cells.push((x, wy - oy, z));
                     }
@@ -232,16 +233,22 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
 }
 
 fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
-    for z in 0..16i32 {
-        for y in 0..16i32 {
-            for x in 0..16i32 {
-                let b = ((y * 16 + z) * 16 + x) as usize;
-                if !stone_block(blocks[b]) {
-                    continue;
-                }
-                let near = lava.iter().any(|&(lx, ly, lz)| (x - lx).abs() <= 2 && (y - ly).abs() <= 2 && (z - lz).abs() <= 2);
-                if near {
-                    blocks[b] = BASALT.id();
+    let r2 = LAVA_BASALT * LAVA_BASALT;
+    for &(lx, ly, lz) in lava {
+        let (x0, x1) = ((lx - LAVA_BASALT).max(0), (lx + LAVA_BASALT).min(15));
+        let (y0, y1) = ((ly - LAVA_BASALT).max(0), (ly + LAVA_BASALT).min(15));
+        let (z0, z1) = ((lz - LAVA_BASALT).max(0), (lz + LAVA_BASALT).min(15));
+        for z in z0..=z1 {
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    let d = (x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz);
+                    if d > r2 {
+                        continue;
+                    }
+                    let b = ((y * 16 + z) * 16 + x) as usize;
+                    if stone_block(blocks[b]) {
+                        blocks[b] = BASALT.id();
+                    }
                 }
             }
         }
