@@ -15,6 +15,7 @@ struct Layer {
     sandstone: bool,
     outcrop: bool,
     basalt_floor: bool,
+    exposed: bool,
 }
 
 fn field(seed: u64, salt: u64, x: i32, z: i32, scale: i32) -> i32 {
@@ -42,12 +43,14 @@ fn layer(seed: u64, x: i32, z: i32, _surface: i32, biome: u32) -> Layer {
     if uplift(biome) {
         extra = extra.max(climb(field(seed, fixed::salt::RIDGES, x, z, 2200)));
     }
+    let underwater = biome == OCEAN.id() && _surface < SEA;
     let basalt_floor = biome == OCEAN.id() && _surface <= SEA - 8 + (worn / 400).clamp(-6, 6);
     Layer {
         cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
         sandstone: cut < COVER && !uplift(biome) && !snows(biome) && !basalt_floor && (biome == DESERT.id() || biome == BEACH.id()),
         outcrop: false,
         basalt_floor,
+        exposed: underwater && field(seed, fixed::salt::SEABED, x, z, 700) > 400,
     }
 }
 
@@ -106,7 +109,7 @@ pub fn place_strata(g: &mut Gen) {
     let seed = g.seed();
     let lime = LIMESTONE.id();
     let mut host = [0u32; 256];
-    let mut plan = [Layer { cut: 0, sandstone: false, outcrop: false, basalt_floor: false }; 256];
+    let mut plan = [Layer { cut: 0, sandstone: false, outcrop: false, basalt_floor: false, exposed: false }; 256];
     for z in 0..16usize {
         for x in 0..16usize {
             let col = cols[z * 16 + x];
@@ -150,7 +153,7 @@ pub fn place_strata(g: &mut Gen) {
                     if rock != lime {
                         blocks[b] = rock;
                     }
-                } else if layer.outcrop && wy > col.height - 4 && cover(blocks[b]) {
+                } else if (layer.outcrop || layer.exposed) && wy > col.height - 4 && cover(blocks[b]) {
                     blocks[b] = host[i];
                 }
             }

@@ -47,6 +47,10 @@ fn strata_fbm(salt: i32, x: i32, z: i32, scale: i32) -> i32 {
     return fbm(bitcast<u32>(salt), x * 16, z * 16, scale * 16, 2u);
 }
 
+fn strata_soil(o: u32, b: i32) -> bool {
+    return b == desc[o + 4u] || b == desc[o + 5u] || b == desc[o + 7u] || b == desc[o + 8u] || b == desc[o + 9u];
+}
+
 fn strata_climb(noise: i32) -> i32 {
     return clamp(noise - 400, 0, 900) * 52 / 900;
 }
@@ -68,6 +72,8 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
     let cut = clamp(worn / 280, -4, 4) + extra;
     let deep = biome == desc[o + 22u] && y <= sea - 8 + clamp(worn / 400, -6, 6);
     let sanded = cut < 32 && !uplift && !snows && !deep && (biome == desc[o + 18u] || biome == desc[o + 12u]);
+    let outcrop = false;
+    let exposed = biome == desc[o + 22u] && y < sea && strata_fbm(desc[o + 23u], x, z, 700) > 400;
     var host = desc[D_STONE];
     if deep {
         host = desc[o + 21u];
@@ -80,10 +86,10 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
     }
     var t = top;
     var u = under;
-    if t == desc[D_STONE] {
+    if t == desc[D_STONE] || ((outcrop || exposed) && strata_soil(o, t)) {
         t = host;
     }
-    if u == desc[D_STONE] {
+    if u == desc[D_STONE] || strata_soil(o, u) || u == desc[o + 3u] || u == desc[o + 6u] {
         u = host;
     }
     return vec2<i32>(t, u);
