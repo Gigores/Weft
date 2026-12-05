@@ -181,13 +181,6 @@ fn berry_leaves(
         );
 }
 
-/// A lantern's box: glass sides and metal top and bottom, with the pictures' spare margins cropped.
-fn lantern_faces() -> [(&'static str, [f32; 4]); 6] {
-    let side = ("lantern_side", [3.0, 2.0, 13.0, 14.0]);
-    let metal = ("lantern_bottom", [3.0, 3.0, 13.0, 13.0]);
-    [side, side, metal, metal, side, side]
-}
-
 /// One plane of the chain that hangs a lantern from the cell above.
 fn chain_segment_faces(tex: &'static str, uv: [f32; 4]) -> [(&'static str, [f32; 4]); 6] {
     [
@@ -1387,41 +1380,80 @@ pub fn register(r: &mut Registry) {
                 .breaks(),
         )
         .tab(&crate::tabs::BUILDING);
+    fn lantern_chain(body: State) -> State {
+        body
+            .model_box_faces(
+                [6.0, 11.0, 8.0],
+                [10.0, 16.0, 8.0],
+                chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]),
+            )
+            .unshaded()
+            .tilted([8.0, 12.0, 8.0], Dir::Up, 45.0)
+            .model_box_faces(
+                [6.0, 11.0, 8.0],
+                [10.0, 16.0, 8.0],
+                chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]),
+            )
+            .unshaded()
+            .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
+    }
+    fn iron_faces() -> [(&'static str, [f32; 4]); 6] {
+        const Y: f32 = 9.0;
+        [
+            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
+            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
+            ("iron_block", [5.0, Y, 10.0, 15.0]),
+            ("iron_block", [5.0, Y, 10.0, 15.0]),
+            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
+            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
+        ]
+    }
+    fn lantern_faces() -> [(&'static str, [f32; 4]); 6] {
+        let side = ("lantern_side", [4.0, 3.0, 12.0, 14.0]);
+        let metal = ("lantern_bottom", [4.0, 4.0, 12.0, 12.0]);
+        [side, side, metal, metal, side, side]
+    }
+    fn lantern_bars_faces() -> [(&'static str, [f32; 4]); 6] {
+        let side = ("lantern_bars", [4.0, 3.0, 12.0, 14.0]);
+        let metal = ("lantern_bars_bottom", [4.0, 4.0, 12.0, 12.0]);
+        [side, side, metal, metal, side, side]
+    }
     r.block(&LANTERN)
         .sound_group("stone")
         .cutout()
         .hardness(0.5)
         .light(15)
-        .not_solid()
-        .grid_placement()
-        .prop("hanging", ["false", "true"])
+        .facing(Facings::HORIZONTAL, Toward::Face)
+        .prop("mount", ["floor", "ceiling", "wall"])
         .placement(|place, props| {
-            props.set("hanging", if place.face() == Dir::Down { "true" } else { "false" });
+            props.set(
+                "mount",
+                match place.face() {
+                    Dir::Up => "floor",
+                    Dir::Down => "ceiling",
+                    _ => "wall",
+                },
+            );
         })
-        .hitbox([3.0, 0.0, 3.0], [13.0, 12.0, 13.0])
+        .hitbox([3.0, 0.0, 3.0], [13.0, 11.0, 13.0])
         .states(|p, s| {
-            let body = s.model_box_faces([3.0, 0.0, 3.0], [13.0, 12.0, 13.0], lantern_faces());
-            if p.is("hanging", "true") {
-                body.hitbox([6.0, 12.0, 6.0], [10.0, 16.0, 10.0])
+            let body = s
+                .model_box_faces([4.0, 0.0, 4.0], [12.0, 11.0, 12.0], lantern_faces())
+                .model_box_faces([3.0, 0.0, 3.0], [13.0, 11.0, 13.0], lantern_bars_faces());
+            if p.is("mount", "wall") {
+                // The pole is written toward the south; facing turns it to the clicked side. A
+                // wall mount hangs on that pole, not on a chain.
+                lantern_chain(body)
+                    .hitbox([6.0, 14.0, 6.0], [10.0, 16.0, 16.0])
+                    .model_box_faces([6.0, 14.0, 6.0], [10.0, 16.0, 16.0], iron_faces())
+                    .needs(Dir::South, "")
+            } else if p.is("mount", "ceiling") {
+                lantern_chain(body)
                     .rule(
-                        Rule::neighbor()
-                            .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
-                            .breaks(),
-                    )
-                    .model_box_faces(
-                        [6.0, 12.0, 8.0],
-                        [10.0, 16.0, 8.0],
-                        chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]),
-                    )
-                    .unshaded()
-                    .tilted([8.0, 12.0, 8.0], Dir::Up, 45.0)
-                    .model_box_faces(
-                        [6.0, 12.0, 8.0],
-                        [10.0, 16.0, 8.0],
-                        chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]),
-                    )
-                    .unshaded()
-                    .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
+                            Rule::neighbor()
+                                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                                .breaks(),
+                        )
             } else {
                 body.needs_below("")
             }
