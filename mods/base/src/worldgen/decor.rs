@@ -9,12 +9,13 @@ use base_api::tree_kind::*;
 const COVER: i32 = 32;
 const MARBLE_BAND: i32 = 12;
 
+static ROCK: Tag = Tag::named("rock");
+
 #[derive(Clone, Copy)]
 struct Layer {
     cut: i32,
-    sandstone: bool,
+    crust: u32,
     outcrop: bool,
-    basalt_floor: bool,
     exposed: bool,
 }
 
@@ -38,19 +39,24 @@ fn snows(biome: u32) -> bool {
     biome == SNOWY.id() || biome == SNOWY_PEAKS.id()
 }
 
-fn layer(seed: u64, x: i32, z: i32, _surface: i32, biome: u32) -> Layer {
+fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
     let mut extra = climb(field(seed, fixed::salt::CLIMB, x, z, 2400));
     if uplift(biome) {
         extra = extra.max(climb(field(seed, fixed::salt::RIDGES, x, z, 2200)));
     }
-    let underwater = biome == OCEAN.id() && _surface < SEA;
-    let basalt_floor = biome == OCEAN.id() && _surface <= SEA - 8 + (worn / 400).clamp(-6, 6);
+    let ocean = biome == OCEAN.id() && surface < SEA;
+    let crust = if ocean {
+        BASALT.id()
+    } else if !uplift(biome) && !snows(biome) && (biome == DESERT.id() || biome == BEACH.id()) {
+        SANDSTONE.id()
+    } else {
+        LIMESTONE.id()
+    };
     Layer {
         cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
-        sandstone: cut < COVER && !uplift(biome) && !snows(biome) && !basalt_floor && (biome == DESERT.id() || biome == BEACH.id()),
+        crust,
         outcrop: false,
-        basalt_floor,
-        exposed: underwater && field(seed, fixed::salt::SEABED, x, z, 700) > 400,
+        exposed: ocean && field(seed, fixed::salt::SEABED, x, z, 700) > 400,
     }
 }
 
@@ -67,7 +73,7 @@ fn cover(block: u32) -> bool {
 }
 
 fn stone_block(block: u32) -> bool {
-    LIMESTONE.is(block) || GRANITE.is(block) || MARBLE.is(block) || SANDSTONE.is(block) || BASALT.is(block)
+    ROCK.on_block(block)
 }
 
 fn under_soil(surface: i32, mut read: impl FnMut(i32) -> u32) -> i32 {
@@ -82,21 +88,14 @@ fn under_soil(surface: i32, mut read: impl FnMut(i32) -> u32) -> i32 {
 }
 
 fn stone_of(layer: &Layer, y: i32, surface: i32) -> u32 {
-    if layer.basalt_floor {
-        return BASALT.id();
-    }
-    let depth = surface - y;
-    let at = depth + layer.cut;
+    let at = (surface - y) + layer.cut;
     if at >= COVER + MARBLE_BAND {
         return GRANITE.id();
     }
     if at >= COVER {
         return MARBLE.id();
     }
-    if layer.sandstone {
-        return SANDSTONE.id();
-    }
-    LIMESTONE.id()
+    layer.crust
 }
 
 pub fn place_strata(g: &mut Gen) {
@@ -109,7 +108,7 @@ pub fn place_strata(g: &mut Gen) {
     let seed = g.seed();
     let lime = LIMESTONE.id();
     let mut host = [0u32; 256];
-    let mut plan = [Layer { cut: 0, sandstone: false, outcrop: false, basalt_floor: false, exposed: false }; 256];
+    let mut plan = [Layer { cut: 0, crust: 0, outcrop: false, exposed: false }; 256];
     for z in 0..16usize {
         for x in 0..16usize {
             let col = cols[z * 16 + x];
@@ -358,17 +357,7 @@ pub fn place_boulder(s: &mut Plan, rng: &mut Rng, ox: i32, oy: i32, oz: i32, cel
     let col = s.view().column(ox, oz);
     let y = under_soil(col.height, |y| s.read([ox, y, oz]));
     let rock = stone_of(&layer(s.seed(), ox, oz, col.height, col.biome), y, col.height);
-    let (plain, mossy) = if rock == GRANITE.id() {
-        (COBBLED_GRANITE.id(), MOSSY_COBBLED_GRANITE.id())
-    } else if rock == SANDSTONE.id() {
-        (COBBLED_SANDSTONE.id(), MOSSY_COBBLED_SANDSTONE.id())
-    } else if rock == MARBLE.id() {
-        (COBBLED_MARBLE.id(), MOSSY_COBBLED_MARBLE.id())
-    } else if rock == BASALT.id() {
-        (COBBLED_BASALT.id(), MOSSY_COBBLED_BASALT.id())
-    } else {
-        (COBBLED_LIMESTONE.id(), MOSSY_COBBLED_LIMESTONE.id())
-    };
+    let (plain, mossy) = cobble(rock);
     for (dx, dy, dz) in base_api::util::sphere(1.5) {
         let pos = [ox + dx, oy + dy, oz + dz];
         let block = if rng.float() < 0.5 { plain } else { mossy };
@@ -376,6 +365,20 @@ pub fn place_boulder(s: &mut Plan, rng: &mut Rng, ox: i32, oy: i32, oz: i32, cel
         cells.push(pos);
     }
 }
+fn cobble(rock: u32) -> (u32, u32) {
+    let pairs = [
+        (GRANITE.id(), COBBLED_GRANITE.id(), MOSSY_COBBLED_GRANITE.id()),
+        (MARBLE.id(), COBBLED_MARBLE.id(), MOSSY_COBBLED_MARBLE.id()),
+        (SANDSTONE.id(), COBBLED_SANDSTONE.id(), MOSSY_COBBLED_SANDSTONE.id()),
+        (BASALT.id(), COBBLED_BASALT.id(), MOSSY_COBBLED_BASALT.id()),
+    ];
+    pairs
+        .into_iter()
+        .find(|row| row.0 == rock)
+        .map(|row| (row.1, row.2))
+        .unwrap_or((COBBLED_LIMESTONE.id(), MOSSY_COBBLED_LIMESTONE.id()))
+}
+
 pub fn place_bush(s: &mut Plan, leaf: impl Fn(&mut Rng) -> u32, stem: u32) {
     bush(&mut TreePlaceData::new(s), leaf, stem);
 }
