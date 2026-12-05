@@ -2723,3 +2723,24 @@ pub async fn lantern_side(t: T) -> R {
     t.shot("lantern_side").await?;
     Ok(())
 }
+
+/// A lantern hangs under a full block.
+pub async fn lantern_ceiling(t: T) -> R {
+    t.flat().await?;
+    t.op("mode creative").await?;
+    t.c().set_flying(true);
+    let f = t.feet();
+    let support = add(f, [0, 3, -2]);
+    t.set(support, "base:oak_planks").await?;
+    t.op("put me 0 base:lantern 8").await?;
+    t.c().select_slot(0);
+    t.secs(0.3).await?;
+    aim(&t, [support[0] as f64 + 0.5, support[1] as f64, support[2] as f64 + 0.5]);
+    t.frames(4).await?;
+    t.press("core:use");
+    t.secs(0.35).await?;
+    let placed = t.op(&format!("parts {}", at(add(support, [0, -1, 0])))).await?;
+    t.check(placed.contains("lantern"), format!("hung under: {placed}"));
+    t.shot("lantern_ceiling").await?;
+    Ok(())
+}

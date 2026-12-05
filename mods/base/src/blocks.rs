@@ -1408,6 +1408,7 @@ pub fn register(r: &mut Registry) {
             )
             .unshaded()
             .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
+            .hitbox([6.0, 11.0, 6.0], [10.0, 16.0, 10.0])
     }
     fn iron_faces() -> [(&'static str, [f32; 4]); 6] {
         const Y: f32 = 9.0;
@@ -1435,6 +1436,8 @@ pub fn register(r: &mut Registry) {
         .cutout()
         .hardness(0.5)
         .light(15)
+        // Solid for the player, but walls and fences do not join to a light fixture.
+        .tag(NON_FULL_BLOCK.name())
         .facing(Facings::HORIZONTAL, Toward::Face)
         .prop("mount", ["floor", "ceiling", "wall"])
         .placement(|place, props| {
