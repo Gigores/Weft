@@ -1125,7 +1125,7 @@ pub fn register(r: &mut Registry) {
             .tag(&format!("led/{name}"))
             .signal_sink()
             .prop("power", ["off", "on"])
-            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass).light(15).light_rgb(15, 2, 15) } else { s.texture("lamp_white_off").tint(glass) })
+            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass) } else { s.texture("lamp_white_off").tint(glass) })
             .texture(&format!("lamp_white"))
             .tint(glass)
             .hardness(0.3)
