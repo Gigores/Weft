@@ -13,7 +13,7 @@
    ],
    "faces": {
     "north": {
-     "texture": "base:block/bed_head_north",
+     "texture": "#head_north",
      "uv": [
       0,
       7,
@@ -22,7 +22,7 @@
      ]
     },
     "south": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       0,
@@ -31,7 +31,7 @@
      ]
     },
     "east": {
-     "texture": "base:block/bed_head_east",
+     "texture": "#head_east",
      "uv": [
       0,
       7,
@@ -40,7 +40,7 @@
      ]
     },
     "west": {
-     "texture": "base:block/bed_head_west",
+     "texture": "#head_west",
      "uv": [
       0,
       7,
@@ -49,7 +49,7 @@
      ]
     },
     "up": {
-     "texture": "base:block/bed_top_head_0",
+     "texture": "#top_head",
      "uv": [
       0,
       0,
@@ -58,7 +58,7 @@
      ]
     },
     "down": {
-     "texture": "base:block/planks_oak",
+     "texture": "#planks",
      "uv": [
       0,
       0,
@@ -81,7 +81,7 @@
    ],
    "faces": {
     "north": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       0,
@@ -90,7 +90,7 @@
      ]
     },
     "south": {
-     "texture": "base:block/bed_foot_south",
+     "texture": "#foot_south",
      "uv": [
       0,
       7,
@@ -99,7 +99,7 @@
      ]
     },
     "east": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       7,
@@ -108,7 +108,7 @@
      ]
     },
     "west": {
-     "texture": "base:block/bed_foot_west",
+     "texture": "#foot_west",
      "uv": [
       0,
       7,
@@ -117,7 +117,7 @@
      ]
     },
     "up": {
-     "texture": "base:block/bed_top_foot",
+     "texture": "#top_foot",
      "uv": [
       0,
       0,
@@ -126,7 +126,7 @@
      ]
     },
     "down": {
-     "texture": "base:block/planks_oak",
+     "texture": "#planks",
      "uv": [
       0,
       0,
@@ -149,7 +149,7 @@
    ],
    "faces": {
     "north": {
-     "texture": "base:block/bed_head_west",
+     "texture": "#head_west",
      "uv": [
       0,
       13,
@@ -158,7 +158,7 @@
      ]
     },
     "south": {
-     "texture": "base:block/bed_head_west",
+     "texture": "#head_west",
      "uv": [
       0,
       13,
@@ -167,7 +167,7 @@
      ]
     },
     "east": {
-     "texture": "base:block/bed_head_west",
+     "texture": "#head_west",
      "uv": [
       0,
       13,
@@ -176,7 +176,7 @@
      ]
     },
     "west": {
-     "texture": "base:block/bed_head_west",
+     "texture": "#head_west",
      "uv": [
       0,
       13,
@@ -185,7 +185,7 @@
      ]
     },
     "down": {
-     "texture": "base:block/bed_head_west",
+     "texture": "#head_west",
      "uv": [
       0,
       13,
@@ -194,7 +194,7 @@
      ]
     },
     "up": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       0,
@@ -217,7 +217,7 @@
    ],
    "faces": {
     "north": {
-     "texture": "base:block/bed_head_east",
+     "texture": "#head_east",
      "uv": [
       0,
       13,
@@ -226,7 +226,7 @@
      ]
     },
     "south": {
-     "texture": "base:block/bed_head_east",
+     "texture": "#head_east",
      "uv": [
       0,
       13,
@@ -235,7 +235,7 @@
      ]
     },
     "east": {
-     "texture": "base:block/bed_head_east",
+     "texture": "#head_east",
      "uv": [
       0,
       13,
@@ -244,7 +244,7 @@
      ]
     },
     "west": {
-     "texture": "base:block/bed_head_east",
+     "texture": "#head_east",
      "uv": [
       0,
       13,
@@ -253,7 +253,7 @@
      ]
     },
     "down": {
-     "texture": "base:block/bed_head_east",
+     "texture": "#head_east",
      "uv": [
       0,
       13,
@@ -262,7 +262,7 @@
      ]
     },
     "up": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       0,
@@ -285,7 +285,7 @@
    ],
    "faces": {
     "north": {
-     "texture": "base:block/bed_foot_west",
+     "texture": "#foot_west",
      "uv": [
       0,
       13,
@@ -294,7 +294,7 @@
      ]
     },
     "south": {
-     "texture": "base:block/bed_foot_west",
+     "texture": "#foot_west",
      "uv": [
       0,
       13,
@@ -303,7 +303,7 @@
      ]
     },
     "east": {
-     "texture": "base:block/bed_foot_west",
+     "texture": "#foot_west",
      "uv": [
       0,
       13,
@@ -312,7 +312,7 @@
      ]
     },
     "west": {
-     "texture": "base:block/bed_foot_west",
+     "texture": "#foot_west",
      "uv": [
       0,
       13,
@@ -321,7 +321,7 @@
      ]
     },
     "down": {
-     "texture": "base:block/bed_foot_west",
+     "texture": "#foot_west",
      "uv": [
       0,
       13,
@@ -330,7 +330,7 @@
      ]
     },
     "up": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       0,
@@ -353,7 +353,7 @@
    ],
    "faces": {
     "north": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       13,
@@ -362,7 +362,7 @@
      ]
     },
     "south": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       13,
@@ -371,7 +371,7 @@
      ]
     },
     "east": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       13,
@@ -380,7 +380,7 @@
      ]
     },
     "west": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       13,
@@ -389,7 +389,7 @@
      ]
     },
     "down": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       13,
@@ -398,7 +398,7 @@
      ]
     },
     "up": {
-     "texture": "base:block/bed_foot_east",
+     "texture": "#foot_east",
      "uv": [
       0,
       0,
@@ -408,5 +408,16 @@
     }
    }
   }
- ]
+ ],
+ "textures": {
+  "foot_east": "base:block/bed_foot_east",
+  "foot_south": "base:block/bed_foot_south",
+  "foot_west": "base:block/bed_foot_west",
+  "head_east": "base:block/bed_head_east",
+  "head_north": "base:block/bed_head_north",
+  "head_west": "base:block/bed_head_west",
+  "top_foot": "base:block/bed_top_foot",
+  "top_head": "base:block/bed_top_head_0",
+  "planks": "base:block/planks_oak"
+ }
 }
