@@ -2,14 +2,72 @@ use crate::blocks::*;
 use weft_sdk::noise::*;
 use weft_sdk::*;
 
+use base_api::biomes::*;
 use base_api::consts::*;
 use base_api::tree_kind::*;
 
 const COVER: i32 = 32;
 const MARBLE_BAND: i32 = 12;
 
-fn stone_of(y: i32, surface: i32) -> u32 {
-    let at = surface - y;
+#[derive(Clone, Copy)]
+struct Layer {
+    cut: i32,
+    outcrop: bool,
+}
+
+fn field(seed: u64, salt: u64, x: i32, z: i32, scale: i32) -> i32 {
+    fixed::fbm(fixed::seed32(seed, salt), x * 16, z * 16, scale * 16, 2)
+}
+
+fn climb(noise: i32) -> i32 {
+    (noise - 400).clamp(0, 900) * (COVER + MARBLE_BAND + 8) / 900
+}
+
+fn steep(here: i32, a: i32, b: i32) -> bool {
+    (here - a).abs() >= 6 || (here - b).abs() >= 6
+}
+
+fn uplift(biome: u32) -> bool {
+    biome == MOUNTAINS.id() || biome == HIGHLANDS.id() || biome == PEAKS.id() || biome == SNOWY_PEAKS.id()
+}
+
+fn layer(seed: u64, x: i32, z: i32, _surface: i32, biome: u32) -> Layer {
+    let mut extra = climb(field(seed, fixed::salt::CLIMB, x, z, 2400));
+    if uplift(biome) {
+        extra = extra.max(climb(field(seed, fixed::salt::RIDGES, x, z, 2200)));
+    }
+    Layer {
+        cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
+        outcrop: false,
+    }
+}
+
+pub(super) fn blocks_tree(seed: u64, x: i32, z: i32, surface: i32, biome: u32, diag_a: i32, diag_b: i32) -> bool {
+    steep(surface, diag_a, diag_b) && layer(seed, x, z, surface, biome).cut >= COVER - 8
+}
+
+fn soil(block: u32) -> bool {
+    cover(block) || SNOWY_GRASS.is(block) || SNOW.is(block)
+}
+
+fn cover(block: u32) -> bool {
+    GRASS.is(block) || DIRT.is(block) || COARSE_DIRT.is(block) || SAND.is(block) || GRAVEL.is(block)
+}
+
+fn under_soil(surface: i32, mut read: impl FnMut(i32) -> u32) -> i32 {
+    let mut y = surface;
+    for _ in 0..6 {
+        if !soil(read(y)) {
+            break;
+        }
+        y -= 1;
+    }
+    y
+}
+
+fn stone_of(layer: &Layer, y: i32, surface: i32) -> u32 {
+    let depth = surface - y;
+    let at = depth + layer.cut;
     if at >= COVER + MARBLE_BAND {
         return GRANITE.id();
     }
@@ -21,12 +79,37 @@ fn stone_of(y: i32, surface: i32) -> u32 {
 
 pub fn place_strata(g: &mut Gen) {
     let Some(&cols) = g.columns() else { return };
-    let BlockPos { y: oy, .. } = g.origin();
+    let BlockPos { x: ox, y: oy, z: oz } = g.origin();
     let max_h = cols.iter().map(|c| c.height).max().unwrap_or(i32::MIN);
     if oy > max_h {
         return;
     }
+    let seed = g.seed();
     let lime = LIMESTONE.id();
+    let mut host = [0u32; 256];
+    let mut plan = [Layer { cut: 0, outcrop: false }; 256];
+    for z in 0..16usize {
+        for x in 0..16usize {
+            let col = cols[z * 16 + x];
+            let i = z * 16 + x;
+            let wx = ox + x as i32;
+            let wz = oz + z as i32;
+            let mut lay = layer(seed, wx, wz, col.height, col.biome);
+            let height_at = |dx: i32, dz: i32| {
+                let lx = x as i32 + dx;
+                let lz = z as i32 + dz;
+                if (0..16).contains(&lx) && (0..16).contains(&lz) {
+                    cols[(lz as usize) * 16 + lx as usize].height
+                } else {
+                    g.column(wx + dx, wz + dz).height
+                }
+            };
+            lay.outcrop = steep(col.height, height_at(3, 3), height_at(-3, -3)) && lay.cut >= COVER - 8;
+            plan[i] = lay;
+            let y = under_soil(col.height, |y| g.read([wx, y, wz]));
+            host[i] = stone_of(&plan[i], y, col.height);
+        }
+    }
     let blocks = g.blocks();
     for z in 0..16usize {
         for x in 0..16usize {
@@ -34,6 +117,8 @@ pub fn place_strata(g: &mut Gen) {
             if oy > col.height {
                 continue;
             }
+            let i = z * 16 + x;
+            let layer = plan[i];
             for y in 0..16usize {
                 let wy = oy + y as i32;
                 if wy > col.height {
@@ -41,10 +126,12 @@ pub fn place_strata(g: &mut Gen) {
                 }
                 let b = (y * 16 + z) * 16 + x;
                 if blocks[b] == lime {
-                    let rock = stone_of(wy, col.height);
+                    let rock = stone_of(&layer, wy, col.height);
                     if rock != lime {
                         blocks[b] = rock;
                     }
+                } else if layer.outcrop && wy > col.height - 4 && cover(blocks[b]) {
+                    blocks[b] = host[i];
                 }
             }
         }

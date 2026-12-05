@@ -43,6 +43,44 @@ fn far_color(block: u32, biome: u32, palette: u32) -> u32 {
     return far_pack(vec4((rgba.rgb * shade.rgb + vec3(127u)) / 255u, rgba.a));
 }
 
+fn strata_fbm(salt: i32, x: i32, z: i32, scale: i32) -> i32 {
+    return fbm(bitcast<u32>(salt), x * 16, z * 16, scale * 16, 2u);
+}
+
+fn strata_climb(noise: i32) -> i32 {
+    return clamp(noise - 400, 0, 900) * 52 / 900;
+}
+
+fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2<i32> {
+    if desc[D_STRATA] < 0 {
+        return vec2<i32>(top, under);
+    }
+    let o = u32(desc[D_STRATA]);
+    let shield = strata_fbm(desc[o + 10u], x, z, 2400);
+    let worn = strata_fbm(desc[o + 11u], x, z, 640);
+    let uplift = biome == desc[o + 14u] || biome == desc[o + 15u] || biome == desc[o + 16u] || biome == desc[o + 17u];
+    var extra = strata_climb(shield);
+    if uplift {
+        extra = max(extra, strata_climb(strata_fbm(desc[o + 20u], x, z, 2200)));
+    }
+    let cut = clamp(worn / 280, -4, 4) + extra;
+    var host = desc[D_STONE];
+    if cut >= 44 {
+        host = desc[o];
+    } else if cut >= 32 {
+        host = desc[o + 1u];
+    }
+    var t = top;
+    var u = under;
+    if t == desc[D_STONE] {
+        t = host;
+    }
+    if u == desc[D_STONE] {
+        u = host;
+    }
+    return vec2<i32>(t, u);
+}
+
 fn far_corner(x: i32, z: i32, palette: u32) -> FarSample {
     let c = column(x, z);
     let y = clamp(c.height, -32766, 32766);
@@ -70,6 +108,7 @@ fn far_corner(x: i32, z: i32, palette: u32) -> FarSample {
             return FarSample(clamp(desc[D_SEA], -32766, 32766), surface, 0u);
         }
     }
+    top = strata_pair(x, z, y, c.biome, top, top).x;
     return FarSample(y, far_color(u32(top), u32(c.biome), palette), surface);
 }
 
@@ -1137,6 +1176,9 @@ fn lod(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) la
             soil = 0u;
         }
     }
+    let rock = strata_pair(bx, bz, y, biome, top, under);
+    top = rock.x;
+    under = rock.y;
     let o = (tile * LOD_SAMPLES + k) * LOD_WORDS;
     outp[o] = (u32(y) & 65535u) | (u32(top) << 16u);
     outp[o + 1u] = (u32(biome) & 65535u) | (u32(under) << 16u);

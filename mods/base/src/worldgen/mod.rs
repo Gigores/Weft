@@ -505,7 +505,13 @@ pub fn register(r: &mut Registry) {
         .density(&TREES)
         .ground("#plant_soil")
         .plan(|s: &mut Plan| {
-            if COARSE_DIRT.is(s.read(s.pos().below())) {
+            let ground = s.pos().below();
+            let col = s.view().column(ground.x, ground.z);
+            let diag = |dx: i32, dz: i32| s.view().column(ground.x + dx, ground.z + dz).height;
+            if blocks_tree(s.seed(), ground.x, ground.z, col.height, col.biome, diag(3, 3), diag(-3, -3)) {
+                return;
+            }
+            if COARSE_DIRT.is(s.read(ground)) {
                 return;
             }
             let kinds = TREE_KINDS
