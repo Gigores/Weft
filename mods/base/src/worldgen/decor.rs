@@ -355,9 +355,23 @@ pub fn decorate(g: &mut Gen) {
     }
 }
 pub fn place_boulder(s: &mut Plan, rng: &mut Rng, ox: i32, oy: i32, oz: i32, cells: &mut Vec<[i32; 3]>) {
+    let col = s.view().column(ox, oz);
+    let y = under_soil(col.height, |y| s.read([ox, y, oz]));
+    let rock = stone_of(&layer(s.seed(), ox, oz, col.height, col.biome), y, col.height);
+    let (plain, mossy) = if rock == GRANITE.id() {
+        (COBBLED_GRANITE.id(), MOSSY_COBBLED_GRANITE.id())
+    } else if rock == SANDSTONE.id() {
+        (COBBLED_SANDSTONE.id(), MOSSY_COBBLED_SANDSTONE.id())
+    } else if rock == MARBLE.id() {
+        (COBBLED_MARBLE.id(), MOSSY_COBBLED_MARBLE.id())
+    } else if rock == BASALT.id() {
+        (COBBLED_BASALT.id(), MOSSY_COBBLED_BASALT.id())
+    } else {
+        (COBBLED_LIMESTONE.id(), MOSSY_COBBLED_LIMESTONE.id())
+    };
     for (dx, dy, dz) in base_api::util::sphere(1.5) {
         let pos = [ox + dx, oy + dy, oz + dz];
-        let block = if rng.float() < 0.5 { COBBLED_LIMESTONE.id() } else { MOSSY_COBBLED_LIMESTONE.id() };
+        let block = if rng.float() < 0.5 { plain } else { mossy };
         s.put(pos, block);
         cells.push(pos);
     }
