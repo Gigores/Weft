@@ -6,6 +6,7 @@ use weft_sdk::*;
 
 use base_api::biomes::*;
 use base_api::consts::*;
+use base_api::dimensions::OVERWORLD;
 use base_api::tree_kind::*;
 
 const COVER: i32 = 32;
@@ -155,8 +156,10 @@ pub fn place_strata(g: &mut Gen) {
             lay.sx = height_at(16, 0) - height_at(-16, 0);
             lay.sz = height_at(0, 16) - height_at(0, -16);
             lay.outcrop = steep(col.height, height_at(3, 3), height_at(-3, -3)) && lay.cut >= COVER - 8;
-            let soil = under_soil(col.height, |y| g.read([wx, y, wz]));
-            host[i] = stone_of(&lay, soil, col.height, lay.crust);
+            if (lay.outcrop || lay.exposed) && oy <= col.height && oy + 15 > col.height - 4 {
+                let soil = under_soil(col.height, |y| g.read([wx, y, wz]));
+                host[i] = stone_of(&lay, soil, col.height, lay.crust);
+            }
             for y in 0..16usize {
                 let wy = oy + y as i32;
                 if wy > col.height {
@@ -168,7 +171,8 @@ pub fn place_strata(g: &mut Gen) {
         }
     }
     let lava = lava_near(g, ox, oy, oz);
-    let blocks = g.blocks();
+    let before = *g.peek();
+    let mut blocks = before;
     for z in 0..16usize {
         for x in 0..16usize {
             let col = cols[z * 16 + x];
@@ -202,15 +206,21 @@ pub fn place_strata(g: &mut Gen) {
         }
     }
     if !lava.is_empty() {
-        basalt_shell(blocks, &lava);
+        basalt_shell(&mut blocks, &lava);
+    }
+    for (b, (&old, &new)) in before.iter().zip(&blocks).enumerate() {
+        if old != new {
+            g.set(b % 16, b / 256, b / 16 % 16, new);
+        }
     }
 }
 
 fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
-    if oy >= 11 + LAVA_BASALT {
+    if oy >= 11 + LAVA_BASALT || g.dimension() != OVERWORLD.id() {
         return Vec::new();
     }
     let lava = LAVA.id();
+    let terrain = OVERWORLD.generation(g.seed(), abi::stage::UNDERGROUND);
     let (y_lo, y_hi) = (oy - LAVA_BASALT, oy + 15 + LAVA_BASALT);
     let mut cells = Vec::new();
     for band in fixed::div_floor(y_lo, 64).0..=fixed::div_floor(y_hi, 64).0 {
@@ -219,10 +229,10 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
             continue;
         }
         let level = band * 64 + 16 + ((h >> 8) % 32) as i32;
-        for wy in (level - 6).max(y_lo)..=(level + 1).min(y_hi) {
-            for z in -LAVA_BASALT..16 + LAVA_BASALT {
-                for x in -LAVA_BASALT..16 + LAVA_BASALT {
-                    if g.read([ox + x, wy, oz + z]) == lava {
+        for wy in (level - 4).max(y_lo)..=(level - 1).min(y_hi).min(10) {
+            for z in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
+                for x in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
+                    if terrain.read([ox + x, wy, oz + z]) == lava {
                         cells.push((x, wy - oy, z));
                     }
                 }
@@ -340,6 +350,10 @@ pub fn decorate(g: &mut Gen) {
                 if value < coarse_cover {
                     g.set(x, y - 1, z, COARSE_DIRT.id());
                 }
+            }
+            let diag = |d: i32| g.column(wx + d, wz + d).height;
+            if blocks_tree(seed, wx, wz, col.height, b, diag(3), diag(-3)) {
+                continue;
             }
             if PLANT_SOIL.on_block(below) {
                 let plant = soil_plant(seed, wx, wz, b, h, roll);
