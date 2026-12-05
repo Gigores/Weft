@@ -56,6 +56,8 @@ pub fn register(r: &mut Registry) {
     r.shapeless(C, "#mossy_cobblestone/{m}", 1, &["#cobblestone/{m}", "moss"], 0);
     r.shaped(C, "#bricks/{m}", 4, &["##", "##"], &[('#', "#rock/{m}")]);
     r.shaped(C, "#board/{m}", 8, &["##"], &[('#', "#planks/{m}")]);
+    r.shaped(C, "chain", 16, &["#", "#", "#"], &[('#', "#ingots/iron")]);
+    r.shaped(C, "lantern", 1, &["|", "#", "-"], &[('|', "chain"), ('#', "torch"), ('-', "#ingots/iron")]);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
