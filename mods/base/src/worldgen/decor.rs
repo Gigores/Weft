@@ -12,6 +12,7 @@ const MARBLE_BAND: i32 = 12;
 #[derive(Clone, Copy)]
 struct Layer {
     cut: i32,
+    sandstone: bool,
     outcrop: bool,
     basalt_floor: bool,
 }
@@ -32,6 +33,10 @@ fn uplift(biome: u32) -> bool {
     biome == MOUNTAINS.id() || biome == HIGHLANDS.id() || biome == PEAKS.id() || biome == SNOWY_PEAKS.id()
 }
 
+fn snows(biome: u32) -> bool {
+    biome == SNOWY.id() || biome == SNOWY_PEAKS.id()
+}
+
 fn layer(seed: u64, x: i32, z: i32, _surface: i32, biome: u32) -> Layer {
     let mut extra = climb(field(seed, fixed::salt::CLIMB, x, z, 2400));
     if uplift(biome) {
@@ -40,6 +45,7 @@ fn layer(seed: u64, x: i32, z: i32, _surface: i32, biome: u32) -> Layer {
     let basalt_floor = biome == OCEAN.id() && _surface <= SEA - 8 + (worn / 400).clamp(-6, 6);
     Layer {
         cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
+        sandstone: cut < COVER && !uplift(biome) && !snows(biome) && !basalt_floor && (biome == DESERT.id() || biome == BEACH.id()),
         outcrop: false,
         basalt_floor,
     }
@@ -84,6 +90,9 @@ fn stone_of(layer: &Layer, y: i32, surface: i32) -> u32 {
     if at >= COVER {
         return MARBLE.id();
     }
+    if layer.sandstone {
+        return SANDSTONE.id();
+    }
     LIMESTONE.id()
 }
 
@@ -97,7 +106,7 @@ pub fn place_strata(g: &mut Gen) {
     let seed = g.seed();
     let lime = LIMESTONE.id();
     let mut host = [0u32; 256];
-    let mut plan = [Layer { cut: 0, outcrop: false, basalt_floor: false }; 256];
+    let mut plan = [Layer { cut: 0, sandstone: false, outcrop: false, basalt_floor: false }; 256];
     for z in 0..16usize {
         for x in 0..16usize {
             let col = cols[z * 16 + x];

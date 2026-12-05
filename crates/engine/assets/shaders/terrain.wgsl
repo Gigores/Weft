@@ -60,12 +60,14 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
     let sea = select(63, desc[D_SEA], desc[D_HAS_SEA] != 0);
     let worn = strata_fbm(desc[o + 11u], x, z, 640);
     let uplift = biome == desc[o + 14u] || biome == desc[o + 15u] || biome == desc[o + 16u] || biome == desc[o + 17u];
+    let snows = biome == desc[o + 17u] || biome == desc[o + 19u];
     var extra = strata_climb(shield);
     if uplift {
         extra = max(extra, strata_climb(strata_fbm(desc[o + 20u], x, z, 2200)));
     }
     let cut = clamp(worn / 280, -4, 4) + extra;
     let deep = biome == desc[o + 22u] && y <= sea - 8 + clamp(worn / 400, -6, 6);
+    let sanded = cut < 32 && !uplift && !snows && !deep && (biome == desc[o + 18u] || biome == desc[o + 12u]);
     var host = desc[D_STONE];
     if deep {
         host = desc[o + 21u];
@@ -73,6 +75,8 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
         host = desc[o];
     } else if cut >= 32 {
         host = desc[o + 1u];
+    } else if sanded {
+        host = desc[o + 2u];
     }
     var t = top;
     var u = under;
