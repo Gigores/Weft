@@ -24,7 +24,7 @@ fn field(seed: u64, salt: u64, x: i32, z: i32, scale: i32) -> i32 {
 }
 
 fn climb(noise: i32) -> i32 {
-    (noise - 400).clamp(0, 900) * (COVER + MARBLE_BAND + 8) / 900
+    (noise - 800).clamp(0, 900) * (COVER + MARBLE_BAND + 8) / 900
 }
 
 fn steep(here: i32, a: i32, b: i32) -> bool {

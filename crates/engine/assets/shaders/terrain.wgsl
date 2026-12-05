@@ -52,7 +52,7 @@ fn strata_soil(o: u32, b: i32) -> bool {
 }
 
 fn strata_climb(noise: i32) -> i32 {
-    return clamp(noise - 400, 0, 900) * 52 / 900;
+    return clamp(noise - 800, 0, 900) * 52 / 900;
 }
 
 fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2<i32> {
