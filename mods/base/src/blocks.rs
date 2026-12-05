@@ -63,6 +63,8 @@ fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: LogType
 fn ore(r: &mut Registry, block: &'static Block, drop: &str, material: &str, tier: u32) {
     r.block(block)
         .sound_group("stone")
+        .texture("limestone")
+        .layer(&format!("{}_ore", material))
         .hardness(3.0)
         .mined_by("pickaxe", tier)
         .drops(drop, 1)
@@ -1099,7 +1101,7 @@ pub fn register(r: &mut Registry) {
             .tag(&format!("led/{name}"))
             .signal_sink()
             .prop("power", ["off", "on"])
-            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass) } else { s.texture("lamp_white_off").tint(glass) })
+            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass).light(15).light_rgb(15, 2, 15) } else { s.texture("lamp_white_off").tint(glass) })
             .texture(&format!("lamp_white"))
             .tint(glass)
             .hardness(0.3)
