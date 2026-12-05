@@ -13,6 +13,7 @@ const MARBLE_BAND: i32 = 12;
 struct Layer {
     cut: i32,
     outcrop: bool,
+    basalt_floor: bool,
 }
 
 fn field(seed: u64, salt: u64, x: i32, z: i32, scale: i32) -> i32 {
@@ -36,9 +37,11 @@ fn layer(seed: u64, x: i32, z: i32, _surface: i32, biome: u32) -> Layer {
     if uplift(biome) {
         extra = extra.max(climb(field(seed, fixed::salt::RIDGES, x, z, 2200)));
     }
+    let basalt_floor = biome == OCEAN.id() && _surface <= SEA - 8 + (worn / 400).clamp(-6, 6);
     Layer {
         cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
         outcrop: false,
+        basalt_floor,
     }
 }
 
@@ -70,6 +73,9 @@ fn under_soil(surface: i32, mut read: impl FnMut(i32) -> u32) -> i32 {
 }
 
 fn stone_of(layer: &Layer, y: i32, surface: i32) -> u32 {
+    if layer.basalt_floor {
+        return BASALT.id();
+    }
     let depth = surface - y;
     let at = depth + layer.cut;
     if at >= COVER + MARBLE_BAND {
@@ -91,7 +97,7 @@ pub fn place_strata(g: &mut Gen) {
     let seed = g.seed();
     let lime = LIMESTONE.id();
     let mut host = [0u32; 256];
-    let mut plan = [Layer { cut: 0, outcrop: false }; 256];
+    let mut plan = [Layer { cut: 0, outcrop: false, basalt_floor: false }; 256];
     for z in 0..16usize {
         for x in 0..16usize {
             let col = cols[z * 16 + x];
