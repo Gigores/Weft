@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::blocks::*;
 use weft_sdk::noise::*;
 use weft_sdk::*;
@@ -15,6 +17,8 @@ static ROCK: Tag = Tag::named("rock");
 struct Layer {
     cut: i32,
     crust: u32,
+    sx: i32,
+    sz: i32,
     outcrop: bool,
     exposed: bool,
 }
@@ -45,18 +49,23 @@ fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
         extra = extra.max(climb(field(seed, fixed::salt::RIDGES, x, z, 2200)));
     }
     let ocean = biome == OCEAN.id() && surface < SEA;
-    let crust = if ocean {
+    Layer {
+        cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
+        crust: crust(biome, surface),
+        sx: 0,
+        sz: 0,
+        outcrop: false,
+        exposed: ocean && field(seed, fixed::salt::SEABED, x, z, 700) > 400,
+    }
+}
+
+fn crust(biome: u32, surface: i32) -> u32 {
+    if biome == OCEAN.id() && surface < SEA {
         BASALT.id()
     } else if !uplift(biome) && !snows(biome) && (biome == DESERT.id() || biome == BEACH.id()) {
         SANDSTONE.id()
     } else {
         LIMESTONE.id()
-    };
-    Layer {
-        cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
-        crust,
-        outcrop: false,
-        exposed: ocean && field(seed, fixed::salt::SEABED, x, z, 700) > 400,
     }
 }
 
@@ -87,7 +96,7 @@ fn under_soil(surface: i32, mut read: impl FnMut(i32) -> u32) -> i32 {
     y
 }
 
-fn stone_of(layer: &Layer, y: i32, surface: i32) -> u32 {
+fn stone_of(layer: &Layer, y: i32, surface: i32, crust: u32) -> u32 {
     let at = (surface - y) + layer.cut;
     if at >= COVER + MARBLE_BAND {
         return GRANITE.id();
@@ -95,7 +104,22 @@ fn stone_of(layer: &Layer, y: i32, surface: i32) -> u32 {
     if at >= COVER {
         return MARBLE.id();
     }
-    layer.crust
+    crust
+}
+
+fn crust_at(g: &Gen, layer: &Layer, x: i32, z: i32, y: i32, surface: i32, seen: &mut HashMap<(i32, i32), u32>) -> u32 {
+    let depth = surface - y;
+    let rise = layer.sx.abs().max(layer.sz.abs());
+    let along = rise.max(8);
+    let (dx, dz) = (depth * layer.sx / along, depth * layer.sz / along);
+    if depth <= 0 || depth >= COVER - layer.cut || rise < 4 || (dx == 0 && dz == 0) {
+        return layer.crust;
+    }
+    let key = ((x + dx).div_euclid(4) * 4, (z + dz).div_euclid(4) * 4);
+    *seen.entry(key).or_insert_with(|| {
+        let col = g.column(key.0, key.1);
+        crust(col.biome, col.height)
+    })
 }
 
 pub fn place_strata(g: &mut Gen) {
@@ -108,7 +132,9 @@ pub fn place_strata(g: &mut Gen) {
     let seed = g.seed();
     let lime = LIMESTONE.id();
     let mut host = [0u32; 256];
-    let mut plan = [Layer { cut: 0, crust: 0, outcrop: false, exposed: false }; 256];
+    let mut plan = [Layer { cut: 0, crust: 0, sx: 0, sz: 0, outcrop: false, exposed: false }; 256];
+    let mut seen = HashMap::new();
+    let mut along = [0u32; 4096];
     for z in 0..16usize {
         for x in 0..16usize {
             let col = cols[z * 16 + x];
@@ -125,10 +151,19 @@ pub fn place_strata(g: &mut Gen) {
                     g.column(wx + dx, wz + dz).height
                 }
             };
+            lay.sx = height_at(16, 0) - height_at(-16, 0);
+            lay.sz = height_at(0, 16) - height_at(0, -16);
             lay.outcrop = steep(col.height, height_at(3, 3), height_at(-3, -3)) && lay.cut >= COVER - 8;
+            let soil = under_soil(col.height, |y| g.read([wx, y, wz]));
+            host[i] = stone_of(&lay, soil, col.height, lay.crust);
+            for y in 0..16usize {
+                let wy = oy + y as i32;
+                if wy > col.height {
+                    break;
+                }
+                along[(y * 16 + z) * 16 + x] = crust_at(g, &lay, wx, wz, wy, col.height, &mut seen);
+            }
             plan[i] = lay;
-            let y = under_soil(col.height, |y| g.read([wx, y, wz]));
-            host[i] = stone_of(&plan[i], y, col.height);
         }
     }
     let lava = lava_near(g, ox, oy, oz);
@@ -148,7 +183,7 @@ pub fn place_strata(g: &mut Gen) {
                 }
                 let b = (y * 16 + z) * 16 + x;
                 if blocks[b] == lime {
-                    let rock = stone_of(&layer, wy, col.height);
+                    let rock = stone_of(&layer, wy, col.height, along[b]);
                     if rock != lime {
                         blocks[b] = rock;
                     }
@@ -356,7 +391,8 @@ pub fn decorate(g: &mut Gen) {
 pub fn place_boulder(s: &mut Plan, rng: &mut Rng, ox: i32, oy: i32, oz: i32, cells: &mut Vec<[i32; 3]>) {
     let col = s.view().column(ox, oz);
     let y = under_soil(col.height, |y| s.read([ox, y, oz]));
-    let rock = stone_of(&layer(s.seed(), ox, oz, col.height, col.biome), y, col.height);
+    let lay = layer(s.seed(), ox, oz, col.height, col.biome);
+    let rock = stone_of(&lay, y, col.height, lay.crust);
     let (plain, mossy) = cobble(rock);
     for (dx, dy, dz) in base_api::util::sphere(1.5) {
         let pos = [ox + dx, oy + dy, oz + dz];
