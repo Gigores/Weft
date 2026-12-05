@@ -1325,6 +1325,49 @@ pub fn register(r: &mut Registry) {
         .not_solid()
         .tag("dye_source/green")
         .hitbox([2.0, 0.0, 2.0], [14.0, 16.0, 14.0]);
+    r.block(&CHAIN)
+        .sound_group("stone")
+        .texture("chain1")
+        .cutout()
+        .hardness(0.5)
+        .not_solid()
+        .hitbox([6.0, 0.0, 6.0], [10.0, 16.0, 10.0])
+        .model_box_faces(
+            [0.0, 0.0, 8.0],
+            [16.0, 16.0, 8.0],
+            [
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("chain1", [0.0, 0.0, 16.0, 16.0]),
+                ("chain1", [0.0, 0.0, 16.0, 16.0]),
+            ],
+        )
+        .unshaded()
+        .tilted([8.0, 0.0, 8.0], Dir::Up, 45.0)
+        .model_box_faces(
+            [0.0, 0.0, 8.0],
+            [16.0, 16.0, 8.0],
+            [
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("chain2", [0.0, 0.0, 16.0, 16.0]),
+                ("chain2", [0.0, 0.0, 16.0, 16.0]),
+            ],
+        )
+        .unshaded()
+        .tilted([8.0, 0.0, 8.0], Dir::Up, -45.0)
+        .item_sprite(Dir::North)
+        .tag("chain")
+        .rule(
+            Rule::neighbor()
+                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                .breaks(),
+        )
+        .tab(&crate::tabs::BUILDING);
     let shears = Cond::tool("#tools/shears");
     for (grass, chance) in
         [(&TALL_GRASS, 0.125), (&SHORT_GRASS, 0.125), (&BLUEGRASS, 0.125), (&CLOVER, 0.125), (&FERN, 0.125), (&TALL_TALL_GRASS, 0.25)]

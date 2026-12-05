@@ -135,6 +135,7 @@ pub static LARGE_SPRUCE_PLANKS: Block = Block::named("base:large_spruce_planks")
 pub static OAK_WINDOW: Block = Block::named("base:oak_window");
 pub static BIRCH_WINDOW: Block = Block::named("base:birch_window");
 pub static SPRUCE_WINDOW: Block = Block::named("base:spruce_window");
+pub static CHAIN: Block = Block::named("base:chain");
 
 // stone blockset
 pub static LIMESTONE: Block = Block::named("base:limestone");
