@@ -421,13 +421,23 @@ fn fence_connectable(state: u32) -> bool {
     FENCES.on_block(state) || (block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state))
 }
 
+fn connects_on(w: &World, at: BlockPos, side: Dir, connectable: fn(u32) -> bool) -> bool {
+    w.parts(at).into_iter().any(|s| {
+        if BOARDS.on_block(s) {
+            state_prop(s, side.name()) == Some("true")
+        } else {
+            connectable(s)
+        }
+    })
+}
+
 fn refresh_sides(w: &World, p: BlockPos) {
     if !FENCES.on_block(w.block(p)) {
         return;
     }
     for d in Facings::HORIZONTAL.dirs() {
         let o = d.offset();
-        let want = if fence_connectable(w.block(p.offset(o.x, o.y, o.z))) { "true" } else { "false" };
+        let want = if connects_on(w, p.offset(o.x, o.y, o.z), d.opposite(), fence_connectable) { "true" } else { "false" };
         if w.prop(p, d.name()) != Some(want) {
             w.prop_set(p, d.name(), want);
         }
@@ -458,9 +468,11 @@ fn refresh_diagonals(w: &World, p: BlockPos) {
         ("south_east", 1, 1),
         ("south_west", -1, 1),
     ] {
-        let diagonal = FENCES.on_block(w.block(p.offset(dx, 0, dz)));
-        let beside_x = fence_connectable(w.block(p.offset(dx, 0, 0)));
-        let beside_z = fence_connectable(w.block(p.offset(0, 0, dz)));
+        let diagonal = w.parts(p.offset(dx, 0, dz)).into_iter().any(|s| FENCES.on_block(s));
+        let side_x = if dx > 0 { Dir::West } else { Dir::East };
+        let side_z = if dz > 0 { Dir::North } else { Dir::South };
+        let beside_x = connects_on(w, p.offset(dx, 0, 0), side_x, fence_connectable);
+        let beside_z = connects_on(w, p.offset(0, 0, dz), side_z, fence_connectable);
         let want = if diagonal && !beside_x && !beside_z { "true" } else { "false" };
         if w.prop(p, prop) != Some(want) {
             w.prop_set(p, prop, want);
@@ -572,12 +584,12 @@ fn refresh_wall_sides(w: &World, p: BlockPos) {
     }
     for d in Facings::HORIZONTAL.dirs() {
         let o = d.offset();
-        let want = if wall_connectable(w.block(p.offset(o.x, o.y, o.z))) { "true" } else { "false" };
+        let want = if connects_on(w, p.offset(o.x, o.y, o.z), d.opposite(), wall_connectable) { "true" } else { "false" };
         if w.prop(p, d.name()) != Some(want) {
             w.prop_set(p, d.name(), want);
         }
     }
-    let tall = if wall_connectable(w.block(p.offset(0, 1, 0))) { "true" } else { "false" };
+    let tall = if connects_on(w, p.offset(0, 1, 0), Dir::Down, wall_connectable) { "true" } else { "false" };
     if w.prop(p, "tall") != Some(tall) {
         w.prop_set(p, "tall", tall);
     }
