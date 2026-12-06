@@ -12,7 +12,10 @@
 //! `@p` nearest player, `@a` all players, `@e` entities, `@s` yourself, `@r` a random player, with
 //! filters like `@e[type=zombie,distance=..10,limit=3,sort=nearest]`).
 
-use crate::ui::text::{Arg, Msg};
+use crate::{
+    physics::Hit,
+    ui::text::{Arg, Msg},
+};
 use glam::DVec3;
 use weft_abi::{Callback, ModId, entry_kind as ek};
 
@@ -565,9 +568,22 @@ fn err(key: &str, what: &str) -> Msg {
 /// What the chat input can complete to: suggestions for the word being typed, the byte offset
 /// where that word starts, and the usage of what is left to type.
 pub struct Completion {
-    pub suggestions: Vec<String>,
+    pub suggestions: Vec<Suggestion>,
     pub from: usize,
     pub hint: String,
+}
+
+#[derive(PartialEq, Eq)]
+pub struct Suggestion {
+    pub value: String,
+    pub label: Option<&'static str>,
+}
+
+impl Suggestion {
+    fn coordinates(pos: DVec3, label: &'static str) -> Self {
+        let DVec3 { x, y, z } = pos;
+        Self { value: format!("{x} {y} {z}"), label: Some(label) }
+    }
 }
 
 fn names_from<'a>(keys: impl Iterator<Item = &'a String>, partial: &str) -> Vec<String> {
@@ -645,7 +661,15 @@ fn complete_selector(c: &Content, partial: &str, players: &[String]) -> Vec<Stri
     suggestions
 }
 
-pub fn complete(c: &Content, server: &[CommandDef], line: &str, players: &[String], permission: u32) -> Completion {
+pub fn complete(
+    c: &Content,
+    server: &[CommandDef],
+    line: &str,
+    players: &[String],
+    permission: u32,
+    pos: DVec3,
+    target: Option<Hit>,
+) -> Completion {
     let from = line.rfind(' ').map_or(0, |i| i + 1);
     let partial = &line[from..];
     let done: Vec<&str> = line[..from].split_whitespace().collect();
@@ -663,7 +687,11 @@ pub fn complete(c: &Content, server: &[CommandDef], line: &str, players: &[Strin
             .collect();
         names.sort();
         names.dedup();
-        out.suggestions = names;
+        out.suggestions.extend(
+            names
+                .into_iter()
+                .map(|value| Suggestion { value, label: None }),
+        );
         return out;
     }
     let Some(cmd) = commands.into_iter().find(|d| d.name == done[0]) else { return out };
@@ -698,11 +726,23 @@ pub fn complete(c: &Content, server: &[CommandDef], line: &str, players: &[Strin
                 .map(|t| t.0.to_string())
                 .filter(|n| n.starts_with(partial))
                 .collect(),
-            Kind::Pos if partial.is_empty() || partial == "~" => vec![if within == 0 { "~ ~ ~".to_string() } else { "~".to_string() }],
+            Kind::Pos if partial.is_empty() || partial == "~" => {
+                vec![if within == 0 { "~ ~ ~".to_string() } else { "~".to_string() }]
+            }
             Kind::Pos if partial == "^" => vec![if within == 0 { "^ ^ ^".to_string() } else { "^".to_string() }],
             _ => Vec::new(),
         };
-        for s in list {
+        let absolute = matches!(p.kind, Kind::Pos) && within == 0 && (partial.is_empty() || partial == "~");
+        let view = target
+            .filter(|h| absolute && h.frame == 0)
+            .map(|h| Suggestion::coordinates(h.block.as_dvec3(), "chat.suggest.view"));
+        let position = absolute.then(|| Suggestion::coordinates(pos, "chat.suggest.position"));
+        for s in list
+            .into_iter()
+            .map(|value| Suggestion { value, label: None })
+            .chain(view)
+            .chain(position)
+        {
             if !out.suggestions.contains(&s) {
                 out.suggestions.push(s);
             }

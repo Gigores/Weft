@@ -396,7 +396,7 @@ impl ChatState {
         self.selected = 0;
         self.stem = None;
         self.completion = text.strip_prefix('/').zip(client).map(|(line, c)| {
-            let mut comp = crate::commands::complete(content(), &c.server_commands, line, &c.players, c.permission);
+            let mut comp = crate::commands::complete(content(), &c.server_commands, line, &c.players, c.permission, c.player.pos, c.target);
             comp.from += 1;
             comp
         });
@@ -445,7 +445,10 @@ impl Screen for Chat {
                                         .lang
                                         .color(if i == st.selected { "color.suggest" } else { "color.suggest_dim" })
                                         .map(|c| c >> 8);
-                                    ui.text(vec![Span::text(s.clone(), color)], "chat");
+                                    let display = s
+                                        .label
+                                        .map_or_else(|| s.value.clone(), |key| format!("{} {}", s.value, cx.lang.get(key)));
+                                    ui.text(vec![Span::text(display, color)], "chat");
                                 }
                             },
                         );
@@ -499,7 +502,7 @@ impl Screen for Chat {
         let take = |st: &mut ChatState, ctx: &mut Ctx| {
             let stem = st.stem.get_or_insert_with(|| st.text.clone()).clone();
             let comp = st.completion.as_ref().unwrap();
-            let text = format!("{}{}", &stem[..comp.from.min(stem.len())], comp.suggestions[st.selected.min(n - 1)]);
+            let text = format!("{}{}", &stem[..comp.from.min(stem.len())], comp.suggestions[st.selected.min(n - 1)].value);
             if n == 1 && text != stem {
                 set(st, text, ctx);
                 return;
