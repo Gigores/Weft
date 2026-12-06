@@ -62,10 +62,7 @@ fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
         crust: crust(seed, x, z, biome, surface),
         sx: 0,
         sz: 0,
-        marble: (MARBLE_BAND
-    + (field(seed, 0x4D415242, x, z, 320) - 800)
-        .clamp(-800, 900) * 8 / 900)
-    .clamp(4, 20),
+        marble: (MARBLE_BAND + (field(seed, 0x4D415242, x, z, 320) - 800).clamp(-800, 900) * 8 / 900).clamp(4, 20),
         outcrop: false,
         exposed: ocean && field(seed, fixed::salt::SEABED, x, z, 700) > 400,
     }
