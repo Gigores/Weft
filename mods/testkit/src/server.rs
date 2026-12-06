@@ -14,8 +14,8 @@ const EVENT_NAMES: [&str; 8] =
 
 use base_api::{blocks::GOLD_BLOCK, entities::PIG, events::SMELTED};
 static GOLD_HELMET: Item = Item::named("base:gold_helmet");
-static RED_LAMP: Item = Item::named("base:red_lamp");
-static BLUE_LAMP: Item = Item::named("base:blue_lamp");
+static RED_LAMP: Item = Item::named("testmod:red_lamp");
+static BLUE_LAMP: Item = Item::named("testmod:blue_lamp");
 /// A value and a question of steps in several phases (`value` op).
 static VALUE: Chain = Chain::named("value");
 static LATE: Step = Step::named("late");

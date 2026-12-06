@@ -500,7 +500,7 @@ mod tests {
         let code = write(&things);
         assert_eq!(read(&code).unwrap(), things, "{code}");
         assert_eq!(three(&things[0].args_of("model_box").next().unwrap()[1]), Some([16.0, 8.0, 16.0]));
-        assert_eq!(things[0].picture().as_deref(), Some("base:block/stone"));
+        assert_eq!(things[0].picture().as_deref(), Some("base:block/limestone"));
         // Written by hand: comments, other spacing.
         let hand = "pub static X: Block = Block::named(\"x\"); // mine\nr.block(&X).hardness(7.5) .light(15)\n  .tag(\"a, b\");";
         let t = &read(hand).unwrap()[0];

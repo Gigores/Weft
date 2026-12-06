@@ -453,7 +453,7 @@ async fn place_bed(t: &T) -> Result<[i32; 3], String> {
         .await?;
     t.fill(add(f, [-3, 0, -6]), add(f, [3, 4, 2]), "air")
         .await?;
-    t.op("put me 0 bed 1").await?;
+    t.op("put me 0 base:red_bed 1").await?;
     t.c().select_slot(0);
     let foot = add(f, [0, 0, -2]);
     t.look_at(add(foot, [0, -1, 0]));
@@ -462,7 +462,7 @@ async fn place_bed(t: &T) -> Result<[i32; 3], String> {
     for _ in 0..30 {
         if t.block(add(foot, [0, 0, -1]))
             .await?
-            .starts_with("base:bed")
+            .starts_with("base:red_bed")
         {
             break;
         }
@@ -626,7 +626,7 @@ pub async fn beds(t: T) -> R {
     fn beds_held(t: &T) -> u32 {
         (0..36)
             .map(|i| t.c().inventory_slot(i))
-            .filter(|s| s.item == item("base:bed"))
+            .filter(|s| s.item == item("base:red_bed"))
             .map(|s| s.count)
             .sum()
     }
@@ -637,7 +637,7 @@ pub async fn beds(t: T) -> R {
     let foot = place_bed(&t).await?;
     let head = add(foot, [0, 0, -1]);
     let (a, b) = (t.block(foot).await?, t.block(head).await?);
-    t.check(a.starts_with("base:bed") && a == b, format!("one bed where it was placed and beyond: {a}, {b}"));
+    t.check(a.starts_with("base:red_bed") && a == b, format!("one bed where it was placed and beyond: {a}, {b}"));
 
     // By day only the respawn point.
     t.look_at(foot);
@@ -725,7 +725,7 @@ pub async fn beds(t: T) -> R {
         .teleport([f[0] as f64 + 0.5, f[1] as f64, f[2] as f64 + 0.5]);
     t.secs(0.3).await?;
     for (facing, d) in [("south", [0, 0, -1]), ("west", [1, 0, 0]), ("north", [0, 0, 1]), ("east", [-1, 0, 0])] {
-        t.op("put me 0 bed 1").await?;
+        t.op("put me 0 base:red_bed 1").await?;
         let foot = [f[0] + d[0] * 2, f[1], f[2] + d[2] * 2];
         let head = add(foot, d);
         t.look_at(add(foot, [0, -1, 0]));
@@ -1191,7 +1191,7 @@ fn aim(t: &T, p: [f64; 3]) {
     t.c().set_look(yaw, pitch);
 }
 
-/// Stairs, slabs and vertical slabs: made for all with a tag, also another mod's block; placed by
+/// Stairs, slabs and vertical slabs: available for another mod's block too; placed by
 /// where they are clicked, two slabs are one block and give back two; stairs join into corners
 /// the way vanilla's do; and they are as solid as they look.
 pub async fn block_shapes(t: T) -> R {
@@ -1199,7 +1199,7 @@ pub async fn block_shapes(t: T) -> R {
     let f = t.feet();
     let centre = |p: [i32; 3], dx: f64, dy: f64, dz: f64| [p[0] as f64 + dx, p[1] as f64 + dy, p[2] as f64 + dz];
 
-    // Another mod's block, tagged in that mod.
+    // Another mod can register stairs for its own block.
     t.set(add(f, [0, 3, 5]), "testmod:reinforced_stone_stairs")
         .await?;
     t.check(
@@ -1504,7 +1504,10 @@ pub async fn surface_placement(t: T) -> R {
     t.secs(0.35).await?;
     let parts = t.op(&format!("parts {}", at(cell))).await?;
     t.check(parts.contains("ladder") && parts.contains("vertical_slab"), format!("ladder mounted inside the slab cell: {parts}"));
-    t.check(t.op("look").await?.contains("ladder"), "the inner ladder is in front of its support");
+    aim(&t, point(0.5, 0.5, 0.5));
+    t.frames(4).await?;
+    let looked = t.op("look").await?;
+    t.check(looked.contains("ladder"), format!("the inner ladder is in front of its support: {looked}"));
     t.shot("ladder_on_inner_face").await?;
     let copy = add(cell, [-3, 0, 0]);
     t.cmd(&format!("/structure save inner_ladder {} {}", at(cell), at(cell)))
@@ -1517,7 +1520,8 @@ pub async fn surface_placement(t: T) -> R {
     t.check_eq(t.block(copy).await?, "core:air".to_string(), "undo clears the copied assembly");
     t.press("core:attack");
     t.secs(0.35).await?;
-    t.check(t.op("look").await?.contains("vertical_slab"), "picking the ladder leaves the slab behind");
+    let looked = t.op("look").await?;
+    t.check(looked.contains("vertical_slab"), format!("picking the ladder leaves the slab behind: {looked}"));
 
     t.set(cell, "base:oak_planks_slab").await?;
     t.op("put me 0 base:gold_block 8").await?;
@@ -2170,15 +2174,18 @@ pub async fn inventory_tools(t: T) -> R {
     Ok(())
 }
 
-/// A hoe tills what is tillable (any mod's hoe: it is the hoe's use), and nothing else.
+/// A hoe tills exposed soil (any mod's hoe: it is the hoe's use).
 pub async fn hoe_tills(t: T) -> R {
     t.flat().await?;
     let soil = add(t.feet(), [2, -1, 0]);
     let stone = add(t.feet(), [-2, -1, 0]);
+    let covered = add(t.feet(), [0, 1, -2]);
     t.set(stone, "limestone").await?;
+    t.set(covered, "grass").await?;
+    t.set(add(covered, [0, 1, 0]), "limestone").await?;
     t.op("put me 0 wood_hoe 1").await?;
     t.c().select_slot(0);
-    for p in [soil, stone] {
+    for p in [soil, stone, covered] {
         t.look_at(p);
         t.frames(2).await?;
         t.press("core:use");
@@ -2186,6 +2193,7 @@ pub async fn hoe_tills(t: T) -> R {
     }
     t.check_eq(t.block(soil).await?, "base:farmland".to_string(), "the grass tilled");
     t.check_eq(t.block(stone).await?, "base:limestone".to_string(), "limestone left as it is");
+    t.check_eq(t.block(covered).await?, "base:grass".to_string(), "the covered grass stays as it is");
     Ok(())
 }
 

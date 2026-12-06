@@ -423,6 +423,13 @@ fn init(r: &mut Registry) {
         .hardness(4.0)
         .mined_by("pickaxe", 250)
         .tab(&BASE_BUILDING);
+    r.stairs(REINFORCED_STONE.name()).tab(&BASE_BUILDING);
+    for (name, rgb, tint) in [("red_lamp", [15, 0, 0], 0xff3030), ("blue_lamp", [0, 0, 15], 0x3030ff)] {
+        r.block(Block::generated(name.into()))
+            .texture("base:lamp_white")
+            .tint(tint)
+            .light_rgb(rgb[0], rgb[1], rgb[2]);
+    }
     r.biome(&DUST)
         .surface("regolith", "regolith", 3)
         .tint(&tints::GRASS, 0xb5764a)

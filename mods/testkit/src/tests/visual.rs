@@ -121,7 +121,7 @@ pub async fn night_light(t: T) -> R {
     t.probe("the closed room is dark", v, v > 0.9);
     let (glow, lamp) = (add(f, [3, 0, -6]), add(f, [-3, 0, -6]));
     t.set(glow, "glowstone").await?;
-    t.set(lamp, "red_lamp").await?;
+    t.set(lamp, "testmod:red_lamp").await?;
     t.secs(0.5).await?;
     let lit = t.shot("night").await?;
     let floor = |b: [i32; 3]| [b[0] as f64 + 0.5, b[1] as f64, b[2] as f64 + 0.5];
@@ -174,7 +174,7 @@ pub async fn moving_light(t: T) -> R {
     t.probe("dark again once the effect is over", crate::runner::lum(c), crate::runner::lum(c) < 20.0);
     let p = add(f, [0, 0, -4]);
     t.set(p, "testkit:pedestal").await?;
-    t.op(&format!("insert {} {} {} base:red_lamp", p[0], p[1], p[2]))
+    t.op(&format!("insert {} {} {} testmod:red_lamp", p[0], p[1], p[2]))
         .await?;
     t.secs(0.5).await?;
     let c = color("shown item").await?;

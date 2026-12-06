@@ -491,7 +491,7 @@ pub async fn light_by_day(t: T) -> R {
         .ok_or("not in view")?;
     let at = |s: &crate::runner::Shot| s.avg(spot.0 - 0.01, spot.1 - 0.01, spot.0 + 0.01, spot.1 + 0.01);
     let plain = at(&t.shot("plain").await?);
-    t.set(add(f, [0, 1, -5]), "base:blue_lamp").await?;
+    t.set(add(f, [0, 1, -5]), "testmod:blue_lamp").await?;
     t.frames(4).await?;
     // Beside the lamp, on the snow.
     let spot2 = t

@@ -654,29 +654,33 @@ pub async fn plants_on_cube_tops(t: T) -> R {
     let (on_top, elsewhere) = (top_plants / top.max(1.0), other_plants / other.max(1.0));
     t.probe("plants on the top layer of a cube, against the others", on_top / elsewhere.max(0.001), on_top > elsewhere * 0.4);
 
+    use base_api::{blocks::SAND, consts::SEA};
+    let terrain = OVERWORLD.generation(5, abi::stage::UNDERGROUND);
     let shore = |x: i32, z: i32| {
-        OVERWORLD.column(5, x, z).height == 63
+        terrain.column(x, z).height == SEA
             && [(1, 0), (-1, 0), (0, 1), (0, -1)]
                 .iter()
-                .any(|&(dx, dz)| OVERWORLD.column(5, x + dx, z + dz).height < 63)
+                .any(|&(dx, dz)| terrain.column(x + dx, z + dz).height < SEA)
     };
     let near = |x: i32, z: i32| {
         (-16..=16)
             .flat_map(|dz| (-16..=16).map(move |dx| (dx, dz)))
-            .filter(|&(dx, dz)| shore(x + dx, z + dz))
+            .map(|(dx, dz)| (x + dx, z + dz))
+            .filter(|&(x, z)| shore(x, z) && SAND.is(terrain.read([x, SEA, z])))
             .count()
     };
+    // Beach biomes also contain rocky and gravel shores, where cane can't grow.
     let beach = (-60..60)
         .flat_map(|i| (-60..60).map(move |j| (i * 24, j * 24)))
         .filter(|&(x, z)| shore(x, z) && name_of(ek::BIOME, OVERWORLD.column(5, x, z).biome) == "base:beach")
         .take(30)
         .max_by_key(|&(x, z)| near(x, z));
     let (x, z) = beach.ok_or("no beach")?;
-    t.cmd(&format!("/tp {x} 70 {z}")).await?;
+    t.cmd(&format!("/tp {x} {} {z}", SEA + 7)).await?;
     t.secs(0.5).await?;
     t.loaded().await?;
     let cane = t.op("census 28 base:sugar_cane").await?;
-    t.note(format!("{x} {z}, {} shore columns: {cane}", near(x, z)));
+    t.note(format!("{x} {z}, {} sandy shore columns: {cane}", near(x, z)));
     let canes: u32 = cane
         .rsplit_once('=')
         .and_then(|v| v.1.parse().ok())
@@ -1025,14 +1029,22 @@ pub async fn dimensions(t: T) -> R {
     t.check((t.state().pos.y - y).abs() < 0.01, format!("no gravity in the void (y {y:.2} -> {:.2})", t.state().pos.y));
 
     t.cmd("/dim core:debug_blocks").await?;
-    t.secs(0.5).await?;
+    let debug = Dimension::lookup("core:debug_blocks").ok_or("no debug dimension")?;
+    t.until("in the debug dimension", Duration::from_secs(20), |t| t.state().dim == debug)
+        .await?;
+    // Every non-air state gets a cell in the debug dimension's square, in state ID order.
+    let states = (1..)
+        .take_while(|&state| !block_name(state).is_empty())
+        .count();
+    let side = (states as f64).sqrt().ceil() as i32;
+    let debug_pos = |block: &str| {
+        let id = Block::lookup(block).ok_or_else(|| format!("missing debug block {block}"))? as i32 - 1;
+        Ok::<[i32; 3], String>([2 * (id % side), 1, 2 * (id / side)])
+    };
+    let [x, y, z] = debug_pos("base:water")?;
+    t.cmd(&format!("/tp {x} {} {z}", y + 5)).await?;
     t.loaded().await?;
-    let at = t.op("find 160 base:water").await?;
-    let w: Vec<i32> = at
-        .split_whitespace()
-        .filter_map(|v| v.parse().ok())
-        .collect();
-    let [x, y, z] = w[..] else { return Err(format!("no water among the debug blocks: {at}")) };
+    t.check(t.block([x, y, z]).await?.starts_with("base:water"), "water is present among the debug blocks");
     t.secs(1.0).await?;
     t.check_eq(t.block([x + 1, y, z]).await?, "core:air".to_string(), "debug water does not flow");
     t.cmd(&format!("/setblock {} {y} {z} base:limestone", x + 1))
@@ -1040,7 +1052,7 @@ pub async fn dimensions(t: T) -> R {
     t.check_eq(t.block([x + 1, y, z]).await?, "core:air".to_string(), "debug blocks refuse /setblock");
     // Breaking is refused like placing, and nothing holds the grid up: the debug block beside
     // the water's.
-    let (sx, sy, sz) = (x + 2, y, z);
+    let (sx, sy, sz) = (if x == 0 { x + 2 } else { x - 2 }, y, z);
     let was = t.block([sx, sy, sz]).await?;
     t.check(was != "core:air", format!("a debug block beside the water: {was}"));
     // Refused, not just undone: a refused break sends the block back to the player's client.
@@ -1063,18 +1075,13 @@ pub async fn dimensions(t: T) -> R {
         .collect();
     t.check(spawned.is_empty(), format!("nothing spawns among the debug blocks: {spawned:?}"));
     // Lava is drawn solid: blocks behind ice do not show through it.
-    let at = t.op("find 200 base:lava").await?;
-    let l: Vec<i32> = at
-        .split_whitespace()
-        .filter_map(|v| v.parse().ok())
-        .collect();
-    if let [lx, ly, lz] = l[..] {
-        t.cmd(&format!("/tp {} {} {}", lx as f64 + 0.5, ly + 2, lz as f64 + 4.5))
-            .await?;
-        t.c().set_look(0.0, -30.0);
-        t.frames(20).await?;
-        t.shot("lava").await?;
-    }
+    let [lx, ly, lz] = debug_pos("base:lava")?;
+    t.cmd(&format!("/tp {} {} {}", lx as f64 + 0.5, ly + 2, lz as f64 + 4.5))
+        .await?;
+    t.loaded().await?;
+    t.c().set_look(0.0, -30.0);
+    t.frames(20).await?;
+    t.shot("lava").await?;
     t.cmd("/tp -3 1 -3").await?;
     t.c().set_look(225.0, -25.0);
     t.frames(20).await?;
