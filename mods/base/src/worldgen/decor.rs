@@ -294,6 +294,7 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
 fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
     let r2 = LAVA_BASALT * LAVA_BASALT;
     let basalt = BASALT.id();
+    let mut rows = [0u16; 256];
     for &(lx, ly, lz) in lava {
         let (y0, y1) = ((ly - LAVA_BASALT).max(0), (ly + LAVA_BASALT).min(15));
         let (z0, z1) = ((lz - LAVA_BASALT).max(0), (lz + LAVA_BASALT).min(15));
@@ -304,12 +305,21 @@ fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
                     continue;
                 }
                 let w = rest.isqrt();
-                for x in (lx - w).max(0)..=(lx + w).min(15) {
-                    let b = ((y * 16 + z) * 16 + x) as usize;
-                    if blocks[b] != basalt && stone_block(blocks[b]) {
-                        blocks[b] = basalt;
-                    }
+                let (lo, hi) = ((lx - w).max(0), (lx + w).min(15));
+                if lo > hi {
+                    continue;
                 }
+                rows[(y * 16 + z) as usize] |= ((0xFFFFu32 >> (15 - hi)) & (0xFFFFu32 << lo)) as u16;
+            }
+        }
+    }
+    for (r, &row) in rows.iter().enumerate() {
+        let mut m = row;
+        while m != 0 {
+            let b = r * 16 + m.trailing_zeros() as usize;
+            m &= m - 1;
+            if blocks[b] != basalt && stone_block(blocks[b]) {
+                blocks[b] = basalt;
             }
         }
     }
