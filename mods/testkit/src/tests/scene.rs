@@ -107,13 +107,18 @@ async fn pos_of(t: &T, id: u64) -> Result<[f64; 3], String> {
 
 /// Edits on the server reach the client block for block; an entity is where the server has it.
 async fn sync_edits(t: T, o: [i32; 3]) -> R {
+    let furnace_at = add(o, [2, 2, 2]);
+    let state = "base:furnace[facing=east,lit=true]";
+    let furnace = Block::lookup(state).ok_or("no lit furnace state")?;
     t.fill(o, add(o, [4, 2, 4]), "cobbled_limestone").await?;
     t.fill(add(o, [1, 1, 1]), add(o, [3, 1, 3]), "glass")
         .await?;
-    t.set(add(o, [2, 2, 2]), "furnace[facing=east,lit=true]")
-        .await?;
+    t.set(furnace_at, state).await?;
     t.set(add(o, [0, 2, 0]), "air").await?;
-    t.frames(5).await?;
+    t.until("the furnace and cleared corner on the client", Duration::from_secs(5), |t| {
+        t.c().block(furnace_at) == Some(furnace) && t.c().block(add(o, [0, 2, 0])) == Some(0)
+    })
+    .await?;
     t.sync_blocks(o, add(o, [4, 2, 4])).await?;
     let pig = spawn(&t, "pig", add(o, [0, 0, 8])).await?;
     t.until("client sees the pig", Duration::from_secs(5), |t| t.c().entities().contains(&pig))

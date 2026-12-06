@@ -48,7 +48,7 @@ fn strata_fbm(salt: i32, x: i32, z: i32, scale: i32) -> i32 {
 }
 
 fn strata_soil(o: u32, b: i32) -> bool {
-    return b == desc[o + 4u] || b == desc[o + 5u] || b == desc[o + 7u] || b == desc[o + 8u] || b == desc[o + 9u];
+    return b == desc[o + STRATA_DIRT] || b == desc[o + STRATA_COARSE_DIRT] || b == desc[o + STRATA_GRASS] || b == desc[o + STRATA_SAND] || b == desc[o + STRATA_GRAVEL];
 }
 
 fn strata_climb(noise: i32) -> i32 {
@@ -60,28 +60,30 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
         return vec2<i32>(top, under);
     }
     let o = u32(desc[D_STRATA]);
-    let uplift = biome == desc[o + 13u] || biome == desc[o + 14u] || biome == desc[o + 15u] || biome == desc[o + 16u];
-    let snows = biome == desc[o + 16u] || biome == desc[o + 18u];
-    var extra = strata_climb(strata_fbm(desc[o + 10u], x, z, 2400));
+    let uplift = biome == desc[o + STRATA_MOUNTAINS] || biome == desc[o + STRATA_HIGHLANDS] || biome == desc[o + STRATA_PEAKS] || biome == desc[o + STRATA_SNOWY_PEAKS];
+    let snows = biome == desc[o + STRATA_SNOWY_PEAKS] || biome == desc[o + STRATA_SNOWY_PLAINS];
+    var extra = strata_climb(strata_fbm(desc[o + STRATA_CLIMB_SEED], x, z, 2400));
     if uplift {
-        extra = max(extra, strata_climb(strata_fbm(desc[o + 19u], x, z, 2200)));
+        extra = max(extra, strata_climb(strata_fbm(desc[o + STRATA_RIDGES_SEED], x, z, 2200)));
     }
-    let cut = clamp(strata_fbm(desc[o + 11u], x, z, 640) / 280, -4, 4) + extra;
+    let edge = perlin2(bitcast<u32>(desc[o + STRATA_EDGE_SEED]), x * 16, z * 16, 24 * 16);
+    let cut = clamp(clamp(strata_fbm(desc[o + STRATA_WORN_SEED], x, z, 640) / 280, -4, 4) + edge * 12 / ONE, -12, 12) + extra;
     let sea = select(63, desc[D_SEA], desc[D_HAS_SEA] != 0);
-    let ocean = biome == desc[o + 21u] && y < sea;
+    let ocean = biome == desc[o + STRATA_OCEAN] && y < sea;
     var host = desc[D_STONE];
-    if cut >= 44 {
-        host = desc[o];
-    } else if cut >= 32 {
-        host = desc[o + 1u];
+    if cut >= 32 {
+        let marble = clamp(12 + clamp(strata_fbm(desc[o + STRATA_MARBLE_SEED], x, z, 320) - 800, -800, 900) * 8 / 900, 4, 20);
+        host = select(desc[o + STRATA_MARBLE], desc[o + STRATA_GRANITE], cut >= 32 + marble);
     } else if ocean {
-        host = desc[o + 20u];
-    } else if !uplift && !snows && (biome == desc[o + 17u] || biome == desc[o + 12u]) {
-        host = desc[o + 2u];
+        host = desc[o + STRATA_BASALT];
+    } else if !uplift && !snows && (biome == desc[o + STRATA_DESERT] || biome == desc[o + STRATA_BEACH]) {
+        host = desc[o + STRATA_SANDSTONE];
+    } else if strata_fbm(desc[o + STRATA_SAND_SEED], x, z, 300) + edge * 3 / 4 > ONE / 8 {
+        host = desc[o + STRATA_SANDSTONE];
     }
-    let exposed = ocean && strata_fbm(desc[o + 22u], x, z, 700) > 400;
+    let exposed = ocean && strata_fbm(desc[o + STRATA_SEABED_SEED], x, z, 700) > 400;
     let t = select(top, host, top == desc[D_STONE] || (exposed && strata_soil(o, top)));
-    let u = select(under, host, under == desc[D_STONE] || strata_soil(o, under) || under == desc[o + 3u] || under == desc[o + 6u]);
+    let u = select(under, host, under == desc[D_STONE] || strata_soil(o, under) || under == desc[o + STRATA_SNOW] || under == desc[o + STRATA_SNOWY_GRASS]);
     return vec2<i32>(t, u);
 }
 
@@ -768,21 +770,36 @@ fn column(bx: i32, bz: i32) -> Column {
     var fv: array<i32, LIMIT_FIELDS>;
     let nfi = u32(desc[D_FIELDS]);
     let fio = u32(desc[D_FIELD_OFF]);
-    for (var i = 0u; i < nfi; i++) {
-        let f = fio + i * WORDS_FIELD;
-        fv[i] = eval(u32(desc[f]), u32(desc[f + 1u]), x, z, &fv);
-    }
     var h = desc[D_BASE];
     let nf = u32(desc[D_FEATURES]);
     let fo = u32(desc[D_FEAT_OFF]);
-    for (var i = 0u; i < nf; i++) {
-        let f = fo + i * WORDS_FEATURE;
-        var w = ONE;
-        if (desc[f + 3u] > 0) {
-            w = min(eval(u32(desc[f + 2u]), u32(desc[f + 3u]), x, z, &fv), ONE);
+    var weight = ONE;
+    // Keep one interpreter call site so the driver only inlines it once per column.
+    for (var i = 0u; i < nfi + nf * 2u; i++) {
+        let field = i < nfi;
+        var expr = fio + i * WORDS_FIELD;
+        var mask = false;
+        if (!field) {
+            let step = i - nfi;
+            mask = (step & 1u) == 0u;
+            expr = fo + (step >> 1u) * WORDS_FEATURE;
+            if (mask) {
+                expr += 2u;
+                if (desc[expr + 1u] == 0) {
+                    weight = ONE;
+                    continue;
+                }
+            } else if (weight <= 0) {
+                continue;
+            }
         }
-        if (w > 0) {
-            h += (w * clamp(eval(u32(desc[f]), u32(desc[f + 1u]), x, z, &fv), -262144, 262144)) >> 12u;
+        let value = eval(u32(desc[expr]), u32(desc[expr + 1u]), x, z, &fv);
+        if (field) {
+            fv[i] = value;
+        } else if (mask) {
+            weight = min(value, ONE);
+        } else {
+            h += (weight * clamp(value, -262144, 262144)) >> 12u;
         }
     }
     let height = h >> 4u;
@@ -1031,15 +1048,35 @@ fn generate(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_inde
     }
     workgroupBarrier();
     lat_begin(t, ox, oz);
-    let c = column(ox + i32(t % 16u), oz + i32(t / 16u));
-    col_h[t] = c.height;
-    col_biome[t] = c.biome;
-    col_rule[t] = c.rule;
-    atomicMax(&max_h, c.height);
-    if (t < 25u) {
-        corners[t] = column(ox + i32(t % 5u) * 4, oz + i32(t / 5u) * 4).height;
+    // The sixteen interior cave corners are also columns. Only the east and south edges need more samples.
+    for (var i = t; i < 265u; i += 256u) {
+        var x = i % 16u;
+        var z = i / 16u;
+        if (i >= 256u) {
+            let edge = i - 256u;
+            if (edge < 5u) {
+                x = 16u;
+                z = edge * 4u;
+            } else {
+                x = (edge - 5u) * 4u;
+                z = 16u;
+            }
+        }
+        let c = column(ox + i32(x), oz + i32(z));
+        if (i < 256u) {
+            col_h[i] = c.height;
+            col_biome[i] = c.biome;
+            col_rule[i] = c.rule;
+            atomicMax(&max_h, c.height);
+            if (x % 4u == 0u && z % 4u == 0u) {
+                corners[(z / 4u) * 5u + x / 4u] = c.height;
+            }
+        } else {
+            corners[(z / 4u) * 5u + x / 4u] = c.height;
+        }
     }
     workgroupBarrier();
+    let c = Column(col_h[t], col_biome[t], col_rule[t]);
     let mh = atomicLoad(&max_h);
     var sea = -2147483647 - 1;
     if (desc[D_HAS_SEA] != 0) {

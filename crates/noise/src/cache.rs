@@ -7,6 +7,27 @@ const SHARDS: usize = 32;
 
 type Shard<T> = HashMap<(u64, i32, i32), Arc<OnceLock<Arc<T>>>>;
 
+/// A bounded per-thread cache for samples reused by nearby lattice lookups.
+pub struct Samples<K, V, const N: usize>([Option<(K, V)>; N]);
+
+impl<K: Copy + Eq, V: Copy, const N: usize> Samples<K, V, N> {
+    pub const fn new() -> Self {
+        Self([None; N])
+    }
+
+    pub fn get(&mut self, index: u32, key: K, sample: impl FnOnce() -> V) -> V {
+        let entry = &mut self.0[index as usize % N];
+        if let Some((cached, value)) = *entry
+            && cached == key
+        {
+            return value;
+        }
+        let value = sample();
+        *entry = Some((key, value));
+        value
+    }
+}
+
 /// Generation runs on many threads at once, so the map is split into locked shards; a shard that
 /// grows past its share of the capacity drops a quarter of its entries (clearing it whole made a
 /// view of 64, some 13k columns, compute most columns twice).

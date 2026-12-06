@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use weft_abi::{self as abi, BiomeRule, ExprStep, TerrainColumn, expr as ek, rule_field as rf};
-use weft_noise::cache::ColumnCache;
+use weft_noise::cache::{ColumnCache, Samples};
 use weft_noise::fixed::{ONE, div_floor, erode, fbm, hash, perlin2, perlin3, q4, q12, ramp, salt, seed32, site};
 
 use crate::entries::Entry;
@@ -701,9 +701,16 @@ impl Terrain {
     /// Column (`x`, `z`) from the cache when its cube column is there, computed otherwise (a
     /// single lookup should not cost a whole cube column).
     pub fn column(&self, seed: u64, x: i32, z: i32) -> TerrainColumn {
+        self.column_and_rule(seed, x, z).0
+    }
+
+    fn column_and_rule(&self, seed: u64, x: i32, z: i32) -> (TerrainColumn, u32) {
         match self.cache.peek(seed, x >> 4, z >> 4) {
-            Some(c) => c.cols[((z & 15) * 16 + (x & 15)) as usize],
-            None => self.compute(seed, x, z).0,
+            Some(c) => {
+                let i = ((z & 15) * 16 + (x & 15)) as usize;
+                (c.cols[i], c.rules[i])
+            }
+            None => self.compute(seed, x, z),
         }
     }
 
@@ -774,23 +781,43 @@ impl Terrain {
     /// outside the cube (trees) and spawn search check it so they do not float over pits.
     pub fn surface_carved(&self, seed: u64, x: i32, z: i32) -> bool {
         let h = self.column(seed, x, z).height;
-        self.carved_at(seed, x, h, z)
+        self.carved_at(seed, x, h, z, h)
     }
 
-    fn carved_at(&self, seed: u64, x: i32, y: i32, z: i32) -> bool {
-        let h = self.column(seed, x, z).height;
+    fn carved_at(&self, seed: u64, x: i32, y: i32, z: i32, h: i32) -> bool {
         if self.caves.is_none() || y > h || self.sea.is_some_and(|s| h <= s.0 && y > h - 4) {
             return false;
         }
-        let (gx, gy, gz) = (x.div_euclid(4) * 4, y.div_euclid(4) * 4, z.div_euclid(4) * 4);
-        let (t, c) = interpolate(
-            |dy, dz, dx| cave_node(seed, gx + dx as i32 * 4, gy + dy as i32 * 4, gz + dz as i32 * 4),
-            (x - gx) as usize,
-            (y - gy) as usize,
-            (z - gz) as usize,
-        );
-        let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| self.column(seed, gx + dx * 4, gz + dz * 4).height);
-        carves(t > 0, c, cavern_roof(seed, x, z), smooth4(corners, x - gx, z - gz) - y * 16)
+        let (gx, gy, gz) = (x & !3, y & !3, z & !3);
+        let (lx, ly, lz) = ((x & 3) as usize, (y & 3) as usize, (z & 3) as usize);
+        thread_local! {
+            static NODES: std::cell::RefCell<Samples<(u64, i32, i32, i32), (i32, i32), 2048>> =
+                const { std::cell::RefCell::new(Samples::new()) };
+        }
+        let (t, c) = NODES.with_borrow_mut(|cache| {
+            let mut node = |dy, dz, dx| {
+                let (x, y, z) = (gx + dx * 4, gy + dy * 4, gz + dz * 4);
+                let key = (seed, x, y, z);
+                cache.get(hash(seed as u32, x >> 2, y >> 2, z >> 2), key, || cave_node(seed, x, y, z))
+            };
+            // Lava is sampled at lattice intersections and only needs the vertical blend.
+            if lx == 0 && lz == 0 {
+                let (a, b) = node(0, 0, 0);
+                if ly == 0 {
+                    return (a, b);
+                }
+                let (c, d) = node(1, 0, 0);
+                return (a + ((c - a) * ly as i32 >> 2), b + ((d - b) * ly as i32 >> 2));
+            }
+            interpolate(|dy, dz, dx| node(dy as i32, dz as i32, dx as i32), lx, ly, lz)
+        });
+        let smooth = if lx == 0 && lz == 0 {
+            h * 16
+        } else {
+            let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(dx, dz)| self.column(seed, gx + dx * 4, gz + dz * 4).height);
+            smooth4(corners, lx as i32, lz as i32)
+        };
+        carves(t > 0, c, cavern_roof(seed, x, z), smooth - y * 16)
     }
 
     /// What rule `rule` puts at the top of a column `h` high, before caves.
@@ -808,14 +835,17 @@ impl Terrain {
     /// The block generation leaves at the top of column (`x`, `z`), 0 where caves took it: the
     /// ground of a decoration on the lowest layer of a cube is in the cube below.
     pub fn surface_block(&self, seed: u64, x: i32, z: i32) -> u32 {
-        self.read(seed, x, self.column(seed, x, z).height, z)
+        let (column, rule) = self.column_and_rule(seed, x, z);
+        let h = column.height;
+        self.state(seed, h, h, rule, self.carved_at(seed, x, h, z, h))
     }
 
     /// The same cell evaluation as cube generation, without generating a cube.
     pub fn read(&self, seed: u64, x: i32, y: i32, z: i32) -> u32 {
         let cols = self.columns(seed, x.div_euclid(16), z.div_euclid(16));
         let i = (z.rem_euclid(16) * 16 + x.rem_euclid(16)) as usize;
-        self.state(seed, y, cols.cols[i].height, cols.rules[i], self.carved_at(seed, x, y, z))
+        let h = cols.cols[i].height;
+        self.state(seed, y, h, cols.rules[i], self.carved_at(seed, x, y, z, h))
     }
 
     fn state(&self, seed: u64, y: i32, h: i32, rule: u32, carved: bool) -> u32 {
@@ -983,7 +1013,7 @@ fn cave_fields(seed: u64, ox: i32, oy: i32, oz: i32) -> Vec<(bool, i32)> {
 }
 
 /// Trilinear blend of grid nodes (`node(dy, dz, dx)`) at offset (x, y, z) inside a 4-block cell.
-fn interpolate(node: impl Fn(usize, usize, usize) -> (i32, i32), x: usize, y: usize, z: usize) -> (i32, i32) {
+fn interpolate(mut node: impl FnMut(usize, usize, usize) -> (i32, i32), x: usize, y: usize, z: usize) -> (i32, i32) {
     let (fx, fy, fz) = (x as i32 * 1024, y as i32 * 1024, z as i32 * 1024);
     let l = |a: i32, b: i32, t: i32| a + (((b - a) * t) >> 12);
     let n = [

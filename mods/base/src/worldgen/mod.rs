@@ -302,7 +302,7 @@ pub fn register(r: &mut Registry) {
         // Broad patches with smaller offshoots. Shifting the surface thresholds
         // with coherent noise mixes materials where two regions are close.
         .field("base:surface_patch", Expr::fbm(0x89, 24.0, 1) * Expr::value(0.76) + Expr::fbm(0x8A, 7.0, 1) * Expr::value(0.24))
-        .field("base:biome_edge", Expr::field("base:surface_patch") * Expr::value(0.125))
+        .field("base:biome_edge", Expr::field("base:surface_patch") * Expr::value(0.30))
         .field("base:surface_temperature", Expr::temperature() + Expr::field("base:biome_edge") * Expr::value(0.24))
         .field("base:surface_humidity", Expr::humidity() - Expr::field("base:biome_edge") * Expr::value(0.22))
         .field(
@@ -331,10 +331,10 @@ pub fn register(r: &mut Registry) {
             "base:shore",
             Expr::fbm(0x81, 210.0, 3) * Expr::value(0.78) + Expr::fbm(0x82, 39.0, 2) * Expr::value(0.22)
                 - Expr::humidity() * Expr::value(0.18)
-                + Expr::field("base:surface_patch") * Expr::value(0.18),
+                + Expr::field("base:biome_edge"),
         )
-        .field("base:surface_mountains", Expr::field("base:mountains") + Expr::field("base:biome_edge") * Expr::value(0.18))
-        .field("base:surface_plains", Expr::field("base:plains") + Expr::field("base:biome_edge") * Expr::value(0.18))
+        .field("base:surface_mountains", Expr::field("base:mountains") + Expr::field("base:biome_edge") * Expr::value(0.32))
+        .field("base:surface_plains", Expr::field("base:plains") + Expr::field("base:biome_edge") * Expr::value(0.32))
         .landform(preset::continents(18.0))
         // Plains have long, shallow rises and small swales. Ease out the
         // shorter hills as the plains take over.

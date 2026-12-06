@@ -27,6 +27,9 @@ pub mod salt {
     pub const WORN: u64 = 0xE01D;
     pub const RIDGES: u64 = 0x06E0;
     pub const SEABED: u64 = 0x5EA0;
+    pub const STRATA_EDGE: u64 = WORN ^ 0xED6E;
+    pub const STRATA_MARBLE: u64 = 0x4D415242;
+    pub const STRATA_SAND: u64 = 0x5A4D;
     /// Cave biome `k` uses `CAVE_BIOME ^ k`.
     pub const CAVE_BIOME: u64 = 0xCB10;
 }
@@ -458,16 +461,28 @@ fn eroded(seed: u32, x: i32, z: i32, height: i32, scale: i32, gain: i32, gully: 
 }
 
 pub fn erode(seed: u32, x: i32, z: i32, height: i32, scale: i32, strength: i32, gully: i32) -> i32 {
+    type Key = (u32, i32, i32, i32, i32, i32, i32);
+    thread_local! {
+        static LATTICE: std::cell::RefCell<crate::cache::Samples<Key, i32, 2048>> =
+            const { std::cell::RefCell::new(crate::cache::Samples::new()) };
+    }
     let step = 4 * 16;
     let (cx, fx) = div_floor(x, step);
     let (cz, fz) = div_floor(z, step);
-    let x0 = cx * step;
-    let z0 = cz * step;
-    let mut h = [0; 4];
-    for i in 0..4i32 {
-        h[i as usize] = eroded(seed, x0 + step * (i & 1), z0 + step * (i >> 1), height, scale, strength, gully);
-    }
-    let a = h[0] * (step - fx) + h[1] * fx;
-    let b = h[2] * (step - fx) + h[3] * fx;
-    (a * (step - fz) + b * fz) / (step * step)
+    LATTICE.with_borrow_mut(|cache| {
+        let mut node = |x, z| {
+            cache.get(hash(seed, x, height, z), (seed, x, z, height, scale, strength, gully), || {
+                eroded(seed, x * step, z * step, height, scale, strength, gully)
+            })
+        };
+        let mut row = |z| {
+            let left = node(cx, z) * (step - fx);
+            if fx == 0 { left } else { left + node(cx + 1, z) * fx }
+        };
+        let a = row(cz);
+        if fz == 0 {
+            return a / step;
+        }
+        (a * (step - fz) + row(cz + 1) * fz) / (step * step)
+    })
 }

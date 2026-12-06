@@ -20,7 +20,7 @@ use crate::server::area::{self, AreaFill};
 use crate::server::terrain::Expr;
 use crate::world::Cube;
 
-use crate::gpu_layout::terrain::{self as layout, binding, d, words};
+use crate::gpu_layout::terrain::{self as layout, binding, d, strata, words};
 
 const OUT_WORDS: usize = words::OUT as usize;
 /// Words per job: the cube's position and one unused.
@@ -128,7 +128,7 @@ pub fn describe(c: &Content, dim: u32, seed: u64) -> Option<Vec<i32>> {
             [b.biome as i32, b.depth, b.size, b.threshold, seed32(seed, weft_noise::fixed::salt::CAVE_BIOME ^ k as u64) as i32];
         w.extend_from_slice(&cave);
     }
-    if let Some(strata) = strata_record(c, seed) {
+    if let Some(strata) = strata_record(c, seed, t.stone) {
         let at = w.len() as i32;
         w[d::STRATA as usize] = at;
         w.extend(strata);
@@ -136,10 +136,10 @@ pub fn describe(c: &Content, dim: u32, seed: u64) -> Option<Vec<i32>> {
     Some(w)
 }
 
-fn strata_record(c: &Content, seed: u64) -> Option<Vec<i32>> {
+fn strata_record(c: &Content, seed: u64, stone: u32) -> Option<[i32; strata::LEN as usize]> {
     let block = |name: &str| c.state_by_name(name).map(|s| s as i32).unwrap_or(-1);
     let granite = block("base:granite");
-    if granite < 0 {
+    if granite < 0 || block("base:limestone") != stone as i32 {
         return None;
     }
     let biome = |name: &str| {
@@ -150,31 +150,38 @@ fn strata_record(c: &Content, seed: u64) -> Option<Vec<i32>> {
             .unwrap_or(-1)
     };
     let seed = |salt: u64| seed32(seed, salt) as i32;
-    Some(vec![
-        granite,
-        block("base:marble"),
-        block("base:sandstone"),
-        block("base:snow"),
-        block("base:dirt"),
-        block("base:coarse_dirt"),
-        block("base:snowy_grass"),
-        block("base:grass"),
-        block("base:sand"),
-        block("base:gravel"),
-        seed(salt::CLIMB),
-        seed(salt::WORN),
-        biome("beach"),
-        biome("mountains"),
-        biome("highlands"),
-        biome("peaks"),
-        biome("snowy_peaks"),
-        biome("desert"),
-        biome("snowy_plains"),
-        seed(salt::RIDGES),
-        block("base:basalt"),
-        biome("ocean"),
-        seed(salt::SEABED),
-    ])
+    let mut record = [0; strata::LEN as usize];
+    for (word, value) in [
+        (strata::GRANITE, granite),
+        (strata::MARBLE, block("base:marble")),
+        (strata::SANDSTONE, block("base:sandstone")),
+        (strata::SNOW, block("base:snow")),
+        (strata::DIRT, block("base:dirt")),
+        (strata::COARSE_DIRT, block("base:coarse_dirt")),
+        (strata::SNOWY_GRASS, block("base:snowy_grass")),
+        (strata::GRASS, block("base:grass")),
+        (strata::SAND, block("base:sand")),
+        (strata::GRAVEL, block("base:gravel")),
+        (strata::CLIMB_SEED, seed(salt::CLIMB)),
+        (strata::WORN_SEED, seed(salt::WORN)),
+        (strata::BEACH, biome("beach")),
+        (strata::MOUNTAINS, biome("mountains")),
+        (strata::HIGHLANDS, biome("highlands")),
+        (strata::PEAKS, biome("peaks")),
+        (strata::SNOWY_PEAKS, biome("snowy_peaks")),
+        (strata::DESERT, biome("desert")),
+        (strata::SNOWY_PLAINS, biome("snowy_plains")),
+        (strata::RIDGES_SEED, seed(salt::RIDGES)),
+        (strata::BASALT, block("base:basalt")),
+        (strata::OCEAN, biome("ocean")),
+        (strata::SEABED_SEED, seed(salt::SEABED)),
+        (strata::EDGE_SEED, seed(salt::STRATA_EDGE)),
+        (strata::MARBLE_SEED, seed(salt::STRATA_MARBLE)),
+        (strata::SAND_SEED, seed(salt::STRATA_SAND)),
+    ] {
+        record[word as usize] = value;
+    }
+    Some(record)
 }
 
 /// Appends the steps of `e` (the noise seeds made from `seed`); returns where they start and how many.

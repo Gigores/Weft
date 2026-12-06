@@ -540,9 +540,14 @@ pub async fn crater_saved(t: T) -> R {
     t.idle().await?;
     t.op("mode creative").await?;
     let f = t.feet();
-    t.op("crater_fast 600").await?;
-    t.op("look").await?;
     let built = add(f, [3, -20, 0]);
+    t.set(built, "base:gold_block").await?;
+    let gold = base_api::blocks::GOLD_BLOCK.id();
+    t.until("the crater marker on the client", Duration::from_secs(5), |t| t.c().block(built) == Some(gold))
+        .await?;
+    t.op("crater_fast 600").await?;
+    t.until("the crater removed the marker", Duration::from_secs(5), |t| t.c().block(built) == Some(0))
+        .await?;
     t.set(built, "gold_block").await?;
     let name = format!("test-{}", t.name());
     t.c().world_leave();

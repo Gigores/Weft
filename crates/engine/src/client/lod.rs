@@ -209,12 +209,13 @@ impl TileTerrain {
             .get(crate::gpu_layout::terrain::d::STRATA as usize)
             .copied()
             .unwrap_or(-1);
-        let strata_blocks: Vec<u32> = [0, 1, 2, 20]
+        use crate::gpu_layout::terrain::strata as rock;
+        let strata_blocks: Vec<u32> = [rock::GRANITE, rock::MARBLE, rock::SANDSTONE, rock::BASALT]
             .into_iter()
             .filter_map(|i| {
                 let b = self
                     .description
-                    .get((strata.max(0) as usize) + i)
+                    .get((strata.max(0) as usize) + i as usize)
                     .copied()
                     .unwrap_or(-1);
                 (strata >= 0 && b >= 0).then_some(b as u32)
