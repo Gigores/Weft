@@ -22,13 +22,13 @@ static GRASS_COVER: Condition = Condition::named("grass_cover");
 enum LogType {
     Regular,
     Stripped,
-    Wood
+    Wood,
 }
 
 /// A log that grows into a tree of `leaves` (a cone, like a spruce, when `cone`).
 fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: LogType) {
-    let side = if wood_block == LogType::Stripped {format!("log_{wood}_stripped")} else {format!("log_{wood}")};
-    let top = if wood_block == LogType::Stripped {format!("log_{wood}_top_stripped")} else {format!("log_{wood}_top")};
+    let side = if wood_block == LogType::Stripped { format!("log_{wood}_stripped") } else { format!("log_{wood}") };
+    let top = if wood_block == LogType::Stripped { format!("log_{wood}_top_stripped") } else { format!("log_{wood}_top") };
     let b = crate::leaf_decay::support(r.block(handle))
         .sound_group("wood")
         .hardness(2.0)
@@ -110,6 +110,7 @@ fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardne
 
 /// Dyed blocks' colors: name, glass tint, wool tint, the light the glass takes away per channel,
 /// and the light a lamp of it gives (only the colors that have one).
+#[rustfmt::skip]
 pub(crate) const COLORS: &[(&str, u32, u32, [u8; 3])] = &[
 //   name          glass     wool      filter
     ("white",      0xF9FFFE, 0xE9ECEC, [1, 1, 1]),
@@ -210,14 +211,7 @@ fn berry_leaves(
 
 /// One plane of the chain that hangs a lantern from the cell above.
 fn chain_segment_faces(tex: &'static str, uv: [f32; 4]) -> [(&'static str, [f32; 4]); 6] {
-    [
-        ("", UV_NO_FACE),
-        ("", UV_NO_FACE),
-        ("", UV_NO_FACE),
-        ("", UV_NO_FACE),
-        (tex, uv),
-        (tex, uv),
-    ]
+    [("", UV_NO_FACE), ("", UV_NO_FACE), ("", UV_NO_FACE), ("", UV_NO_FACE), (tex, uv), (tex, uv)]
 }
 
 fn plant<'a>(r: &'a mut Registry, handle: &'static Block, tex: &str) -> BlockBuilder<'a> {
@@ -269,32 +263,31 @@ fn glass_pane<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a
     for d in Facings::HORIZONTAL.dirs() {
         b = b.prop(d.name(), ["false", "true"]);
     }
-    b = b
-        .states(|p, s| {
-            let connected = |d: Dir| p.is(d.name(), "true");
-            let mut post = [("", UV_FROM_BOX); 6];
-            for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
-                post[d.face() as usize] = ("", UV_NO_FACE);
-            }
-            let mut s = s
-                .model_box_faces([7.0, 0.0, 7.0], [9.0, 16.0, 9.0], post)
-                .hitbox([7.0, 0.0, 7.0], [9.0, 16.0, 9.0]);
+    b = b.states(|p, s| {
+        let connected = |d: Dir| p.is(d.name(), "true");
+        let mut post = [("", UV_FROM_BOX); 6];
+        for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
+            post[d.face() as usize] = ("", UV_NO_FACE);
+        }
+        let mut s = s
+            .model_box_faces([7.0, 0.0, 7.0], [9.0, 16.0, 9.0], post)
+            .hitbox([7.0, 0.0, 7.0], [9.0, 16.0, 9.0]);
 
-            for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
-                let (min, max) = match d {
-                    Dir::North => ([7.0, 0.0, 0.0], [9.0, 16.0, 7.0]),
-                    Dir::South => ([7.0, 0.0, 9.0], [9.0, 16.0, 16.0]),
-                    Dir::West  => ([0.0, 0.0, 7.0], [7.0, 16.0, 9.0]),
-                    Dir::East  => ([9.0, 0.0, 7.0], [16.0, 16.0, 9.0]),
-                    _ => unreachable!(),
-                };
-                // The face toward the post is inside the union: don't draw it.
-                let mut faces = [("", UV_FROM_BOX); 6];
-                faces[d.opposite().face() as usize] = ("", UV_NO_FACE);
-                s = s.model_box_faces(min, max, faces).hitbox(min, max);
-            }
-            s
-        });
+        for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
+            let (min, max) = match d {
+                Dir::North => ([7.0, 0.0, 0.0], [9.0, 16.0, 7.0]),
+                Dir::South => ([7.0, 0.0, 9.0], [9.0, 16.0, 16.0]),
+                Dir::West => ([0.0, 0.0, 7.0], [7.0, 16.0, 9.0]),
+                Dir::East => ([9.0, 0.0, 7.0], [16.0, 16.0, 9.0]),
+                _ => unreachable!(),
+            };
+            // The face toward the post is inside the union: don't draw it.
+            let mut faces = [("", UV_FROM_BOX); 6];
+            faces[d.opposite().face() as usize] = ("", UV_NO_FACE);
+            s = s.model_box_faces(min, max, faces).hitbox(min, max);
+        }
+        s
+    });
     for d in Facings::HORIZONTAL.dirs() {
         b = b.derived(d.name(), move |n| if pane_connects(n.at(d)) { "true" } else { "false" });
     }
@@ -492,13 +485,9 @@ fn fence_connectable(state: u32) -> bool {
 }
 
 fn connects_on(w: &World, at: BlockPos, side: Dir, connectable: fn(u32) -> bool) -> bool {
-    w.parts(at).into_iter().any(|s| {
-        if BOARDS.on_block(s) {
-            state_prop(s, side.name()) == Some("true")
-        } else {
-            connectable(s)
-        }
-    })
+    w.parts(at)
+        .into_iter()
+        .any(|s| if BOARDS.on_block(s) { state_prop(s, side.name()) == Some("true") } else { connectable(s) })
 }
 
 fn refresh_sides(w: &World, p: BlockPos) {
@@ -532,13 +521,11 @@ fn refresh_diagonals(w: &World, p: BlockPos) {
     if !FENCES.on_block(w.block(p)) {
         return;
     }
-    for (prop, dx, dz) in [
-        ("north_east", 1, -1),
-        ("north_west", -1, -1),
-        ("south_east", 1, 1),
-        ("south_west", -1, 1),
-    ] {
-        let diagonal = w.parts(p.offset(dx, 0, dz)).into_iter().any(|s| FENCES.on_block(s));
+    for (prop, dx, dz) in [("north_east", 1, -1), ("north_west", -1, -1), ("south_east", 1, 1), ("south_west", -1, 1)] {
+        let diagonal = w
+            .parts(p.offset(dx, 0, dz))
+            .into_iter()
+            .any(|s| FENCES.on_block(s));
         let side_x = if dx > 0 { Dir::West } else { Dir::East };
         let side_z = if dz > 0 { Dir::North } else { Dir::South };
         let beside_x = connects_on(w, p.offset(dx, 0, 0), side_x, fence_connectable);
@@ -616,13 +603,28 @@ fn fence(r: &mut Registry, block: &'static Block, name: &'static str) {
                     ],
                 )
                 .hitbox(post.0, post.1);
-            for d in Facings::HORIZONTAL.dirs().filter(|d| p.is(d.name(), "true")) {
+            for d in Facings::HORIZONTAL
+                .dirs()
+                .filter(|d| p.is(d.name(), "true"))
+            {
                 let o = d.offset().to_array().map(|v| v as f32);
                 let lo = [0usize, 2].map(|a| {
-                    if o[a] < 0.0 { 0.0 } else if o[a] > 0.0 { 10.0 } else { 6.5 }
+                    if o[a] < 0.0 {
+                        0.0
+                    } else if o[a] > 0.0 {
+                        10.0
+                    } else {
+                        6.5
+                    }
                 });
                 let hi = [0usize, 2].map(|a| {
-                    if o[a] < 0.0 { 6.0 } else if o[a] > 0.0 { 16.0 } else { 9.5 }
+                    if o[a] < 0.0 {
+                        6.0
+                    } else if o[a] > 0.0 {
+                        16.0
+                    } else {
+                        9.5
+                    }
                 });
                 for y in [6.0_f32, 12.0] {
                     let min = [lo[0], y, lo[1]];
@@ -689,13 +691,28 @@ fn wall<'a>(r: &'a mut Registry, name: &str) -> BlockBuilder<'a> {
             let top = if p.is("tall", "true") { 16.0 } else { 14.0 };
             let post = ([4.0, 0.0, 4.0], [12.0, 16.0, 12.0]);
             let mut s = if straight { s } else { s.model_box(post.0, post.1) };
-            for d in Facings::HORIZONTAL.dirs().filter(|d| p.is(d.name(), "true")) {
+            for d in Facings::HORIZONTAL
+                .dirs()
+                .filter(|d| p.is(d.name(), "true"))
+            {
                 let o = d.offset().to_array().map(|v| v as f32);
                 let lo = [0usize, 2].map(|a| {
-                    if o[a] < 0.0 { 0.0 } else if o[a] > 0.0 { 8.0 } else { 4.0 }
+                    if o[a] < 0.0 {
+                        0.0
+                    } else if o[a] > 0.0 {
+                        8.0
+                    } else {
+                        4.0
+                    }
                 });
                 let hi = [0usize, 2].map(|a| {
-                    if o[a] < 0.0 { 8.0 } else if o[a] > 0.0 { 16.0 } else { 12.0 }
+                    if o[a] < 0.0 {
+                        8.0
+                    } else if o[a] > 0.0 {
+                        16.0
+                    } else {
+                        12.0
+                    }
                 });
                 s = s.model_box([lo[0], 0.0, lo[1]], [hi[0], top, hi[1]]);
             }
@@ -911,19 +928,10 @@ pub fn register(r: &mut Registry) {
         )
         .tab(&crate::tabs::BUILDING);
     fn lantern_chain(body: State) -> State {
-        body
-            .model_box_faces(
-                [6.0, 11.0, 8.0],
-                [10.0, 16.0, 8.0],
-                chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]),
-            )
+        body.model_box_faces([6.0, 11.0, 8.0], [10.0, 16.0, 8.0], chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]))
             .unshaded()
             .tilted([8.0, 12.0, 8.0], Dir::Up, 45.0)
-            .model_box_faces(
-                [6.0, 11.0, 8.0],
-                [10.0, 16.0, 8.0],
-                chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]),
-            )
+            .model_box_faces([6.0, 11.0, 8.0], [10.0, 16.0, 8.0], chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]))
             .unshaded()
             .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
             .hitbox([6.0, 11.0, 6.0], [10.0, 16.0, 10.0])
@@ -981,12 +989,11 @@ pub fn register(r: &mut Registry) {
                     .model_box_faces([6.0, 14.0, 6.0], [10.0, 16.0, 16.0], iron_faces())
                     .needs(Dir::South, "")
             } else if p.is("mount", "ceiling") {
-                lantern_chain(body)
-                    .rule(
-                            Rule::neighbor()
-                                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
-                                .breaks(),
-                        )
+                lantern_chain(body).rule(
+                    Rule::neighbor()
+                        .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                        .breaks(),
+                )
             } else {
                 body.needs_below("")
             }
@@ -1040,7 +1047,13 @@ pub fn register(r: &mut Registry) {
     for (hs, window, board_block, fence_block, wood) in [
         ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, &OAK_FENCE, "oak"),
         ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, &BIRCH_FENCE, "birch"),
-        ([&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS], &SPRUCE_WINDOW, &SPRUCE_BOARD, &SPRUCE_FENCE, "spruce"),
+        (
+            [&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS],
+            &SPRUCE_WINDOW,
+            &SPRUCE_BOARD,
+            &SPRUCE_FENCE,
+            "spruce",
+        ),
     ] {
         for (i, h) in hs.into_iter().enumerate() {
             let mut tag = String::from(forms[i].1);
@@ -1132,7 +1145,8 @@ pub fn register(r: &mut Registry) {
         .below_turns_into("limestone");
 
     for (block, texture) in [(&TALL_GRASS, "tallgrass"), (&SHORT_GRASS, "short_grass"), (&BLUEGRASS, "bluegrass")] {
-        let b = r.block(block)
+        let b = r
+            .block(block)
             .sound_group("grass")
             .texture(texture)
             .plant()
@@ -1157,14 +1171,11 @@ pub fn register(r: &mut Registry) {
         // .state_where("half=lower", |s| s.needs_below("#plant_6oil"))
         .tint_kind(&tints::GRASS)
         .tab(&crate::tabs::NATURAL);
-    plant(r, &DANDELION, "flower_dandelion")
-        .tag("dye_source/yellow");
-    plant(r, &ROSE, "flower_rose")
-        .tag("dye_source/red");
+    plant(r, &DANDELION, "flower_dandelion").tag("dye_source/yellow");
+    plant(r, &ROSE, "flower_rose").tag("dye_source/red");
     for color in ["orange", "pink", "purple", "red", "white", "yellow"] {
         let name = format!("tulip_{color}");
-        plant(r, Block::generated(name.clone()), name.as_str())
-            .tag(&format!("dye_source/{}", color));
+        plant(r, Block::generated(name.clone()), name.as_str()).tag(&format!("dye_source/{}", color));
     }
     for (block, name, color) in [(&INULA, "inula", "yellow"), (&VERBASCUM, "verbascum", "yellow"), (&LAVENDER, "lavender", "purple")] {
         r.block(block)
@@ -1297,9 +1308,7 @@ pub fn register(r: &mut Registry) {
         .drops("dirt", 1)
         .tab(&crate::tabs::NATURAL);
 
-    glass(r, &GLASS)
-        .tag("glass")
-        .tab(&crate::tabs::BUILDING);
+    glass(r, &GLASS).tag("glass").tab(&crate::tabs::BUILDING);
     glass_pane(r, &GLASS_PANE)
         .tag("glass_pane")
         .texture("glass_pane")
@@ -1336,7 +1345,9 @@ pub fn register(r: &mut Registry) {
             .tag(&format!("led/{name}"))
             .signal_sink()
             .prop("power", ["off", "on"])
-            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass_color) } else { s.texture("lamp_white_off").tint(glass_color) })
+            .states(move |p, s| {
+                if p.is("power", "on") { s.texture("lamp_white").tint(glass_color) } else { s.texture("lamp_white_off").tint(glass_color) }
+            })
             .texture(&format!("lamp_white"))
             .tint(glass_color)
             .hardness(0.3)

@@ -1,8 +1,8 @@
 use base_api::components::FoodItem as _;
 use weft_sdk::*;
 
-pub use base_api::items::*;
 use crate::blocks::COLORS;
+pub use base_api::items::*;
 
 pub use base_api::{
     attributes::{ARMOR, ARMOR_TOUGHNESS},
@@ -213,7 +213,9 @@ pub fn register(r: &mut Registry) {
         tool(r, "axe", axe_damage, axe_speed);
         tool(r, "hoe", 1.0, hoe_speed);
         tool(r, "shears", 1.0, 1.0);
-        if m.name == "wood" { continue }
+        if m.name == "wood" {
+            continue;
+        }
         r.item(Item::generated(format!("{}_mortar", m.name)))
             .durability(m.durability)
             .tag("mortar")
