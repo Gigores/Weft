@@ -571,9 +571,6 @@ pub fn register(r: &mut Registry) {
         .density(&TREES)
         .ground("#tree_soil")
         .plan(|s: &mut Plan| {
-            if COARSE_DIRT.is(s.read(s.pos().below())) {
-                return;
-            }
             let kinds = TREE_KINDS
                 .on_biome(s.biome())
                 .unwrap_or_else(|| "base:oak".to_owned());
