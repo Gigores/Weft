@@ -2240,7 +2240,7 @@ impl Lod {
         }
         self.wanted.clear();
         self.wanted.extend(needed.iter().copied());
-        if let Some(wide) = wide {
+        if let Some(wide) = &wide {
             self.wanted.extend(wide.difference(&needed).copied());
         }
         let mut fallback = FxHashSet::default();
@@ -2267,8 +2267,11 @@ impl Lod {
                 (0, coarse, distance)
             } else if cached_leaf {
                 (1, key.level, distance)
-            } else {
+            } else if wide.as_ref().is_some_and(|wide| !wide.contains(key)) {
+                // New detail in the zoom view competes with the ordinary view's warmup.
                 (2, coarse, distance)
+            } else {
+                (3, coarse, distance)
             }
         });
         needed
