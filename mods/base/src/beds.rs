@@ -10,8 +10,8 @@ use weft_sdk::*;
 
 pub use base_api::components::{BED_SPAWN, BedSpawn};
 
-use base_api::blocks::BED;
 use crate::blocks::COLORS;
+use base_api::blocks::BED;
 
 static BEDS: Tag = Tag::named("bed");
 
@@ -183,11 +183,7 @@ fn bed_face(name: &str, uv: [f32; 4], tint: Option<u32>) -> String {
     }
     let Some(tint) = tint else { return name.to_string() };
     let mask = format!("{name}_pillow");
-    if texture_exists(&format!("base:block/{mask}")) {
-        format!("{name} {mask}#{tint:06X}")
-    } else {
-        name.to_string()
-    }
+    if texture_exists(&format!("base:block/{mask}")) { format!("{name} {mask}#{tint:06X}") } else { name.to_string() }
 }
 
 fn bed(r: &mut Registry, block: &'static Block, tint: Option<u32>, color: &str) {

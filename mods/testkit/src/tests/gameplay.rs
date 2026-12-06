@@ -2718,7 +2718,9 @@ pub async fn lantern_side(t: T) -> R {
     t.frames(4).await?;
     t.press("core:use");
     t.secs(0.35).await?;
-    let placed = t.op(&format!("parts {}", at(add(support, [0, 0, 1])))).await?;
+    let placed = t
+        .op(&format!("parts {}", at(add(support, [0, 0, 1]))))
+        .await?;
     t.check(placed.contains("lantern"), format!("mounted on the side: {placed}"));
     t.shot("lantern_side").await?;
     Ok(())
@@ -2739,7 +2741,9 @@ pub async fn lantern_ceiling(t: T) -> R {
     t.frames(4).await?;
     t.press("core:use");
     t.secs(0.35).await?;
-    let placed = t.op(&format!("parts {}", at(add(support, [0, -1, 0])))).await?;
+    let placed = t
+        .op(&format!("parts {}", at(add(support, [0, -1, 0]))))
+        .await?;
     t.check(placed.contains("lantern"), format!("hung under: {placed}"));
     t.shot("lantern_ceiling").await?;
     Ok(())

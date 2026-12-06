@@ -12,6 +12,7 @@ use base_api::tree_kind::*;
 const COVER: i32 = 32;
 const MARBLE_BAND: i32 = 12;
 const LAVA_BASALT: i32 = 16;
+const SANDY: (u64, i32, i32) = (0x5A4D, 300, fixed::ONE / 4);
 
 static ROCK: Tag = Tag::named("rock");
 
@@ -45,15 +46,19 @@ fn snows(biome: u32) -> bool {
     biome == SNOWY.id() || biome == SNOWY_PEAKS.id()
 }
 
-fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
+fn cut_at(seed: u64, x: i32, z: i32, biome: u32) -> i32 {
     let mut extra = climb(field(seed, fixed::salt::CLIMB, x, z, 2400));
     if uplift(biome) {
         extra = extra.max(climb(field(seed, fixed::salt::RIDGES, x, z, 2200)));
     }
+    (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra
+}
+
+fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
     let ocean = biome == OCEAN.id() && surface < SEA;
     Layer {
-        cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
-        crust: crust(biome, surface),
+        cut: cut_at(seed, x, z, biome),
+        crust: crust(seed, x, z, biome, surface),
         sx: 0,
         sz: 0,
         outcrop: false,
@@ -61,10 +66,12 @@ fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
     }
 }
 
-fn crust(biome: u32, surface: i32) -> u32 {
+fn crust(seed: u64, x: i32, z: i32, biome: u32, surface: i32) -> u32 {
     if biome == OCEAN.id() && surface < SEA {
         BASALT.id()
     } else if !uplift(biome) && !snows(biome) && (biome == DESERT.id() || biome == BEACH.id()) {
+        SANDSTONE.id()
+    } else if field(seed, SANDY.0, x, z, SANDY.1) > SANDY.2 {
         SANDSTONE.id()
     } else {
         LIMESTONE.id()
@@ -72,7 +79,7 @@ fn crust(biome: u32, surface: i32) -> u32 {
 }
 
 pub(super) fn blocks_tree(seed: u64, x: i32, z: i32, surface: i32, biome: u32, diag_a: i32, diag_b: i32) -> bool {
-    steep(surface, diag_a, diag_b) && layer(seed, x, z, surface, biome).cut >= COVER - 8
+    steep(surface, diag_a, diag_b) && cut_at(seed, x, z, biome) >= COVER - 8
 }
 
 fn soil(block: u32) -> bool {
@@ -120,7 +127,7 @@ fn crust_at(g: &Gen, layer: &Layer, x: i32, z: i32, y: i32, surface: i32, seen: 
     let key = ((x + dx).div_euclid(4) * 4, (z + dz).div_euclid(4) * 4);
     *seen.entry(key).or_insert_with(|| {
         let col = g.column(key.0, key.1);
-        crust(col.biome, col.height)
+        crust(g.seed(), key.0, key.1, col.biome, col.height)
     })
 }
 
@@ -148,9 +155,15 @@ pub fn place_strata(g: &mut Gen) {
     }
     let seed = g.seed();
     let lime = LIMESTONE.id();
-    let base = column_layers((g.dimension(), seed, ox, oz), |i| {
-        layer(seed, ox + (i % 16) as i32, oz + (i / 16) as i32, cols[i].height, cols[i].biome)
-    });
+    let min_h = cols.iter().map(|c| c.height).min().unwrap_or(i32::MIN);
+    let deep = oy + 15 <= min_h.saturating_sub(COVER + MARBLE_BAND + 4);
+    let base = if deep {
+        [Layer { cut: 0, crust: lime, sx: 0, sz: 0, outcrop: false, exposed: false }; 256]
+    } else {
+        column_layers((g.dimension(), seed, ox, oz), |i| {
+            layer(seed, ox + (i % 16) as i32, oz + (i / 16) as i32, cols[i].height, cols[i].biome)
+        })
+    };
     let mut host = [0u32; 256];
     let mut plan = [Layer { cut: 0, crust: 0, sx: 0, sz: 0, outcrop: false, exposed: false }; 256];
     let mut seen = HashMap::new();
@@ -288,6 +301,7 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
 fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
     let r2 = LAVA_BASALT * LAVA_BASALT;
     let basalt = BASALT.id();
+    let mut rows = [0u16; 256];
     for &(lx, ly, lz) in lava {
         let (y0, y1) = ((ly - LAVA_BASALT).max(0), (ly + LAVA_BASALT).min(15));
         let (z0, z1) = ((lz - LAVA_BASALT).max(0), (lz + LAVA_BASALT).min(15));
@@ -298,12 +312,21 @@ fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
                     continue;
                 }
                 let w = rest.isqrt();
-                for x in (lx - w).max(0)..=(lx + w).min(15) {
-                    let b = ((y * 16 + z) * 16 + x) as usize;
-                    if blocks[b] != basalt && stone_block(blocks[b]) {
-                        blocks[b] = basalt;
-                    }
+                let (lo, hi) = ((lx - w).max(0), (lx + w).min(15));
+                if lo > hi {
+                    continue;
                 }
+                rows[(y * 16 + z) as usize] |= ((0xFFFFu32 >> (15 - hi)) & (0xFFFFu32 << lo)) as u16;
+            }
+        }
+    }
+    for (r, &row) in rows.iter().enumerate() {
+        let mut m = row;
+        while m != 0 {
+            let b = r * 16 + m.trailing_zeros() as usize;
+            m &= m - 1;
+            if blocks[b] != basalt && stone_block(blocks[b]) {
+                blocks[b] = basalt;
             }
         }
     }

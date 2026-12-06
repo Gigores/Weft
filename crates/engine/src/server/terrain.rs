@@ -979,9 +979,13 @@ fn cave_fields(seed: u64, ox: i32, oy: i32, oz: i32) -> Vec<(bool, i32)> {
 fn interpolate(node: impl Fn(usize, usize, usize) -> (i32, i32), x: usize, y: usize, z: usize) -> (i32, i32) {
     let (fx, fy, fz) = (x as i32 * 1024, y as i32 * 1024, z as i32 * 1024);
     let l = |a: i32, b: i32, t: i32| a + (((b - a) * t) >> 12);
+    let n = [
+        [[node(0, 0, 0), node(0, 0, 1)], [node(0, 1, 0), node(0, 1, 1)]],
+        [[node(1, 0, 0), node(1, 0, 1)], [node(1, 1, 0), node(1, 1, 1)]],
+    ];
     let field = |k: usize| {
-        let c = |dy, dz, dx| {
-            let v = node(dy, dz, dx);
+        let c = |dy: usize, dz: usize, dx: usize| {
+            let v = n[dy][dz][dx];
             if k == 0 { v.0 } else { v.1 }
         };
         l(

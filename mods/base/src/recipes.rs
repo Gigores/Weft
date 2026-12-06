@@ -3,8 +3,8 @@
 
 use weft_sdk::*;
 
-pub use base_api::recipes::{CRAFTING, SMELTING};
 use crate::blocks::COLORS;
+pub use base_api::recipes::{CRAFTING, SMELTING};
 const C: &RecipeKind = &CRAFTING;
 const S: &RecipeKind = &SMELTING;
 
@@ -78,11 +78,11 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "#wall/{m}", 6, &["###", "###"], &[('#', "#wall_of/{m}")]);
 
     for &(name, _, _, _) in COLORS {
-        if name == "dark_gray" { continue }
-        r.shapeless(C,
-            &format!("{}_dye", name), 1,
-            &["#mortar", &format!("#dye_source/{}", name)],
-        0).wear(0, 1);
+        if name == "dark_gray" {
+            continue;
+        }
+        r.shapeless(C, &format!("{}_dye", name), 1, &["#mortar", &format!("#dye_source/{}", name)], 0)
+            .wear(0, 1);
     }
     r.shapeless(C, "gray_dye", 2, &["white_dye", "black_dye"], 0);
     r.shapeless(C, "light_gray_dye", 2, &["white_dye", "gray_dye"], 0);
