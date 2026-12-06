@@ -12,7 +12,7 @@ use base_api::tree_kind::*;
 const COVER: i32 = 32;
 const MARBLE_BAND: i32 = 12;
 const LAVA_BASALT: i32 = 16;
-const SANDY: (u64, i32, i32) = (0x5A4D, 300, fixed::ONE / 4);
+const SANDY: (u64, i32, i32) = (0x5A4D, 300, fixed::ONE / 8);
 
 static ROCK: Tag = Tag::named("rock");
 
