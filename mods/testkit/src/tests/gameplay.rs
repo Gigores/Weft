@@ -1491,10 +1491,14 @@ pub async fn placement_mode(t: T) -> R {
 pub async fn surface_placement(t: T) -> R {
     t.flat().await?;
     t.op("mode creative").await?;
+    t.until("creative on the client", Duration::from_secs(5), |t| t.state().mode == abi::game_mode::CREATIVE)
+        .await?;
     let f = t.feet();
     let cell = [f[0], (f[1] + 15).div_euclid(16) * 16 - 1, f[2] - 3];
     let point = |x, y, z| [f64::from(cell[0]) + x, f64::from(cell[1]) + y, f64::from(cell[2]) + z];
     t.c().set_flying(true);
+    t.until("flying beside the slab", Duration::from_secs(5), |t| t.flag(client::client_flags::FLYING))
+        .await?;
     t.press("core:placement_mode");
     t.frames(2).await?;
     t.c().teleport(point(0.5, 0.0, 3.2));
