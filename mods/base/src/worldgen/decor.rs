@@ -124,6 +124,21 @@ fn crust_at(g: &Gen, layer: &Layer, x: i32, z: i32, y: i32, surface: i32, seen: 
     })
 }
 
+fn column_layers(key: (u32, u64, i32, i32), make: impl Fn(usize) -> Layer) -> [Layer; 256] {
+    thread_local! {
+        static CACHE: std::cell::RefCell<HashMap<(u32, u64, i32, i32), Box<[Layer; 256]>>> = Default::default();
+    }
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        **cache
+            .entry(key)
+            .or_insert_with(|| Box::new(std::array::from_fn(make)))
+    })
+}
+
 pub fn place_strata(g: &mut Gen) {
     let Some(&cols) = g.columns() else { return };
     let BlockPos { x: ox, y: oy, z: oz } = g.origin();
@@ -133,6 +148,9 @@ pub fn place_strata(g: &mut Gen) {
     }
     let seed = g.seed();
     let lime = LIMESTONE.id();
+    let base = column_layers((g.dimension(), seed, ox, oz), |i| {
+        layer(seed, ox + (i % 16) as i32, oz + (i / 16) as i32, cols[i].height, cols[i].biome)
+    });
     let mut host = [0u32; 256];
     let mut plan = [Layer { cut: 0, crust: 0, sx: 0, sz: 0, outcrop: false, exposed: false }; 256];
     let mut seen = HashMap::new();
@@ -143,7 +161,7 @@ pub fn place_strata(g: &mut Gen) {
             let i = z * 16 + x;
             let wx = ox + x as i32;
             let wz = oz + z as i32;
-            let mut lay = layer(seed, wx, wz, col.height, col.biome);
+            let mut lay = base[i];
             let height_at = |dx: i32, dz: i32| {
                 let lx = x as i32 + dx;
                 let lz = z as i32 + dz;
@@ -153,12 +171,16 @@ pub fn place_strata(g: &mut Gen) {
                     g.column(wx + dx, wz + dz).height
                 }
             };
-            lay.sx = height_at(16, 0) - height_at(-16, 0);
-            lay.sz = height_at(0, 16) - height_at(0, -16);
-            lay.outcrop = steep(col.height, height_at(3, 3), height_at(-3, -3)) && lay.cut >= COVER - 8;
-            if (lay.outcrop || lay.exposed) && oy <= col.height && oy + 15 > col.height - 4 {
-                let soil = under_soil(col.height, |y| g.read([wx, y, wz]));
-                host[i] = stone_of(&lay, soil, col.height, lay.crust);
+            if oy < col.height && col.height - (oy + 15) < COVER - lay.cut {
+                lay.sx = height_at(16, 0) - height_at(-16, 0);
+                lay.sz = height_at(0, 16) - height_at(0, -16);
+            }
+            if oy <= col.height && oy + 15 > col.height - 4 {
+                lay.outcrop = steep(col.height, height_at(3, 3), height_at(-3, -3)) && lay.cut >= COVER - 8;
+                if lay.outcrop || lay.exposed {
+                    let soil = under_soil(col.height, |y| g.read([wx, y, wz]));
+                    host[i] = stone_of(&lay, soil, col.height, lay.crust);
+                }
             }
             for y in 0..16usize {
                 let wy = oy + y as i32;
@@ -215,6 +237,19 @@ pub fn place_strata(g: &mut Gen) {
     }
 }
 
+fn lava_layers(key: (u32, u64, i32, i32, i32), read: impl FnOnce() -> u8) -> u8 {
+    thread_local! {
+        static CACHE: std::cell::RefCell<HashMap<(u32, u64, i32, i32, i32), u8>> = Default::default();
+    }
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 1 << 16 {
+            cache.clear();
+        }
+        *cache.entry(key).or_insert_with(read)
+    })
+}
+
 fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
     if oy >= 11 + LAVA_BASALT || g.dimension() != OVERWORLD.id() {
         return Vec::new();
@@ -229,10 +264,18 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
             continue;
         }
         let level = band * 64 + 16 + ((h >> 8) % 32) as i32;
-        for wy in (level - 4).max(y_lo)..=(level - 1).min(y_hi).min(10) {
-            for z in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
-                for x in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
-                    if terrain.read([ox + x, wy, oz + z]) == lava {
+        let (bottom, top) = (level - 4, (level - 1).min(10));
+        if bottom > top || bottom > y_hi || top < y_lo {
+            continue;
+        }
+        for z in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
+            for x in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
+                let (wx, wz) = (ox + x, oz + z);
+                let layers = lava_layers((g.dimension(), g.seed(), level, wx, wz), || {
+                    (bottom..=top).fold(0u8, |m, wy| m << 1 | (terrain.read([wx, wy, wz]) == lava) as u8)
+                });
+                for (k, wy) in (bottom..=top).rev().enumerate() {
+                    if layers >> k & 1 != 0 && (y_lo..=y_hi).contains(&wy) {
                         cells.push((x, wy - oy, z));
                     }
                 }
@@ -244,20 +287,21 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
 
 fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
     let r2 = LAVA_BASALT * LAVA_BASALT;
+    let basalt = BASALT.id();
     for &(lx, ly, lz) in lava {
-        let (x0, x1) = ((lx - LAVA_BASALT).max(0), (lx + LAVA_BASALT).min(15));
         let (y0, y1) = ((ly - LAVA_BASALT).max(0), (ly + LAVA_BASALT).min(15));
         let (z0, z1) = ((lz - LAVA_BASALT).max(0), (lz + LAVA_BASALT).min(15));
         for z in z0..=z1 {
             for y in y0..=y1 {
-                for x in x0..=x1 {
-                    let d = (x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz);
-                    if d > r2 {
-                        continue;
-                    }
+                let rest = r2 - (y - ly) * (y - ly) - (z - lz) * (z - lz);
+                if rest < 0 {
+                    continue;
+                }
+                let w = rest.isqrt();
+                for x in (lx - w).max(0)..=(lx + w).min(15) {
                     let b = ((y * 16 + z) * 16 + x) as usize;
-                    if stone_block(blocks[b]) {
-                        blocks[b] = BASALT.id();
+                    if blocks[b] != basalt && stone_block(blocks[b]) {
+                        blocks[b] = basalt;
                     }
                 }
             }
@@ -351,18 +395,20 @@ pub fn decorate(g: &mut Gen) {
                     g.set(x, y - 1, z, COARSE_DIRT.id());
                 }
             }
-            let diag = |d: i32| g.column(wx + d, wz + d).height;
-            if blocks_tree(seed, wx, wz, col.height, b, diag(3), diag(-3)) {
-                continue;
-            }
+            let blocked = |g: &Gen| {
+                let diag = |d: i32| g.column(wx + d, wz + d).height;
+                blocks_tree(seed, wx, wz, col.height, b, diag(3), diag(-3))
+            };
             if PLANT_SOIL.on_block(below) {
                 let plant = soil_plant(seed, wx, wz, b, h, roll);
-                if TALL_TALL_GRASS.is(plant) {
-                    place_tall_grass(g, x, y, z);
-                } else if plant != 0 {
-                    g.set(x, y, z, plant);
+                if plant != 0 && !blocked(g) {
+                    if TALL_TALL_GRASS.is(plant) {
+                        place_tall_grass(g, x, y, z);
+                    } else {
+                        g.set(x, y, z, plant);
+                    }
                 }
-            } else if CACTUS_SOIL.on_block(below) && DRY.on_biome(b) && roll < 0.006 && y + 2 < 16 {
+            } else if CACTUS_SOIL.on_block(below) && DRY.on_biome(b) && roll < 0.006 && y + 2 < 16 && !blocked(g) {
                 let n = 1 + (h >> 40) % 3;
                 for k in 0..n as usize {
                     g.set(x, y + k, z, CACTUS.id());
@@ -374,6 +420,7 @@ pub fn decorate(g: &mut Gen) {
                 && [(1, 0), (-1, 0), (0, 1), (0, -1)]
                     .iter()
                     .any(|&(dx, dz)| g.column(wx + dx, wz + dz).height < SEA)
+                && !blocked(g)
             {
                 let n = 1 + (h >> 40) % 3;
                 for k in 0..n as usize {
