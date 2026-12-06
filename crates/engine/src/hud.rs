@@ -1465,6 +1465,16 @@ impl Tooltip<'_> {
     }
 }
 
+pub unsafe extern "C" fn tooltip_translate(
+    tooltip: *mut weft_abi::TooltipCtx,
+    key: weft_abi::Str,
+    args: weft_abi::Slice<weft_abi::UiArg>,
+) -> weft_abi::Str {
+    let tooltip = unsafe { &*tooltip.cast::<Tooltip<'_>>() };
+    let msg = text::Msg::new(unsafe { key.as_str() }, crate::client::modui::args(args));
+    crate::app::api::text_out(&text::plain_text(&msg.spans(tooltip.lang, Some(tooltip.input))))
+}
+
 pub unsafe extern "C" fn tooltip_edit(
     tooltip: *mut weft_abi::TooltipCtx,
     first: u32,

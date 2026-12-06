@@ -483,6 +483,33 @@ impl<T: Data, K> Component<T, K> {
     pub fn on_record(&self, record: u32) -> Option<T> {
         self.on(ek::RECORD, record)
     }
+    fn client_value(&self, kind: u32, id: u32, record: &str) -> Option<T> {
+        let bytes =
+            unsafe { (host().client_metadata)(kind, id, Str::new(record), Str::new(self.name), Str::new(schema_of::<T>())).as_slice() };
+        (!bytes.is_empty())
+            .then(|| abi::data::from_bytes(bytes))
+            .flatten()
+    }
+
+    /// Client-local metadata for this block state, falling back to the shared value.
+    pub fn on_client_block(&self, state: u32) -> Option<T> {
+        self.client_value(ek::BLOCK, state, "")
+            .or_else(|| self.on_block(state))
+    }
+
+    /// Client-local metadata for this item, falling back to the shared value.
+    pub fn on_client_item(&self, item: u32) -> Option<T> {
+        self.client_value(ek::ITEM, item, "")
+            .or_else(|| self.on_item(item))
+    }
+
+    /// Client-local metadata for a named record, falling back to the shared record.
+    pub fn on_client_record(&self, record: &crate::Record) -> Option<T> {
+        let name = crate::full_name(record.name());
+        self.client_value(ek::RECORD, 0, &name)
+            .or_else(|| crate::Record::lookup(&name).and_then(|id| self.on_record(id)))
+    }
+
     #[inline]
     pub fn on_entity(&self, kind: u32) -> Option<T> {
         self.on(ek::ENTITY, kind)

@@ -929,7 +929,7 @@ pub struct RawGame {
 
 impl RawGame {
     /// Only shared mods may change registries whose ids or definitions both peers use.
-    pub fn allowed_on(&self, side: abi::ModSide) -> bool {
+    pub fn allowed_on(&self, side: abi::ModSide, namespace: &str) -> bool {
         use abi::ModSide::*;
         let Self {
             entries,
@@ -957,9 +957,31 @@ impl RawGame {
             Both => true,
             Client => {
                 packets.is_empty()
-                    && entries
-                        .iter()
-                        .all(|e| matches!(e.kind, ek::SCREEN_PART | ek::HUD_ELEMENT))
+                    && entries.iter().all(|e| {
+                        use abi::{entry_mode as em, value_op as op};
+                        let owned = |name: &str| name.split_once(':').is_some_and(|(ns, _)| ns == namespace);
+                        let metadata = || {
+                            e.parts.is_empty()
+                                && e.ops
+                                    .iter()
+                                    .all(|o| owned(&o.value.name) && !o.value.schema.contains("callback") && o.op <= op::REPLACE_ITEM)
+                        };
+                        match e.kind {
+                            ek::SCREEN_PART | ek::HUD_ELEMENT => true,
+                            ek::CONFIG => {
+                                e.mode == em::NEW
+                                    && owned(&e.name)
+                                    && e.ops.iter().all(|o| {
+                                        o.value.name.starts_with("config.")
+                                            && (o.value.name != abi::comp::config::SCOPE
+                                                || abi::data::from_bytes::<u32>(&o.value.bytes) == Some(abi::config_scope::CLIENT))
+                                    })
+                            }
+                            ek::BLOCK | ek::ITEM => e.mode == em::EDIT && metadata(),
+                            ek::RECORD => owned(&e.name) && metadata(),
+                            _ => false,
+                        }
+                    })
                     && world_ticks.is_empty()
                     && chat_format.is_none()
                     && commands.is_empty()
@@ -2459,7 +2481,14 @@ pub fn freeze(
     );
     all.extend(configs);
     // By name: a mod's settings come together on its screen.
-    (g.configs, _) = tables.bake_by(all, ek::CONFIG, mod_name, errors, |e| e.name.clone(), crate::config::bake);
+    (g.configs, _) = tables.bake_by(
+        all,
+        ek::CONFIG,
+        mod_name,
+        errors,
+        |e| (e.or(abi::comp::config::SCOPE, abi::config_scope::CLIENT) == abi::config_scope::CLIENT, e.name.clone()),
+        crate::config::bake,
+    );
     g.attr_rules = g
         .attributes
         .iter()

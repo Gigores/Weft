@@ -48,6 +48,8 @@ Text is a translation key rather than a raw string, which keeps everything trans
 
 The engine's own pause, death and settings screens are built from exactly these parts, so a screen that replaces one can look and work the same.
 
+Use `Arg::Template` for dynamic content that already contains rich-text markup. A tooltip hook can call `Tooltip::translate` if it needs plain text in the active language. For labels prepared during `after_init`, keep the key and arguments until drawing so they follow the player's resource packs and language changes.
+
 ### Sliders
 
 `range_slider` binds a pair `[low, high]`. Its change callback reports the endpoint index (`0` or `1`) and the new value. For a custom track, pass one normalized position per handle to `slider_track`. The binding receives all positions in one mutable slice. The change callback receives the stable index of the handle that moved and its new normalized value. Handles can cross unless `SliderOptions::ordered` is set. `snap` applies the `steps` intervals to dragging as well as arrow keys. `release` commits after dragging, and `fill` highlights the span between two chosen handles.

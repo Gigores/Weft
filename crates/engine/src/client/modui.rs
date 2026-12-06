@@ -173,6 +173,7 @@ pub fn args(list: abi::Slice<abi::UiArg>) -> Vec<Arg> {
             out.push(match a.kind {
                 abi::ui_arg::TEXT => Arg::Text(a.text.as_str().to_string()),
                 abi::ui_arg::KEY => Arg::Key(a.text.as_str().to_string()),
+                abi::ui_arg::TEMPLATE => Arg::Msg(text::Msg::template(a.text.as_str())),
                 abi::ui_arg::INT => Arg::Int(a.num as i64),
                 abi::ui_arg::FLOAT => Arg::Float(a.num, a.digits.min(9) as u8),
                 abi::ui_arg::ITEM => Arg::Item(a.num as u32),

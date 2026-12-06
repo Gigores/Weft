@@ -622,7 +622,7 @@ pub fn load(
             if r != 0 {
                 reg.errors.push("init panicked".into());
             }
-            if !reg.game.allowed_on(m.decl.side) {
+            if !reg.game.allowed_on(m.decl.side, &m.id) {
                 reg.errors
                     .push(format!("{:?}-only mod registered shared content or an API for the other side", m.decl.side));
             }

@@ -123,6 +123,8 @@ impl ClientView {
 pub enum Arg<'a> {
     /// Shown as it is: never read as a translation or formatting.
     Text(&'a str),
+    /// An inline template with rich-text formatting.
+    Template(&'a str),
     Key(&'a str),
     Int(i64),
     /// A number with this many decimals.
@@ -160,6 +162,16 @@ impl Tooltip<'_> {
         self.replace(self.len(), 0, key, args);
     }
 
+    /// Translate with the language currently drawing this tooltip.
+    pub fn translate(&self, key: &str, args: &[Arg]) -> String {
+        let args = raw_args(args);
+        unsafe {
+            (host().tooltip_translate)(self.0.tooltip, Str::new(key), Slice::new(&args))
+                .as_str()
+                .to_string()
+        }
+    }
+
     pub fn clear(&mut self) {
         self.replace(0, self.len(), "", &[]);
     }
@@ -177,6 +189,7 @@ pub(crate) fn raw_args<'a>(args: &'a [Arg<'a>]) -> Vec<abi::UiArg> {
     args.iter()
         .map(|a| match a {
             Arg::Text(s) => abi::UiArg { kind: abi::ui_arg::TEXT, text: Str::new(s), ..abi::UiArg::DEFAULT },
+            Arg::Template(s) => abi::UiArg { kind: abi::ui_arg::TEMPLATE, text: Str::new(s), ..abi::UiArg::DEFAULT },
             Arg::Key(s) => abi::UiArg { kind: abi::ui_arg::KEY, text: Str::new(s), ..abi::UiArg::DEFAULT },
             Arg::Int(v) => abi::UiArg { kind: abi::ui_arg::INT, num: *v as f64, ..abi::UiArg::DEFAULT },
             Arg::Float(v, digits) => abi::UiArg { kind: abi::ui_arg::FLOAT, num: *v, digits: *digits, ..abi::UiArg::DEFAULT },
@@ -265,7 +278,7 @@ impl S {
             .iter()
             .zip(args)
             .map(|(r, a)| match a {
-                Arg::Text(t) | Arg::Key(t) | Arg::Name(t) => ArgBuf::Text(t.to_string(), r.kind),
+                Arg::Text(t) | Arg::Template(t) | Arg::Key(t) | Arg::Name(t) => ArgBuf::Text(t.to_string(), r.kind),
                 _ => ArgBuf::Num(r.num, r.digits, r.kind),
             })
             .collect();

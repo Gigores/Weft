@@ -34,6 +34,27 @@ if HOT.on_block(state) { /* harm player */ }
 
 Ids of blocks/items/etc shift after restart, so save to disk stable keys instead (e.g. `dimension_key(id)` for a dimension).
 
+### Quest progress on a player
+
+Attach a saved component to the player kind. For example, a mod with up to 64 fixed quest bits can register this:
+
+```rust
+use weft_sdk::{abi::component_flags, Component, Registry, PLAYER};
+
+static COMPLETED: Component<u64> = Component::named("questmod:completed");
+
+fn register_quests(r: &mut Registry) {
+    r.entity_component(&COMPLETED, 0, component_flags::SAVE | component_flags::KEEP_ON_RESPAWN);
+    r.edit(&PLAYER).attach(&COMPLETED);
+}
+```
+
+Update the value with `w.component_mut(player, &COMPLETED)` on the server. Keep the bit assignment stable when adding quests. Use `SYNC_OWNER` as well if the local quest screen needs the saved progress.
+
+### Client metadata
+
+A client-only mod can edit an existing block or item with components in its own namespace, or declare a record with a name in that namespace. Read these values with `on_client_block`, `on_client_item` or `on_client_record`. These reads prefer the local value and fall back to the shared registration. Client-only mods can also register `config` and `text_config` with client scope.
+
 ## Sharing types with other mods
 
 To agree on layouts, publish a small crate with just your types and handles, as *base* does with `base_api`. `r.has_mod("othermod")` tells whether a mod is loaded.

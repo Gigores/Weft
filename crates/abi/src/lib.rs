@@ -4460,6 +4460,7 @@ pub struct Host {
     /// Whether block matcher `matcher` (a `match` value's id) takes `state`.
     pub matcher_has: unsafe extern "C" fn(matcher: u32, state: u32) -> u32,
     /// The frozen component tables (null before freeze); stable for the whole session.
+    pub client_metadata: unsafe extern "C" fn(kind: u32, id: u32, record: Str, name: Str, schema: Str) -> Slice<u8>,
     pub component_table: unsafe extern "C" fn() -> *const ComponentTable,
     /// Value bytes of stack component `comp` on stack data `data`, null if absent.
     pub stack_get: unsafe extern "C" fn(data: u32, comp: u32, len: *mut usize) -> *const u8,
@@ -4680,6 +4681,7 @@ pub struct Host {
     pub reg_client_frame: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
     pub reg_after_init: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
     pub reg_tooltip: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
+    pub tooltip_translate: unsafe extern "C" fn(tooltip: *mut TooltipCtx, key: Str, args: Slice<UiArg>) -> Str,
     pub tooltip_edit: unsafe extern "C" fn(tooltip: *mut TooltipCtx, first: u32, count: u32, key: Str, args: Slice<UiArg>) -> u32,
     pub reg_camera_frame: unsafe extern "C" fn(reg: *mut Registrar, cb: Callback),
     /// Moves a bone of what `entity` is or has on, for the next frame: radians about x, y, z, pixels, scale.
@@ -5062,6 +5064,7 @@ pub mod ui_arg {
     pub const ITEM: u32 = 4;
     /// A display name, `text` like in `{name:..}`: `item:base:coal`, `mod:base`, `key:core:jump`.
     pub const NAME: u32 = 5;
+    pub const TEMPLATE: u32 = 6;
 }
 
 /// `UiNode::align`.

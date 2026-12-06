@@ -1056,6 +1056,8 @@ fn seals_of(s: &StateInfo) -> u8 {
 }
 
 pub struct Content {
+    pub(crate) client_metadata: FxHashMap<(u32, u32), Vec<RawValue>>,
+    pub(crate) client_records: FxHashMap<String, Vec<RawValue>>,
     pub mods: Vec<ModMeta>,
     pub states: Vec<StateInfo>,
     /// `states`, the parts read per block (`Tight`).
@@ -2043,6 +2045,15 @@ pub fn freeze(
     }
     let mut errors: Vec<String> = Vec::new();
     let mut games = merge_registrars(&mods, regs, &mut errors);
+    let client_entries: Vec<_> = games
+        .iter_mut()
+        .flat_map(|game| {
+            game.entries.extract_if(.., |e| {
+                mods[e.owner.0 as usize].side == abi::ModSide::Client
+                    && matches!(e.kind, abi::entry_kind::BLOCK | abi::entry_kind::ITEM | abi::entry_kind::RECORD)
+            })
+        })
+        .collect();
     let mod_name = |m: ModId| {
         mods.get(m.0 as usize)
             .map_or("the engine".to_string(), |m| m.id.clone())
@@ -2135,6 +2146,8 @@ pub fn freeze(
         ..
     } = block_tables;
     let ItemTables { mut item_defs, item_names, .. } = item_tables;
+    let (client_metadata, client_records) =
+        freeze_client_metadata(client_entries, &block_names, &block_defs, &item_names, &components, &mod_name, &mut errors);
     let BiomeTables { biome_defs, biome_rules, biome_names, erosion, .. } = biome_tables;
     let DimTables { mut dim_defs, dim_names, spawn_dim, void_dim, .. } = dim_tables;
     let ids = component_ids(&components);
@@ -2357,6 +2370,8 @@ pub fn freeze(
         game.catalog.set_ids(kind, names);
     }
     Ok(Content {
+        client_metadata,
+        client_records,
         liquid_walls,
         spread_targets,
         spread_results,
@@ -2403,6 +2418,55 @@ pub fn freeze(
         effect_immune,
         biome_precipitation,
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn freeze_client_metadata(
+    entries: Vec<RawEntry>,
+    block_names: &FxHashMap<String, u32>,
+    blocks: &[BlockDef],
+    item_names: &FxHashMap<String, u32>,
+    components: &Components,
+    mod_name: &dyn Fn(ModId) -> String,
+    errors: &mut Vec<String>,
+) -> (FxHashMap<(u32, u32), Vec<RawValue>>, FxHashMap<String, Vec<RawValue>>) {
+    use abi::{entry_kind as ek, entry_mode as em};
+    let mut metadata = FxHashMap::<_, Vec<_>>::default();
+    let mut records = FxHashMap::<_, Vec<_>>::default();
+    for e in entries {
+        let what = format!("{}: client metadata on {}", mod_name(e.owner), e.name);
+        if e.kind == ek::RECORD {
+            if matches!(e.mode, em::REMOVE | em::REPLACE) {
+                records.remove(&e.name);
+            }
+            if e.mode != em::REMOVE {
+                let values = records.entry(e.name).or_default();
+                for op in &e.ops {
+                    crate::entries::apply(values, op, &what, errors);
+                }
+            }
+            continue;
+        }
+        let bits = match e.kind {
+            ek::BLOCK => crate::refs::compile(&e.name, block_names, blocks, components),
+            _ => crate::refs::bits(&e.name, comps::ITEM, item_names, item_names.len() as u32, components, "item"),
+        };
+        let bits = match bits {
+            Ok(bits) => bits,
+            Err(err) => {
+                errors.push(format!("{what}: {err}"));
+                continue;
+            }
+        };
+        let count = if e.kind == ek::BLOCK { blocks.last().map_or(0, |b| b.first_state + b.states) } else { item_names.len() as u32 };
+        for id in (0..count).filter(|&id| crate::refs::has(&bits, id)) {
+            let values = metadata.entry((e.kind, id)).or_default();
+            for op in &e.ops {
+                crate::entries::apply(values, op, &what, errors);
+            }
+        }
+    }
+    (metadata, records)
 }
 
 fn merge_registrars(mods: &[ModMeta], mut regs: Vec<RawRegistrar>, errors: &mut Vec<String>) -> Vec<crate::registry::RawGame> {

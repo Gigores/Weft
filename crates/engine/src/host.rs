@@ -30,6 +30,7 @@ pub static HOST: Host = Host {
     find_component,
     matcher_has,
     component_table,
+    client_metadata,
     stack_get,
     stack_with,
     storage_slots,
@@ -127,6 +128,7 @@ pub static HOST: Host = Host {
     reg_after_init,
     reg_tooltip,
     tooltip_edit: crate::hud::tooltip_edit,
+    tooltip_translate: crate::hud::tooltip_translate,
     reg_camera_frame,
     client_pose_bone: crate::app::api::client_pose_bone,
     client_bone_position: crate::app::api::client_bone_position,
@@ -1631,6 +1633,16 @@ unsafe extern "C" fn find_component(name: Str, schema: Str) -> u32 {
 
 extern "C" fn matcher_has(matcher: u32, state: u32) -> u32 {
     try_content().is_some_and(|c| c.matchers.has(matcher, state)) as u32
+}
+
+unsafe extern "C" fn client_metadata(kind: u32, id: u32, record: Str, name: Str, schema: Str) -> abi::Slice<u8> {
+    let Some(c) = try_content() else { return abi::Slice::new(&[]) };
+    let (record, name, schema) = unsafe { (record.as_str(), name.as_str(), schema.as_str()) };
+    let values = if kind == abi::entry_kind::RECORD { c.client_records.get(record) } else { c.client_metadata.get(&(kind, id)) };
+    let Some(value) = values.and_then(|v| v.iter().find(|v| v.name == name && v.schema == schema)) else {
+        return abi::Slice::new(&[]);
+    };
+    abi::Slice::new(&value.bytes)
 }
 
 unsafe extern "C" fn component_table() -> *const abi::ComponentTable {

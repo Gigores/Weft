@@ -139,7 +139,7 @@ thread_local! {
     static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-fn text_out(s: &str) -> Str {
+pub(crate) fn text_out(s: &str) -> Str {
     TEXT.with(|t| {
         let mut t = t.borrow_mut();
         t.clear();
