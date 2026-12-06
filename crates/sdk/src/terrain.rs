@@ -614,6 +614,7 @@ impl TerrainBuilder<'_> {
     /// patches about `size` blocks across is above `threshold` (-1..1). A threshold of -1
     /// matches any cube deep enough, as a fallback after patch rules. Biomes are kept per
     /// column of each cube, so underground ones change every 16 blocks of height at most.
+    /// A threshold of `-1.0` makes this a fallback after noise-based rules.
     pub fn cave_biome(self, biome: &str, depth: i32, size: f64, threshold: f64) -> Self {
         let name = self.q(biome);
         self.push(&t::CAVE_BIOMES, abi::CaveBiome { name, depth, size, threshold })

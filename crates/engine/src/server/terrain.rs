@@ -864,20 +864,27 @@ impl Terrain {
     }
 
     fn cave_biome(&self, seed: u64, ox: i32, oy: i32, oz: i32, i: usize, height: i32) -> Option<u16> {
-        self.cave_biomes.iter().enumerate().find_map(|(k, b)| {
-            (oy + 15 < height - b.depth
-                && (b.threshold <= -ONE
-                    || perlin3(
-                        seed32(seed, salt::CAVE_BIOME ^ k as u64),
-                        (ox + (i % 16) as i32) * 16,
-                        (oy + 8) * 16,
-                        (oz + (i / 16) as i32) * 16,
-                        b.size,
-                        b.size,
-                        b.size,
-                    ) > b.threshold))
-                .then_some(b.biome as u16)
-        })
+        let mut fallback = None;
+        for (k, b) in self.cave_biomes.iter().enumerate() {
+            if oy + 15 >= height - b.depth {
+                continue;
+            }
+            if b.threshold <= -ONE {
+                fallback.get_or_insert(b.biome as u16);
+            } else if perlin3(
+                seed32(seed, salt::CAVE_BIOME ^ k as u64),
+                (ox + (i % 16) as i32) * 16,
+                (oy + 8) * 16,
+                (oz + (i / 16) as i32) * 16,
+                b.size,
+                b.size,
+                b.size,
+            ) > b.threshold
+            {
+                return Some(b.biome as u16);
+            }
+        }
+        fallback
     }
 
     /// Replace leftover surface biome IDs in saved deep cubes. The extra depth
