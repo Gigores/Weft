@@ -397,7 +397,9 @@ impl Particles {
                 && crate::physics::collides(c, &super::world::SeenCells { world, air_if_missing: false }, particle_box(at));
             // Born in a liquid is no going into one.
             let middle = (at + DVec3::Y * 0.1).floor().as_ivec3();
-            let in_liquid = c.states[world.block(middle) as usize].liquid.is_some();
+            let in_liquid = world
+                .block_or_air(middle)
+                .is_some_and(|state| c.states[state as usize].liquid.is_some());
             let slot = start + ((head + i as u64) % capacity) as u32;
             self.spawned
                 .push(Spawned { slot, through, in_liquid, pos: at, vel, life, size, kind: b.kind as u16, layer, piece, tint });
