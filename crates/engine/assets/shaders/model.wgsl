@@ -74,7 +74,15 @@ fn vertex(vi: u32, ii: u32, shadow: bool) -> VOut {
             case 4u: { r = cub.faces[4]; }
             default: { r = cub.faces[5]; }
         }
-        out.uv = (r.xy + UVS[c] * r.zw) / inst.tex_size;
+        let uv = UVS[c];
+        var rotated = uv;
+        switch (cub.face_turns >> (face * 2u)) & 3u {
+            case 1u: { rotated = vec2(uv.y, 1.0 - uv.x); }
+            case 2u: { rotated = 1.0 - uv; }
+            case 3u: { rotated = vec2(1.0 - uv.y, uv.x); }
+            default: {}
+        }
+        out.uv = (r.xy + rotated * r.zw) / inst.tex_size;
         // The face's direction after the bone turns it, as the triangles below and the world.
         out.normal = turn_normal(inst.bones + cub.bone, FACE_DIRS[face]);
         shade = normal_shade(out.normal);

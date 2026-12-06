@@ -42,6 +42,7 @@ pub struct Cuboid {
     pub mirror: bool,
     /// Own texel rectangle per face (-X, +X, -Y, +Y, -Z, +Z), instead of the box unwrap.
     pub faces: Option<[[f32; 4]; 6]>,
+    pub face_turns: [u8; 6],
 }
 
 impl Cuboid {
@@ -1844,6 +1845,7 @@ fn parts_of(list: Vec<abi::ModelPart>) -> Vec<Part> {
                 inflate: c.inflate,
                 mirror: c.mirror != 0,
                 faces: (c.per_face != 0).then_some(c.faces),
+                face_turns: [0; 6],
             })
             .collect();
         let n = parts.len() as i32;
@@ -3548,7 +3550,8 @@ mod box_unwrap {
     use super::Cuboid;
 
     fn arm(mirror: bool) -> [[f32; 4]; 6] {
-        Cuboid { origin: [0.0; 3], size: [4.0, 12.0, 4.0], uv: [40.0, 16.0], inflate: 0.0, mirror, faces: None }.face_rects()
+        Cuboid { origin: [0.0; 3], size: [4.0, 12.0, 4.0], uv: [40.0, 16.0], inflate: 0.0, mirror, faces: None, face_turns: [0; 6] }
+            .face_rects()
     }
 
     #[test]

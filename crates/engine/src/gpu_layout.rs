@@ -795,8 +795,9 @@ gpu_struct! {
         pub role: u32,
         /// The bone whose covering draws it: its own, or the one it is worn on.
         pub cover: u32,
+        /// Two bits per face, in the same order as the rectangles.
+        pub face_turns: u32,
         // Whole 16 bytes: WGSL rounds the array stride up to them.
-        pub pad1: u32,
         pub pad2: u32,
     }
 }

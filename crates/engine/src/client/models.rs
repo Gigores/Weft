@@ -518,7 +518,11 @@ fn gpu_cuboid(cu: &Cuboid, p: &Part, bone: usize, cover: usize, role: u32) -> Gp
         faces: cu.face_rects(),
         role,
         cover: cover as u32,
-        pad1: 0,
+        face_turns: cu
+            .face_turns
+            .iter()
+            .enumerate()
+            .fold(0, |bits, (i, &turn)| bits | (u32::from(turn) << (2 * i))),
         pad2: 0,
     }
 }
@@ -572,8 +576,8 @@ fn add_worn_geometry(parts: &[Part], worn_on: &[Option<usize>], cuboids: &mut Ve
         ) {
             // Limbs at -x have their unwrap mirrored, as vanilla's.
             let mirror = p.pivot[0] + main.origin[0] + main.size[0] / 2.0 < 0.0;
-            let piece = Cuboid { origin: [0.0; 3], size, uv, inflate: 0.0, mirror, faces: None };
-            cuboids.push(GpuCuboid { faces: piece.face_rects(), ..gpu_cuboid(main, p, t, t, p.role) });
+            let piece = Cuboid { origin: [0.0; 3], size, uv, inflate: 0.0, mirror, faces: None, face_turns: [0; 6] };
+            cuboids.push(GpuCuboid { faces: piece.face_rects(), face_turns: 0, ..gpu_cuboid(main, p, t, t, p.role) });
         } else {
             cuboids.extend(p.cuboids.iter().map(|cu| gpu_cuboid(cu, p, t, t, p.role)));
             corners.extend(gpu_corners(p, t, t, p.role));
@@ -833,7 +837,7 @@ mod tests {
     fn part(name: &str, parent: Option<u32>, pivot: [f32; 3], boxes: &[([f32; 3], [f32; 3], [f32; 2], bool)]) -> Part {
         let cuboids = boxes
             .iter()
-            .map(|&(origin, size, uv, mirror)| Cuboid { origin, size, uv, inflate: 0.0, mirror, faces: None })
+            .map(|&(origin, size, uv, mirror)| Cuboid { origin, size, uv, inflate: 0.0, mirror, faces: None, face_turns: [0; 6] })
             .collect();
         Part { name: name.into(), parent, pivot, role: 0, cuboids, rest: [0.0; 3], mesh: Vec::new() }
     }
@@ -885,7 +889,8 @@ mod tests {
         assert_eq!(worn.len(), 2, "a helmet and the tail's own box");
         let helmet = &worn[0];
         assert_eq!((helmet.origin, helmet.size), ([-5.0, 24.0, -6.0], [10.0; 3]), "on the head, the ears left out");
-        let vanilla = Cuboid { origin: [0.0; 3], size: [8.0; 3], uv: [0.0, 0.0], inflate: 0.0, mirror: false, faces: None };
+        let vanilla =
+            Cuboid { origin: [0.0; 3], size: [8.0; 3], uv: [0.0, 0.0], inflate: 0.0, mirror: false, faces: None, face_turns: [0; 6] };
         assert_eq!(helmet.faces, vanilla.face_rects(), "painted from vanilla's helmet");
         assert_eq!((helmet.role, helmet.cover), (role::HEAD, 0));
         assert!(same(&worn[1], &skin[2]), "what has no armor piece is worn in its skin's layout");

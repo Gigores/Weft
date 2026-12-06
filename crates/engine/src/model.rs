@@ -394,7 +394,7 @@ pub fn load_geo(src: &str) -> Result<Geo, String> {
                 .and_then(Value::as_bool)
                 .unwrap_or(bone_mirror);
             let rel = [origin[0] - pivot[0], origin[1] - pivot[1], origin[2] - pivot[2]];
-            let mut cub = Cuboid { origin: rel, size, uv: [0.0; 2], inflate, mirror, faces: None };
+            let mut cub = Cuboid { origin: rel, size, uv: [0.0; 2], inflate, mirror, faces: None, face_turns: [0; 6] };
             match c.get("uv") {
                 Some(Value::Object(faces)) => {
                     // Per face; Blockbench writes "down" flipped in v compared with the box unwrap.
@@ -407,6 +407,10 @@ pub fn load_geo(src: &str) -> Result<Geo, String> {
                         let uv = vec2(f.get("uv")).unwrap_or([0.0; 2]);
                         let sz = vec2(f.get("uv_size")).unwrap_or([0.0; 2]);
                         rects[i] = if face == "down" { [uv[0], uv[1] + sz[1], sz[0], -sz[1]] } else { [uv[0], uv[1], sz[0], sz[1]] };
+                        let degrees = f.get("uv_rotation").and_then(Value::as_i64).unwrap_or(0);
+                        if degrees % 90 == 0 {
+                            cub.face_turns[i] = (degrees / 90).rem_euclid(4) as u8;
+                        }
                     }
                     cub.faces = Some(rects);
                 }
@@ -468,7 +472,11 @@ pub fn save_geo(name: &str, parts: &[Part], texture: [u32; 2]) -> String {
                             {
                                 let [u, v, w, h] = rects[i];
                                 let (v, h) = if face == "down" { (v + h, -h) } else { (v, h) };
-                                faces.insert(face.into(), json!({ "uv": [round(u), round(v)], "uv_size": [round(w), round(h)] }));
+                                let mut value = json!({ "uv": [round(u), round(v)], "uv_size": [round(w), round(h)] });
+                                if c.face_turns[i] != 0 {
+                                    value["uv_rotation"] = json!(u32::from(c.face_turns[i]) * 90);
+                                }
+                                faces.insert(face.into(), value);
                             }
                             Value::Object(faces)
                         }
@@ -1259,7 +1267,7 @@ mod tests {
             parent: None,
             pivot: [x, y, 0.0],
             rest: [0.0; 3],
-            cuboids: vec![Cuboid { origin, size, uv, inflate: 0.0, mirror, faces: None }],
+            cuboids: vec![Cuboid { origin, size, uv, inflate: 0.0, mirror, faces: None, face_turns: [0; 6] }],
             mesh: Vec::new(),
         };
         let (arm, leg) = ([-2.0, -10.0, -2.0], [-2.0, -12.0, -2.0]);
@@ -1338,6 +1346,7 @@ mod tests {
                     inflate: 0.5,
                     mirror: true,
                     faces: None,
+                    face_turns: [0; 6],
                 }],
                 mesh: Vec::new(),
             },
@@ -1361,6 +1370,7 @@ mod tests {
                         [8.0, 0.0, 1.0, 2.0],
                         [9.0, 0.0, 1.0, 2.0],
                     ]),
+                    face_turns: [1, 0, 3, 2, 0, 0],
                 }],
                 mesh: vec![
                     MeshVertex { pos: [0.0, 0.0, 0.0], uv: [0.0, 0.0] },
@@ -1376,7 +1386,10 @@ mod tests {
             assert!(a.rest.iter().zip(b.rest).all(|(x, y)| (x - y).abs() < 1e-4), "{:?} {:?}", a.rest, b.rest);
             assert_eq!(a.cuboids.len(), b.cuboids.len());
             for (x, y) in a.cuboids.iter().zip(&b.cuboids) {
-                assert_eq!((x.origin, x.size, x.uv, x.inflate, x.mirror, x.faces), (y.origin, y.size, y.uv, y.inflate, y.mirror, y.faces));
+                assert_eq!(
+                    (x.origin, x.size, x.uv, x.inflate, x.mirror, x.faces, x.face_turns),
+                    (y.origin, y.size, y.uv, y.inflate, y.mirror, y.faces, y.face_turns)
+                );
             }
             assert_eq!(a.mesh, b.mesh);
         }
