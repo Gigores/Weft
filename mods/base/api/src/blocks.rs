@@ -50,6 +50,7 @@ pub static CACTUS: Block = Block::named("base:cactus");
 pub static WHEAT: Block = Block::named("base:wheat");
 pub static FARMLAND: Block = Block::named("base:farmland");
 pub static GLASS: Block = Block::named("base:glass");
+pub static GLASS_PANE: Block = Block::named("base:glass_pane");
 pub static CRAFTING_TABLE: Block = Block::named("base:crafting_table");
 pub static FURNACE: Block = Block::named("base:furnace");
 pub static WOODCUTTER: Block = Block::named("base:woodcutter");
