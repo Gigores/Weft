@@ -1020,6 +1020,15 @@ impl Registry {
 
     /// Handles every value of `event` once per tick (and region), in one call.
     pub fn on_event<T: Value>(&mut self, event: &impl AsRef<Event<T>>, f: impl Fn(&EventBatch<T>) + Send + Sync + 'static) {
+        self.event_handler(event, "", f);
+    }
+
+    pub(crate) fn event_handler<T: Value>(
+        &mut self,
+        event: &impl AsRef<Event<T>>,
+        block_hook: &str,
+        f: impl Fn(&EventBatch<T>) + Send + Sync + 'static,
+    ) {
         let cb = callback(move |a: &mut abi::EventArgs| {
             let stride = a.stride as usize;
             if stride != size_of::<T>() {
@@ -1030,7 +1039,7 @@ impl Registry {
                 .collect();
             f(&EventBatch { world: World::from_raw(a.world), values });
         });
-        unsafe { (host().reg_event_handler)(self.raw, Str::new(event.as_ref().name()), Str::new(&T::schema()), cb) }
+        unsafe { (host().reg_event_handler)(self.raw, Str::new(event.as_ref().name()), Str::new(&T::schema()), Str::new(block_hook), cb) }
     }
 
     /// Answers `question` (`question::*`, `actions::*` or a mod's own) before it happens, in

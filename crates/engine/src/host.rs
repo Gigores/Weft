@@ -2326,13 +2326,13 @@ unsafe extern "C" fn use_container(w: *mut abi::WorldCtx, player: u64, stack: It
     }
 }
 
-unsafe extern "C" fn reg_event_handler(r: *mut abi::Registrar, name: Str, schema: Str, cb: Callback) {
+unsafe extern "C" fn reg_event_handler(r: *mut abi::Registrar, name: Str, schema: Str, block_hook: Str, cb: Callback) {
     unsafe {
         let r = reg(r);
         let owner = r.owner;
         r.game
             .event_handlers
-            .push((owner, name.as_str().to_string(), schema.as_str().to_string(), cb));
+            .push((owner, name.as_str().to_string(), schema.as_str().to_string(), block_hook.as_str().to_string(), cb));
     }
 }
 

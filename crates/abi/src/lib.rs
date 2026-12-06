@@ -1269,6 +1269,8 @@ pub mod comp {
     /// goes in its component table, per state; its item gets the first state's unless it sets
     /// its own.
     pub mod block {
+        pub const ACTION_HOOKS: &str = "block.action_hooks";
+        pub const LOOT_POOLS: &str = "block.loot_pools";
         pub const INSTANCE_DATA: &str = "block.instance_data";
         pub const INSTANCE_ATTACH: &str = "block.instance_attach";
         pub const INSTANCE_SLOTS: &str = "block.instance_slots";
@@ -4811,7 +4813,7 @@ pub struct Host {
     // ------------------------------------------------ events, questions, steps, loot
     /// Subscribes to event `name` carrying values of `schema` (checked against every other use);
     /// `cb` gets `EventArgs` once per tick and region with every value queued since.
-    pub reg_event_handler: unsafe extern "C" fn(reg: *mut Registrar, name: Str, schema: Str, cb: Callback),
+    pub reg_event_handler: unsafe extern "C" fn(reg: *mut Registrar, name: Str, schema: Str, block_hook: Str, cb: Callback),
     /// Event id, `u32::MAX` when nobody listens (then there is nothing to emit).
     pub find_event: unsafe extern "C" fn(name: Str, schema: Str) -> u32,
     /// Queues one value of event `event` (its schema's size) for the end of the tick.

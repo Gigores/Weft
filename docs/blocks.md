@@ -138,7 +138,7 @@ r.block(&RED_WOOL).texture("wool").tint(0xB02E26);
 r.block(&BLUE_WOOL).texture("wool").tint(0x3C44AA);
 ```
 
-Each layer is drawn by itself over the one under it, with its own animation, connected textures and tint: see [textures](textures.md) and [CTM](ctm.md).
+Each layer is drawn by itself over the one under it, with its own animation, connected textures and tint. Use `.layer_on(faces, texture)` to select the faces to layer while keeping their base pictures. See [textures](textures.md) and [CTM](ctm.md).
 
 ### Flat item texture
 

@@ -295,7 +295,11 @@ pub(crate) fn full_name(name: &str) -> String {
 /// vocabulary and stay as written.
 pub(crate) fn qualify(ns: &str, name: &str) -> String {
     let base = name.split('[').next().unwrap_or(name);
-    if name.starts_with('#') || base.contains(':') || name.is_empty() { name.to_string() } else { format!("{ns}:{name}") }
+    if name.starts_with('#') || name.starts_with("{source}") || base.contains(':') || name.is_empty() {
+        name.to_string()
+    } else {
+        format!("{ns}:{name}")
+    }
 }
 
 /// A block matcher with each name qualified (`qualify`), `!` kept: what every call taking

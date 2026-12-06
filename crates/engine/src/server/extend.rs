@@ -153,9 +153,27 @@ impl Dim {
             for (event, bytes) in queue {
                 let def = &c.game.events[event as usize];
                 let stride = def.size.load(Ordering::Relaxed).max(1);
-                let count = bytes.len() as u32 / stride;
-                for &(owner, cb) in &def.handlers {
-                    let data = bytes.as_ptr();
+                let mut selected = Vec::new();
+                for (owner, cb, states) in &def.handlers {
+                    let batch = if let Some(states) = states {
+                        selected.clear();
+                        for change in bytes.chunks_exact(stride as usize) {
+                            let start = std::mem::offset_of!(abi::BlockChange, state);
+                            let state = u32::from_ne_bytes(change[start..][..4].try_into().unwrap());
+                            if states.binary_search(&state).is_ok() {
+                                selected.extend_from_slice(change);
+                            }
+                        }
+                        &selected
+                    } else {
+                        &bytes
+                    };
+                    let count = batch.len() as u32 / stride;
+                    if count == 0 {
+                        continue;
+                    }
+                    let data = batch.as_ptr();
+                    let (owner, cb) = (*owner, *cb);
                     self.call(space_id, owner, cb, |w| abi::EventArgs { world: w, event, data, count, stride });
                 }
             }

@@ -1167,7 +1167,6 @@ impl Registry {
         BlockBuilder {
             reg: self,
             e: crate::entry::Entry::of(block),
-            handle: block,
             turns: None,
             axis: false,
             props: Vec::new(),
@@ -1953,7 +1952,6 @@ impl BlockBuilder<'_> {
 pub struct BlockBuilder<'a> {
     reg: &'a mut Registry,
     e: crate::entry::Entry,
-    handle: &'static Block,
     /// How each state is turned by its properties (`facing`, `axis`, `attach` and `front`).
     turns: Option<fn(&Props) -> crate::Orientation>,
     /// `.axis()`: placed along the face clicked.
@@ -2153,7 +2151,8 @@ impl<'a> BlockBuilder<'a> {
     }
 
     /// Its loot table: `count` of `item` when harvested (`Cond::harvested`). Without it the
-    /// block drops its own item the same way; `r.loot(&BLOCK)` writes any other table.
+    /// block drops its own item the same way. A table registered with `r.loot(&BLOCK)`
+    /// takes precedence. On a pattern edit, `{source}` names each matched block.
     pub fn drops(mut self, item: &str, count: u32) -> Self {
         self.drops = Some((item.to_string(), count));
         self
@@ -2287,20 +2286,25 @@ impl<'a> BlockBuilder<'a> {
         self.on_own(&crate::actions::BREAK_BLOCK, f)
     }
 
-    /// `action`'s changes of this block.
+    /// A mining swing hits one of the selected states.
+    pub fn on_hit(self, f: impl Fn(&World, &crate::BlockChange) + Send + Sync + 'static) -> Self {
+        self.on_own(&crate::actions::HIT_BLOCK, f)
+    }
+
     fn on_own(
         self,
-        action: &'static crate::Action<crate::BlockChange>,
+        action: &impl AsRef<crate::Event<crate::BlockChange>>,
         f: impl Fn(&World, &crate::BlockChange) + Send + Sync + 'static,
     ) -> Self {
-        let block = self.handle;
-        self.reg.on_event(action, move |b| {
+        const HOOKS: Component<Vec<String>, kind::Block> = Component::named(abi::comp::block::ACTION_HOOKS);
+        let hook = self.reg.derive_name("block_action");
+        self.reg.event_handler(action, &hook, move |b| {
             let w = b.world();
-            for p in b.iter().filter(|p| block.is(p.state)) {
+            for p in b.iter() {
                 f(&w, p);
             }
         });
-        self
+        self.push(&HOOKS, hook)
     }
 
     pub fn on_neighbor(mut self, f: impl Fn(&mut BlockEvent) + Send + Sync + 'static) -> Self {
@@ -2823,19 +2827,17 @@ impl BlockBuilder<'_> {
             (false, false) => {}
         }
         if let Some((item, count)) = self.drops.take() {
-            // An edit's drops are the block's table from now on.
-            let block = Block::generated(name);
-            let table = if mode == abi::entry_mode::NEW { self.reg.loot(block) } else { self.reg.replace(block.loot()) };
-            let table = table.set(&crate::comps::loot::POOLS, Vec::new());
-            if !item.is_empty() {
-                drop(
-                    table.pool(
-                        crate::extend::Pool::new()
-                            .when(crate::extend::Cond::harvested())
-                            .items(&item, count, count),
-                    ),
-                );
-            }
+            const DROPS: Component<Vec<abi::LootPool>, kind::Block> = Component::named(abi::comp::block::LOOT_POOLS);
+            let pools = (!item.is_empty())
+                .then(|| {
+                    crate::extend::Pool::new()
+                        .when(crate::extend::Cond::harvested())
+                        .items(&item, count, count)
+                        .raw(self.reg.ns)
+                })
+                .into_iter()
+                .collect();
+            self.e.ops.push(DROPS.raw_value(&pools));
         }
     }
 }

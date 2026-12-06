@@ -2130,6 +2130,8 @@ pub fn freeze(
         rules: raw_rules,
         hazards: raw_hazards,
         adhesion: raw_adhesion,
+        action_hooks,
+        drops,
         ..
     } = block_tables;
     let ItemTables { mut item_defs, item_names, .. } = item_tables;
@@ -2200,11 +2202,12 @@ pub fn freeze(
     let (fluid_items, item_fluid) = fluid_items(&item_defs, &liquids, &components, &mut errors);
     let tabs = entries_of(&mut games, abi::entry_kind::CREATIVE_TAB);
     let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &shapes, &components, &mut tables, &mod_name, &mut errors);
-    let loot = freeze_loot(&mut games, &item_defs, &item_names, look, &mut tables, &mut conds, &mod_name, &mut errors);
+    let loot = freeze_loot(&mut games, drops, &item_defs, &item_names, look, &mut tables, &mut conds, &mod_name, &mut errors);
     let stack_flags = collect_stack_flags(&decls, &components);
     let order_of = |m: ModId| mods.get(m.0 as usize).map_or(u32::MAX, |m| m.order);
     let mut game = crate::registry::freeze(
         games,
+        action_hooks,
         entities,
         &item_names,
         &item_defs,
@@ -3850,6 +3853,7 @@ fn resolve_source_mods(
 
 fn freeze_loot(
     games: &mut [crate::registry::RawGame],
+    drops: Vec<RawEntry>,
     item_defs: &[ItemDef],
     item_names: &FxHashMap<String, u32>,
     look: Lookups,
@@ -3864,6 +3868,7 @@ fn freeze_loot(
     // which mods edit like any.
     let own: FxHashSet<&str> = raw
         .iter()
+        .chain(&drops)
         .filter(|e| e.mode != abi::entry_mode::EDIT)
         .map(|e| e.name.as_str())
         .collect();
@@ -3877,6 +3882,10 @@ fn freeze_loot(
             Some(RawEntry::engine(abi::entry_kind::LOOT, &b.name).set(abi::comp::loot::POOLS, vec![crate::loot::harvested(&item.name)]))
         })
         .collect();
+    all.extend(drops.into_iter().filter(|d| {
+        !raw.iter()
+            .any(|r| r.name == d.name && r.mode == abi::entry_mode::NEW)
+    }));
     all.extend(raw);
     let mut resolve = crate::loot::Resolve { items: item_names, conds };
     let (made, _) = tables.bake(all, abi::entry_kind::LOOT, mod_name, errors, |e, errors| (e.name.clone(), resolve.table(e, errors)));

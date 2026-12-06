@@ -37,6 +37,8 @@ pub(crate) struct Blocks {
     pub rules: Vec<(usize, Vec<abi::BlockRule>)>,
     /// Each state's hazards, still text.
     pub hazards: Vec<(usize, Vec<abi::Hazard>)>,
+    pub action_hooks: FxHashMap<String, Vec<u32>>,
+    pub drops: Vec<RawEntry>,
     /// States with explicit attachment rules, including an empty list to disable attachment.
     pub adhesion: Vec<(u32, Vec<abi::Adhesion>)>,
 }
@@ -110,6 +112,8 @@ pub(crate) fn freeze(
         shares: Vec::new(),
         rules: Vec::new(),
         hazards: Vec::new(),
+        action_hooks: FxHashMap::default(),
+        drops: Vec::new(),
         adhesion: Vec::new(),
         shapes,
         retextures: Vec::new(),
@@ -137,6 +141,18 @@ pub(crate) fn freeze(
         for picked in &picks {
             let mut s = Values::of(&e.parts, picked, &e.name, errors);
             s.apply_tagged(&tagged, &e.name, errors, |i| tagged_here[i] = true);
+            if s.0.iter().any(|v| has_source(v)) {
+                let textures = own_textures(&e.name);
+                for v in s.0.iter_mut().filter(|v| has_source(v)) {
+                    *v = Cow::Owned(of_source((**v).clone(), &e.name, &textures));
+                }
+            }
+            for hook in s.or::<Vec<String>>(b::ACTION_HOOKS, Vec::new()) {
+                out.action_hooks
+                    .entry(hook)
+                    .or_default()
+                    .push(out.states.len() as u32);
+            }
             if s.or(abi::comp::HARDNESS, 1.0f32) < 0.0 && !liquids.contains(&e.name) {
                 s.0.push(Cow::Owned(RawValue::tag(abi::comp::UNBREAKABLE)));
             }
@@ -228,6 +244,13 @@ pub(crate) fn freeze(
             for op in p.ops.iter().filter(|op| block_only(&op.value.name)) {
                 e.apply(op, p.owner, errors);
             }
+        }
+        if let Some(pools) = e.value(b::LOOT_POOLS).and_then(|v| {
+            let v = of_source(v.clone(), &e.name, &own_textures(&e.name));
+            data::from_bytes::<Vec<abi::LootPool>>(&v.bytes)
+        }) {
+            out.drops
+                .push(RawEntry::engine(abi::entry_kind::LOOT, &e.name).set(abi::comp::loot::POOLS, pools));
         }
         let slots = e.or(b::INSTANCE_SLOTS, 0u32);
         let attach = e.or::<Vec<abi::Attach>>(b::INSTANCE_ATTACH, Vec::new());
@@ -431,7 +454,8 @@ fn full_key(props: &[Prop], s: u32) -> String {
 }
 
 /// What only a block as a whole has: its states leave it out.
-const BLOCK_ONLY: [&str; 25] = [
+const BLOCK_ONLY: [&str; 26] = [
+    b::LOOT_POOLS,
     b::INSTANCE_DATA,
     b::INSTANCE_ATTACH,
     b::INSTANCE_SLOTS,
@@ -1187,12 +1211,16 @@ fn expand_templates(
     (made, shapes)
 }
 
+fn has_source(v: &RawValue) -> bool {
+    v.bytes.windows(7).any(|w| w == b"{source")
+}
+
 /// `v` of a block made of `source` (its name) with `{source}` in its texts as that name,
 /// `{source.name}` and `{source.mod}` as its parts (for paths: no `:` in them) and
 /// `{source.side}` (`top`, `bottom`, or a face: `north`..) as its texture there. Of texts with
 /// alternatives (`{source.side}_inner | {source.top}`) the first texture that exists is taken.
 fn of_source(v: RawValue, source: &str, textures: &[String; 6]) -> RawValue {
-    if !v.bytes.windows(7).any(|w| w == b"{source") {
+    if !has_source(&v) {
         return v;
     }
     let face = |name: &str| match name {
@@ -1340,6 +1368,10 @@ mod tests {
                     .set(b::DENSITY, 0.7f32)
                     .set(b::TEXTURES, abi::FACE_NAMES.map(|face| format!("{{source.{face}}} m:block/overlay"))),
                 edit("#first/*").set(abi::comp::HARDNESS, 2.0f32),
+                edit("#wood")
+                    .set(abi::comp::SPREAD_RESULTS, vec![abi::SpreadResult { kind: "m:moss".into(), result: "{source}_moss".into() }])
+                    .set(b::LOOT_POOLS, vec![crate::loot::harvested("{source.mod}:{source.name}")]),
+                edit("m:wood[]").set(b::ACTION_HOOKS, vec!["m:wood_hooks".to_string()]),
             ],
             &mut items,
             &[],
@@ -1353,6 +1385,21 @@ mod tests {
             &mut errors,
         );
         assert!(errors.is_empty(), "{errors:?}");
+        let wood = &blocks.block_defs[blocks.block_names["m:wood"] as usize];
+        assert_eq!(blocks.action_hooks["m:wood_hooks"], [wood.first_state]);
+        let raw = blocks.drops.iter().find(|e| e.name == wood.name).unwrap();
+        let pools: Vec<abi::LootPool> = data::from_bytes(&raw.ops[0].value.bytes).unwrap();
+        assert_eq!(pools[0].entries[0].item, "m:wood");
+        let state = &blocks.block_values[blocks.block_names["m:wood"] as usize].1[0];
+        let spread: Vec<abi::SpreadResult> = data::from_bytes(
+            &state
+                .iter()
+                .find(|v| v.name == abi::comp::SPREAD_RESULTS)
+                .unwrap()
+                .bytes,
+        )
+        .unwrap();
+        assert_eq!(spread[0].result, "m:wood_moss");
         for (name, density, hardness) in [("m:wood", 0.55f32, 3.0f32), ("m:wood_first", 0.6, 2.0), ("m:wood_second", 0.7, 3.0)] {
             let block = blocks.block_names[name] as usize;
             let (_, states) = &blocks.block_values[block];

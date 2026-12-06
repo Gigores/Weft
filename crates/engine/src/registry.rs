@@ -922,7 +922,7 @@ pub struct RawGame {
     /// (command, level), mods' say on what their commands ask for.
     pub command_permissions: Vec<(String, u32)>,
     /// (owner, event, schema, handler).
-    pub event_handlers: Vec<(ModId, String, String, Callback)>,
+    pub event_handlers: Vec<(ModId, String, String, String, Callback)>,
     /// (owner, component, schema, system).
     pub systems: Vec<(ModId, String, String, Callback)>,
 }
@@ -1012,7 +1012,7 @@ pub struct EventDef {
     pub name: String,
     pub schema: String,
     pub size: std::sync::atomic::AtomicU32,
-    pub handlers: Vec<(ModId, Callback)>,
+    pub handlers: Vec<(ModId, Callback, Option<Vec<u32>>)>,
 }
 
 /// A mod's screen.
@@ -2271,6 +2271,7 @@ pub fn freeze_entities(raw: Vec<RawEntry>, mod_name: &dyn Fn(ModId) -> String, e
 
 pub fn freeze(
     mut raws: Vec<RawGame>,
+    action_hooks: FxHashMap<String, Vec<u32>>,
     entities: Entities,
     item_names: &FxHashMap<String, u32>,
     items: &[crate::content::ItemDef],
@@ -2288,7 +2289,7 @@ pub fn freeze(
     let mut g = Game::default();
     let mut world_ticks = Vec::new();
     let mut packets: Vec<(ModId, String, String, u32, Callback)> = Vec::new();
-    let mut event_handlers: Vec<(ModId, String, String, Callback)> = Vec::new();
+    let mut event_handlers = Vec::new();
     let mut systems: Vec<(ModId, String, String, Callback)> = Vec::new();
     let mut entries: Vec<RawEntry> = raws
         .iter_mut()
@@ -2707,7 +2708,7 @@ pub fn freeze(
         bake_spawn(e, &g, &entity_names, c, conds, dim_names, biome_names, errors)
     });
     g.spawns = spawns.into_iter().flatten().collect();
-    link_handlers(&mut g, event_handlers, packets, order, errors);
+    link_handlers(&mut g, event_handlers, action_hooks, packets, order, errors);
 
     freeze_entity_storage(&mut g, c, decls, systems, entities.attach, order, errors);
 
@@ -2744,7 +2745,8 @@ pub fn freeze(
 /// Events with their handlers and packet channels, each in mod order.
 fn link_handlers(
     g: &mut Game,
-    mut event_handlers: Vec<(ModId, String, String, Callback)>,
+    mut event_handlers: Vec<(ModId, String, String, String, Callback)>,
+    action_hooks: FxHashMap<String, Vec<u32>>,
     mut packets: Vec<(ModId, String, String, u32, Callback)>,
     order: &dyn Fn(ModId) -> u32,
     errors: &mut Vec<String>,
@@ -2754,11 +2756,22 @@ fn link_handlers(
         .map(|(n, s, size)| EventDef { name: n.to_string(), schema: s.to_string(), size: (*size).into(), handlers: Vec::new() })
         .collect();
     event_handlers.sort_by_key(|h| order(h.0));
-    for (owner, name, schema, cb) in event_handlers {
+    for (owner, name, schema, hook, cb) in event_handlers {
+        let states = if hook.is_empty() {
+            None
+        } else {
+            if schema != <abi::BlockChange as abi::Schema>::SCHEMA {
+                errors.push(format!("event {name}: block hooks require BlockChange"));
+                continue;
+            }
+            let Some(states) = action_hooks.get(&hook) else { continue };
+            Some(states.clone())
+        };
+        let handler = (owner, cb, states);
         match events.iter_mut().find(|e| e.name == name) {
             Some(e) if e.schema != schema => errors.push(format!("event {name} is '{}' but a handler takes '{schema}'", e.schema)),
-            Some(e) => e.handlers.push((owner, cb)),
-            None => events.push(EventDef { name, schema, size: 0.into(), handlers: vec![(owner, cb)] }),
+            Some(e) => e.handlers.push(handler),
+            None => events.push(EventDef { name, schema, size: 0.into(), handlers: vec![handler] }),
         }
     }
     events.sort_by(|a, b| a.name.cmp(&b.name));
