@@ -153,12 +153,16 @@ pub fn place_strata(g: &mut Gen) {
                     g.column(wx + dx, wz + dz).height
                 }
             };
-            lay.sx = height_at(16, 0) - height_at(-16, 0);
-            lay.sz = height_at(0, 16) - height_at(0, -16);
-            lay.outcrop = steep(col.height, height_at(3, 3), height_at(-3, -3)) && lay.cut >= COVER - 8;
-            if (lay.outcrop || lay.exposed) && oy <= col.height && oy + 15 > col.height - 4 {
-                let soil = under_soil(col.height, |y| g.read([wx, y, wz]));
-                host[i] = stone_of(&lay, soil, col.height, lay.crust);
+            if oy < col.height && col.height - (oy + 15) < COVER - lay.cut {
+                lay.sx = height_at(16, 0) - height_at(-16, 0);
+                lay.sz = height_at(0, 16) - height_at(0, -16);
+            }
+            if oy <= col.height && oy + 15 > col.height - 4 {
+                lay.outcrop = steep(col.height, height_at(3, 3), height_at(-3, -3)) && lay.cut >= COVER - 8;
+                if lay.outcrop || lay.exposed {
+                    let soil = under_soil(col.height, |y| g.read([wx, y, wz]));
+                    host[i] = stone_of(&lay, soil, col.height, lay.crust);
+                }
             }
             for y in 0..16usize {
                 let wy = oy + y as i32;
@@ -244,20 +248,21 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
 
 fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
     let r2 = LAVA_BASALT * LAVA_BASALT;
+    let basalt = BASALT.id();
     for &(lx, ly, lz) in lava {
-        let (x0, x1) = ((lx - LAVA_BASALT).max(0), (lx + LAVA_BASALT).min(15));
         let (y0, y1) = ((ly - LAVA_BASALT).max(0), (ly + LAVA_BASALT).min(15));
         let (z0, z1) = ((lz - LAVA_BASALT).max(0), (lz + LAVA_BASALT).min(15));
         for z in z0..=z1 {
             for y in y0..=y1 {
-                for x in x0..=x1 {
-                    let d = (x - lx) * (x - lx) + (y - ly) * (y - ly) + (z - lz) * (z - lz);
-                    if d > r2 {
-                        continue;
-                    }
+                let rest = r2 - (y - ly) * (y - ly) - (z - lz) * (z - lz);
+                if rest < 0 {
+                    continue;
+                }
+                let w = rest.isqrt();
+                for x in (lx - w).max(0)..=(lx + w).min(15) {
                     let b = ((y * 16 + z) * 16 + x) as usize;
-                    if stone_block(blocks[b]) {
-                        blocks[b] = BASALT.id();
+                    if blocks[b] != basalt && stone_block(blocks[b]) {
+                        blocks[b] = basalt;
                     }
                 }
             }
@@ -351,18 +356,20 @@ pub fn decorate(g: &mut Gen) {
                     g.set(x, y - 1, z, COARSE_DIRT.id());
                 }
             }
-            let diag = |d: i32| g.column(wx + d, wz + d).height;
-            if blocks_tree(seed, wx, wz, col.height, b, diag(3), diag(-3)) {
-                continue;
-            }
+            let blocked = |g: &Gen| {
+                let diag = |d: i32| g.column(wx + d, wz + d).height;
+                blocks_tree(seed, wx, wz, col.height, b, diag(3), diag(-3))
+            };
             if PLANT_SOIL.on_block(below) {
                 let plant = soil_plant(seed, wx, wz, b, h, roll);
-                if TALL_TALL_GRASS.is(plant) {
-                    place_tall_grass(g, x, y, z);
-                } else if plant != 0 {
-                    g.set(x, y, z, plant);
+                if plant != 0 && !blocked(g) {
+                    if TALL_TALL_GRASS.is(plant) {
+                        place_tall_grass(g, x, y, z);
+                    } else {
+                        g.set(x, y, z, plant);
+                    }
                 }
-            } else if CACTUS_SOIL.on_block(below) && DRY.on_biome(b) && roll < 0.006 && y + 2 < 16 {
+            } else if CACTUS_SOIL.on_block(below) && DRY.on_biome(b) && roll < 0.006 && y + 2 < 16 && !blocked(g) {
                 let n = 1 + (h >> 40) % 3;
                 for k in 0..n as usize {
                     g.set(x, y + k, z, CACTUS.id());
@@ -374,6 +381,7 @@ pub fn decorate(g: &mut Gen) {
                 && [(1, 0), (-1, 0), (0, 1), (0, -1)]
                     .iter()
                     .any(|&(dx, dz)| g.column(wx + dx, wz + dz).height < SEA)
+                && !blocked(g)
             {
                 let n = 1 + (h >> 40) % 3;
                 for k in 0..n as usize {
