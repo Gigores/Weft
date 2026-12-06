@@ -11,7 +11,6 @@ use weft_sdk::*;
 pub use base_api::components::{BED_SPAWN, BedSpawn};
 
 use crate::blocks::COLORS;
-use base_api::blocks::BED;
 
 static BEDS: Tag = Tag::named("bed");
 
