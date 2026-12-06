@@ -8,6 +8,7 @@ use crate::gpu_layout::{face, quad};
 use glam::{Affine3A, EulerRot, Quat, Vec3};
 use weft_abi::{BlockModel, RenderLayer, block_flags as bf};
 
+use super::ctm::Ctm;
 use crate::content::Content;
 use crate::world::placement::{CellLayout, Part};
 
@@ -201,12 +202,9 @@ fn draw_block(
                 continue;
             }
             let (ao, light) = corner_data(c, n, ctm, opaque, x, y, z, dir);
-            for (k, l) in face_layers(c, info, textures[dir] & face::TEX_MASK, dir)
-                .iter()
-                .enumerate()
-            {
-                // Each layer connects by its own picture's rules.
-                let tex = ctm.resolve(c, n, x, y, z, dir, cube.turn[dir], l.tex, [0; 3]);
+            let layers = face_layers(c, info, textures[dir] & face::TEX_MASK, dir);
+            for (k, l) in connected_layers(c, n, ctm, [x, y, z], dir, cube.turn[dir], [0; 3], &layers).enumerate() {
+                let tex = l.tex;
                 // All that is translucent is kept far to near as one list of quads.
                 if info.layer == RenderLayer::Translucent {
                     let corners = CORNERS[dir].map(|k| [(x + k[0]) as f32, (y + k[1]) as f32, (z + k[2]) as f32]);
@@ -281,11 +279,10 @@ fn draw_block(
                 let Some((corners, uv)) = box_face(bx, dir) else { continue };
                 let corners = corners.map(|p| random_transform.map_or(p, |m| m.transform_point3(p.into()).to_array()));
                 let corners = corners.map(|p| [p[0] + at[0], p[1] + at[1], p[2] + at[2]]);
-                for (k, l) in face_layers(c, info, bx.textures[dir] & face::TEX_MASK, dir)
-                    .iter()
-                    .enumerate()
-                {
-                    let tex = ctm.resolve(c, n, x, y, z, dir, bx.turn[dir], l.tex, [sample[0] - x, sample[1] - y, sample[2] - z]);
+                let layers = face_layers(c, info, bx.textures[dir] & face::TEX_MASK, dir);
+                let offset = [sample[0] - x, sample[1] - y, sample[2] - z];
+                for (k, l) in connected_layers(c, n, ctm, [x, y, z], dir, bx.turn[dir], offset, &layers).enumerate() {
+                    let tex = l.tex;
                     let tint = l.tint | if bx.flat { FLAT } else { 0 };
                     let to = if k == 0 || layer == RenderLayer::Translucent { layer as usize } else { UPPER };
                     if clip != 0 {
@@ -569,6 +566,26 @@ fn darker_by_ao(light: u32, ao: u32) -> u32 {
 
 /// A whole picture on a quad.
 const WHOLE: [f32; 4] = [0.0, 0.0, 16.0, 16.0];
+
+#[allow(clippy::too_many_arguments)]
+fn connected_layers<'a>(
+    c: &'a Content,
+    n: &'a Neighborhood,
+    ctm: &'a Ctm,
+    [x, y, z]: [i32; 3],
+    dir: usize,
+    turn: u8,
+    offset: [i32; 3],
+    layers: &'a [crate::content::FaceLayer],
+) -> impl Iterator<Item = crate::content::FaceLayer> + 'a {
+    layers
+        .iter()
+        .map(move |l| crate::content::FaceLayer { tex: ctm.resolve(c, n, x, y, z, dir, turn, l.tex, offset), tint: l.tint })
+        .chain(layers.iter().flat_map(move |l| {
+            ctm.overlays(c, n, x, y, z, dir, turn, l.tex, offset)
+                .map(|tex| crate::content::FaceLayer { tex, tint: l.tint })
+        }))
+}
 
 /// What a face showing `tex` (toward `dir`) draws, bottom first. A texture not of the content's
 /// (a resource pack's, a connected tile's model) is one picture, tinted as the block's faces

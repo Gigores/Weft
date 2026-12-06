@@ -107,7 +107,7 @@ impl Assets {
         };
         let first = crate::kv::sections(&src)
             .into_iter()
-            .next()
+            .find(|section| !section.is_empty() && !section.iter().any(|p| p.1 == "type" && p.2 == "overlay"))
             .unwrap_or_default();
         let get = |k: &str| first.iter().find(|p| p.1 == k).map(|p| p.2);
         let tiles = ctm_tiles(get("tiles").unwrap_or(""), name);

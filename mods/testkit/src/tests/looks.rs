@@ -537,6 +537,15 @@ pub async fn ctm_any_model(t: T) -> R {
     let base_model = format!("{pack}/base/models/block/grass.json");
     std::fs::create_dir_all(std::path::Path::new(&base_model).parent().unwrap()).map_err(|e| e.to_string())?;
     std::fs::write(&base_model, whole(r#""north":{},"south":{},"east":{},"west":{},"up":{},"down":{}"#)).map_err(|e| e.to_string())?;
+    let transition = format!("{pack}/base/textures/block/limestone/limestone.ctm");
+    std::fs::create_dir_all(std::path::Path::new(&transition).parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(
+        &transition,
+        format!(
+            "method = fixed\ntiles = testkit:block/colors/red\n[edge]\nmethod = ctm\ntype = overlay\nfaces = south\nconnect = base:redstone_block\ntiles = {}\n",
+            ["testkit:block/colors/green"; 47].join(" ")
+        ),
+    ).map_err(|e| e.to_string())?;
     write(
         "textures/block/varied/varied.ctm",
         "method = vertical\ntiles = testkit:block/colors/red testkit:block/colors/green testkit:block/colors/blue testkit:block/colors/yellow\n",
@@ -626,6 +635,19 @@ pub async fn ctm_any_model(t: T) -> R {
         t.check(thin > 0 && plain > 0, format!("the rule picks the model and the plain cube: {thin} and {plain}"));
         t.check(stray == 0, format!("the model's texels are the island on its unwrap: {stray} show around it"));
         t.check(ground > 0, format!("hides_neighbors = false: the floor shows beside a model: {ground} of {thin}"));
+
+        let near = add(f, [0, 0, -4]);
+        let alone = add(f, [-2, 0, -4]);
+        for p in [near, alone] {
+            t.set(p, "base:limestone").await?;
+        }
+        t.set(add(near, [1, 0, 0]), "base:redstone_block").await?;
+        t.look_at(near);
+        t.settled().await?;
+        let overlay = t.shot("transition").await?;
+        let front = |p: [i32; 3]| [p[0] as f64 + 0.5, p[1] as f64 + 0.5, p[2] as f64 + 1.0];
+        t.check(at(&overlay, front(near), green) > 0.5, "a matching neighbor applies the overlay");
+        t.check(at(&overlay, front(alone), red) > 0.5, "a face with no matching neighbor keeps the base tile");
         Ok(())
     }
     .await;

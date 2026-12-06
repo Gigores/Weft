@@ -87,6 +87,17 @@ values:\
 
 example: `connect = block`
 
+`connect` also accepts the same block and state matcher as `blocks`, for example
+`connect = #metal_grates`. Each matching face still selects from its own tiles.
+
+### type
+
+`type = overlay` adds the selected tile above the existing layers of the face.
+Each matching overlay section adds its layer in file order. Use transparent
+tiles for the edges you want to reveal. A `ctm` overlay is skipped with no
+matching neighbors. Keep a regular section for the base picture, which is
+also used for item icons and distant terrain.
+
 ---
 
 ### faces

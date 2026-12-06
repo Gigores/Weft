@@ -1591,6 +1591,11 @@ macro_rules! state_setters {
                 face.push_str(&t);
             })
         }
+        /// Append a texture on explicit faces without replacing their base pictures.
+        pub fn layer_on(mut self, faces: crate::Facings, texture: &str) -> Self {
+            *self.picked() = faces.0;
+            self.layer(texture)
+        }
         /// The picked faces' top layer multiplied by `0xRRGGBB`: one picture, many colors
         /// (wool). A tinted copy of the picture is made as the game loads, every frame of it and
         /// its connected tiles too, so it costs nothing to draw.

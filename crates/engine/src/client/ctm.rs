@@ -60,17 +60,19 @@ enum Method {
     Fixed,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Debug)]
 enum Connect {
     Block,
     Tile,
     State,
+    Matcher(Vec<u64>),
 }
 
 #[derive(Clone, Debug)]
 struct Rule {
     method: Method,
     connect: Connect,
+    overlay: bool,
     /// Bit per face direction.
     faces: u8,
     inner_seams: bool,
@@ -290,6 +292,7 @@ pub fn load(assets: &Assets, c: &Content, looks: &Looks, mut names: Names) -> (C
             if kv.is_empty() {
                 continue;
             }
+            let overlay = kv.get("type") == Some(&"overlay");
             let method = match kv.get("method").copied().unwrap_or("ctm") {
                 "ctm" | "glass" | "default" => Method::Ctm,
                 "compact" | "ctm_compact" => Method::Ctm,
@@ -309,6 +312,10 @@ pub fn load(assets: &Assets, c: &Content, looks: &Looks, mut names: Names) -> (C
             let is_compact = matches!(kv.get("method").copied(), Some("compact" | "ctm_compact"));
             let (mut tiles, mut models) = (Vec::new(), Vec::new());
             for n in crate::assets::ctm_tiles(kv.get("tiles").copied().unwrap_or(""), &name) {
+                if overlay {
+                    tiles.push(names.id(&n));
+                    continue;
+                }
                 let known = tile_models.get(&(n.clone(), tex)).copied();
                 let model = known.or_else(|| {
                     let boxes = tile_model(assets, &n, tex, &mut names)?;
@@ -393,13 +400,16 @@ pub fn load(assets: &Assets, c: &Content, looks: &Looks, mut names: Names) -> (C
                 Vec::new()
             };
             // A matcher like anywhere else: names, `name[prop=value]`, `#tag`, `#pattern/*`, `!`.
-            let blocks = kv.get("blocks").map_or(Vec::new(), |v| {
+            let matcher = |key: &str, v: &str| {
                 crate::refs::compile(v, c.game.catalog.ids(ek::BLOCK), &c.blocks, &c.components).unwrap_or_else(|e| {
-                    log::error!("{name}.ctm: blocks: {e}");
+                    log::error!("{name}.ctm: {key}: {e}");
                     // No block, rather than every block.
                     vec![0]
                 })
-            });
+            };
+            let blocks = kv
+                .get("blocks")
+                .map_or(Vec::new(), |v| matcher("blocks", v));
             let biomes = kv.get("biomes").map(|v| {
                 let (invert, list) = v.strip_prefix('!').map_or((false, *v), |r| (true, r));
                 match crate::refs::bits(
@@ -427,8 +437,10 @@ pub fn load(assets: &Assets, c: &Content, looks: &Looks, mut names: Names) -> (C
                 connect: match kv.get("connect").copied() {
                     Some("block") => Connect::Block,
                     Some("state") => Connect::State,
-                    _ => Connect::Tile,
+                    None | Some("tile") => Connect::Tile,
+                    Some(v) => Connect::Matcher(matcher("connect", v)),
                 },
+                overlay,
                 faces: kv.get("faces").map_or(0b111111, |v| faces(v)),
                 inner_seams: kv.get("inner_seams").is_some_and(|v| *v == "true"),
                 blocks,
@@ -436,7 +448,7 @@ pub fn load(assets: &Assets, c: &Content, looks: &Looks, mut names: Names) -> (C
                 biomes,
                 tiles,
                 models,
-                open: kv.get("hides_neighbors").is_some_and(|v| *v == "false"),
+                open: !overlay && kv.get("hides_neighbors").is_some_and(|v| *v == "false"),
                 pick,
                 // A model is one for the block, so every face's look at the rule must agree.
                 symmetry: match kv.get("symmetry").copied() {
@@ -659,7 +671,9 @@ impl Ctm {
     pub fn model(&self, c: &Content, n: &Neighborhood, x: i32, y: i32, z: i32, state: u32) -> Option<&[ModelBox]> {
         let (dir, tex) = self.model_source(state)?;
         let &(start, len) = self.by_texture.get(tex as usize)?;
-        let (rule, tile) = self.pick(c, n, x, y, z, dir as usize, 0, tex, start as usize..(start + len) as usize, [0; 3])?;
+        let (rule, tile) = self
+            .picks(c, n, x, y, z, dir as usize, 0, tex, start as usize..(start + len) as usize, [0; 3], false)
+            .next()?;
         self.models
             .get(*rule.models.get(tile)? as usize)
             .map(Vec::as_slice)
@@ -678,10 +692,34 @@ impl Ctm {
     pub fn resolve(&self, c: &Content, n: &Neighborhood, x: i32, y: i32, z: i32, dir: usize, turn: u8, tex: u32, offset: [i32; 3]) -> u32 {
         match self.by_texture.get(tex as usize) {
             Some(&(start, len)) if len > 0 => self
-                .pick(c, n, x, y, z, dir, turn, tex, start as usize..(start + len) as usize, offset)
+                .picks(c, n, x, y, z, dir, turn, tex, start as usize..(start + len) as usize, offset, false)
+                .next()
                 .map_or(tex, |(rule, tile)| rule.tiles.get(tile).copied().unwrap_or(tex)),
             _ => tex,
         }
+    }
+
+    /// Additional material layers in resource-pack rule order.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn overlays<'a>(
+        &'a self,
+        c: &'a Content,
+        n: &'a Neighborhood,
+        x: i32,
+        y: i32,
+        z: i32,
+        dir: usize,
+        turn: u8,
+        tex: u32,
+        offset: [i32; 3],
+    ) -> impl Iterator<Item = u32> + 'a {
+        let (start, len) = self
+            .by_texture
+            .get(tex as usize)
+            .copied()
+            .unwrap_or_default();
+        self.picks(c, n, x, y, z, dir, turn, tex, start as usize..(start + len) as usize, offset, true)
+            .filter_map(|(rule, tile)| rule.tiles.get(tile).copied())
     }
 
     /// Whether `state` shows `tex` on face `dir`, in any of its layers, tinted or not.
@@ -695,10 +733,10 @@ impl Ctm {
 
     /// The first rule that goes for this face, and which of its tiles it wants.
     #[allow(clippy::too_many_arguments)]
-    fn pick(
-        &self,
-        c: &Content,
-        n: &Neighborhood,
+    fn picks<'a>(
+        &'a self,
+        c: &'a Content,
+        n: &'a Neighborhood,
         x: i32,
         y: i32,
         z: i32,
@@ -707,18 +745,19 @@ impl Ctm {
         tex: u32,
         rules: std::ops::Range<usize>,
         offset: [i32; 3],
-    ) -> Option<(&Rule, usize)> {
+        overlay: bool,
+    ) -> impl Iterator<Item = (&'a Rule, usize)> + 'a {
         let s = n.states[pidx(x, y, z)];
         let info = &c.states[s as usize];
         let world = [n.origin[0] + x + offset[0], n.origin[1] + y + offset[1], n.origin[2] + z + offset[2]];
         let (r, u) = face_axes(dir, turn);
         let nrm = NORMALS[dir];
-        let at = |a: i32, b: i32, extra: [i32; 3]| {
+        let at = move |a: i32, b: i32, extra: [i32; 3]| {
             pidx(x + r[0] * a + u[0] * b + extra[0], y + r[1] * a + u[1] * b + extra[1], z + r[2] * a + u[2] * b + extra[2])
         };
-        for rule in &self.rules[rules] {
-            if rule.faces & (1 << dir) == 0 || !rule.covers(s) {
-                continue;
+        self.rules[rules].iter().filter_map(move |rule| {
+            if rule.overlay != overlay || rule.faces & (1 << dir) == 0 || !rule.covers(s) {
+                return None;
             }
             if !rule.heights.is_empty()
                 && !rule
@@ -726,20 +765,21 @@ impl Ctm {
                     .iter()
                     .any(|&(lo, hi)| world[1] >= lo && world[1] <= hi)
             {
-                continue;
+                return None;
             }
             if let Some(set) = &rule.biomes {
                 let b = n.biomes[(z * 16 + x) as usize] as usize;
                 if !crate::refs::has(set, b as u32) {
-                    continue;
+                    return None;
                 }
             }
             let connects = |a: i32, b: i32| -> bool {
                 let ns = n.states[at(a, b, [0; 3])];
-                let same = match rule.connect {
+                let same = match &rule.connect {
                     Connect::Block => c.states[ns as usize].block == info.block,
                     Connect::State => ns == s,
                     Connect::Tile => self.shows(c, ns, dir, tex),
+                    Connect::Matcher(bits) => crate::refs::has(bits, ns),
                 };
                 // With inner seams a neighbor whose own face here is covered breaks the run.
                 same && !(rule.inner_seams && {
@@ -757,6 +797,9 @@ impl Ctm {
                         if connects(a, b) {
                             bits |= 1 << bit;
                         }
+                    }
+                    if overlay && bits == 0 {
+                        return None;
                     }
                     CTM47[bits] as usize
                 }
@@ -793,7 +836,7 @@ impl Ctm {
                 Method::Top => {
                     let above = n.states[pidx(x, y + 1, z)];
                     if dir == 2 || dir == 3 || c.states[above as usize].block != info.block {
-                        continue;
+                        return None;
                     }
                     1
                 }
@@ -808,9 +851,8 @@ impl Ctm {
                 }
                 Method::Fixed => 0,
             };
-            return Some((rule, tile));
-        }
-        None
+            Some((rule, tile))
+        })
     }
 }
 
