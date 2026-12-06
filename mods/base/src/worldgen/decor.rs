@@ -124,6 +124,21 @@ fn crust_at(g: &Gen, layer: &Layer, x: i32, z: i32, y: i32, surface: i32, seen: 
     })
 }
 
+fn column_layers(key: (u32, u64, i32, i32), make: impl Fn(usize) -> Layer) -> [Layer; 256] {
+    thread_local! {
+        static CACHE: std::cell::RefCell<HashMap<(u32, u64, i32, i32), Box<[Layer; 256]>>> = Default::default();
+    }
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        **cache
+            .entry(key)
+            .or_insert_with(|| Box::new(std::array::from_fn(make)))
+    })
+}
+
 pub fn place_strata(g: &mut Gen) {
     let Some(&cols) = g.columns() else { return };
     let BlockPos { x: ox, y: oy, z: oz } = g.origin();
@@ -133,6 +148,9 @@ pub fn place_strata(g: &mut Gen) {
     }
     let seed = g.seed();
     let lime = LIMESTONE.id();
+    let base = column_layers((g.dimension(), seed, ox, oz), |i| {
+        layer(seed, ox + (i % 16) as i32, oz + (i / 16) as i32, cols[i].height, cols[i].biome)
+    });
     let mut host = [0u32; 256];
     let mut plan = [Layer { cut: 0, crust: 0, sx: 0, sz: 0, outcrop: false, exposed: false }; 256];
     let mut seen = HashMap::new();
@@ -143,7 +161,7 @@ pub fn place_strata(g: &mut Gen) {
             let i = z * 16 + x;
             let wx = ox + x as i32;
             let wz = oz + z as i32;
-            let mut lay = layer(seed, wx, wz, col.height, col.biome);
+            let mut lay = base[i];
             let height_at = |dx: i32, dz: i32| {
                 let lx = x as i32 + dx;
                 let lz = z as i32 + dz;
