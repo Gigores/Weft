@@ -58,6 +58,9 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "#board/{m}", 8, &["##"], &[('#', "#planks/{m}")]);
     r.shaped(C, "chain", 16, &["#", "#", "#"], &[('#', "#ingots/iron")]);
     r.shaped(C, "lantern", 1, &["|", "#", "-"], &[('|', "chain"), ('#', "torch"), ('-', "#ingots/iron")]);
+    r.shaped(C, "glass_pane", 16, &["###", "###"], &[('#', "glass")]);
+    r.shaped(C, "#stained_glass_pane/{m}", 16, &["###", "###"], &[('#', "#stained_glass/{m}")]);
+    r.shaped(C, "#window_pane/{m}", 16, &["###", "###"], &[('#', "#window/{m}")]);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
@@ -95,6 +98,7 @@ pub fn register(r: &mut Registry) {
 
     r.shaped(C, "#wool/{m}", 8, &["###", "#@#", "###"], &[('#', "#wool"), ('@', "{m}_dye")]);
     r.shaped(C, "#stained_glass/{m}", 8, &["###", "#@#", "###"], &[('#', "#glass"), ('@', "{m}_dye")]);
+    r.shaped(C, "#stained_glass_pane/{m}", 8, &["###", "#@#", "###"], &[('#', "#glass_pane"), ('@', "{m}_dye")]);
     r.shapeless(C, "#seat/{m}", 1, &["#seat", "{m}_dye"], 0);
     r.shaped(C, "#seat/{m}", 4, &["WW", "##"], &[('W', "#wool/{m}"), ('#', "#planks")]);
     r.shapeless(C, "#bed/{m}", 1, &["#bed", "{m}_dye"], 0);
