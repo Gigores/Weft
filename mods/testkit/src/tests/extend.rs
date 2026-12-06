@@ -19,7 +19,7 @@ pub async fn events_batched(t: T) -> R {
     let f = t.feet();
     for i in 0..3 {
         let p = add(f, [3, 0, i]);
-        t.set(p, "stone").await?;
+        t.set(p, "limestone").await?;
         t.op(&format!("break {} stone_pickaxe", at(p))).await?;
     }
     t.op("put me 0 dirt 4").await?;
@@ -130,7 +130,7 @@ pub async fn vetoes_and_timers(t: T) -> R {
 pub async fn block_properties(t: T) -> R {
     t.flat().await?;
     let p = add(t.feet(), [3, 0, 0]);
-    t.set(p, "mossy_cobblestone").await?;
+    t.set(p, "mossy_cobbled_limestone").await?;
     t.frames(5).await?;
     let l: u32 = t
         .op(&format!("light {}", at(add(p, [0, 1, 0]))))

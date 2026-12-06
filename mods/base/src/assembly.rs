@@ -65,7 +65,7 @@ pub fn register(r: &mut Registry) {
             s.orientation(Orientation::front(p.facing()))
                 .model_box_faces([0.0; 3], [16.0, 8.0, 16.0], faces)
         })
-        .sound_group("wood")
+        .sound_group("stone")
         .hardness(2.0)
         .mined_by("axe", tool_tier::HAND)
         .tab(&crate::tabs::REDSTONE)

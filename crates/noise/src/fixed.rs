@@ -23,6 +23,10 @@ pub mod salt {
     pub const CAVERN: u64 = 0xC3;
     pub const CAVERN_ROOF: u64 = 0xC4;
     pub const LAVA: u64 = 0x1A7A;
+    pub const CLIMB: u64 = 0x51E1;
+    pub const WORN: u64 = 0xE01D;
+    pub const RIDGES: u64 = 0x06E0;
+    pub const SEABED: u64 = 0x5EA0;
     /// Cave biome `k` uses `CAVE_BIOME ^ k`.
     pub const CAVE_BIOME: u64 = 0xCB10;
 }

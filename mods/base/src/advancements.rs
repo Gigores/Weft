@@ -65,7 +65,7 @@ static ALL: [Advancement; 19] = [
     Advancement { id: "timber", icon: Item::named("oak_log"), group: 0, rule: Rule::Break(&LOGS) },
     Advancement { id: "workbench", icon: Item::named("crafting_table"), group: 0, rule: Rule::Have(&CRAFTING_TABLES) },
     Advancement { id: "first_pickaxe", icon: Item::named("wood_pickaxe"), group: 0, rule: Rule::Have(&PICKAXES) },
-    Advancement { id: "stone_age", icon: Item::named("cobblestone"), group: 0, rule: Rule::Have(&COBBLESTONE) },
+    Advancement { id: "stone_age", icon: Item::named("cobbled_limestone"), group: 0, rule: Rule::Have(&COBBLESTONE) },
     Advancement { id: "armed", icon: Item::named("stone_sword"), group: 0, rule: Rule::Have(&SWORDS) },
     Advancement { id: "furnace", icon: Item::named("furnace"), group: 0, rule: Rule::Have(&FURNACES) },
     Advancement { id: "light", icon: Item::named("torch"), group: 0, rule: Rule::Place(&TORCHES) },

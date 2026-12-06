@@ -62,7 +62,7 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::FUNCTIONAL);
     r.menu(&MENU)
         .group("input", Slots::single().priority(1, ""))
-        .group("results", Slots::grid(3, 2).output())
+        .group("results", Slots::grid(6, 2).output())
         .player_inventory()
         .recipes(&WOODCUTTING)
         .on_change(offer)
@@ -98,6 +98,15 @@ pub fn register(r: &mut Registry) {
     for (from, into, count) in cuts {
         r.shapeless(&WOODCUTTING, into, count, &[from], 0);
     }
+    r.shapeless(&WOODCUTTING, "#large_planks/{m}", 1, &["#planks/{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#carved_planks/{m}", 1, &["#planks/{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#tiles/{m}", 1, &["#planks/{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#bricks/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#tiles/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#rock/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#rock_pillar/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#smooth_rock/{m}", 1, &["#{m}"], 0);
+    r.shapeless(&WOODCUTTING, "#stripped_logs/{m}", 1, &["#logs/{m}"], 0);
 }
 
 /// What the block in the input can be cut into, a slot each.

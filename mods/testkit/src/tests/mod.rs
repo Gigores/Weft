@@ -69,6 +69,8 @@ pub fn all() -> Vec<TestDef> {
         gameplay::cell_parts,
         gameplay::surface_placement,
         gameplay::placement_mode,
+        gameplay::lantern_side,
+        gameplay::lantern_ceiling,
         gameplay::hitboxes,
         gameplay::replaced_plants_drop,
         gameplay::placing_ahead,

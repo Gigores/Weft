@@ -603,7 +603,7 @@ mod tests {
         let parts = Parts {
             positioned: vec![(abi::TemplateBlock { pos: [0; 3], block: "base:ladder".into() }, IVec3::new(32768, 0, 0))],
             blocks: vec![
-                abi::TemplateBlock { pos: [0, 0, 0], block: "base:stone".into() },
+                abi::TemplateBlock { pos: [0, 0, 0], block: "base:limestone".into() },
                 abi::TemplateBlock { pos: [1, 0, 0], block: "@wall:stairs[facing=north]".into() },
             ],
             slots: vec![abi::PaletteSlot { name: "wall".into(), block: "base:oak_planks".into() }],
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn slots_read_with_their_shape_and_properties() {
-        assert_eq!(parse_slot("base:stone"), None);
+        assert_eq!(parse_slot("base:limestone"), None);
         assert_eq!(parse_slot("@ground"), Some(Cell::Ground));
         assert_eq!(
             parse_slot("@roof/stair[facing=north]"),

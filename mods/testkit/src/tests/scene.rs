@@ -107,7 +107,7 @@ async fn pos_of(t: &T, id: u64) -> Result<[f64; 3], String> {
 
 /// Edits on the server reach the client block for block; an entity is where the server has it.
 async fn sync_edits(t: T, o: [i32; 3]) -> R {
-    t.fill(o, add(o, [4, 2, 4]), "cobblestone").await?;
+    t.fill(o, add(o, [4, 2, 4]), "cobbled_limestone").await?;
     t.fill(add(o, [1, 1, 1]), add(o, [3, 1, 3]), "glass")
         .await?;
     t.set(add(o, [2, 2, 2]), "furnace[facing=east,lit=true]")
@@ -142,14 +142,14 @@ async fn sand_and_support(t: T, o: [i32; 3]) -> R {
     t.check_eq(t.block(o).await?, "base:sand".into(), "sand landed on the ground");
     // Any body falls the same way, each block landing where it comes down.
     let high = add(o, [3, 5, 0]);
-    t.set(high, "stone").await?;
+    t.set(high, "limestone").await?;
     t.set(add(high, [0, 1, 0]), "oak_planks").await?;
     let body = t
         .op(&format!("lift {} {} {} 1", high[0], high[1], high[2]))
         .await?;
     t.op(&format!("bodyfall {body}")).await?;
     t.secs(2.5).await?;
-    t.check_eq(t.block(add(o, [3, 0, 0])).await?, "base:stone".into(), "a falling body's bottom block landed");
+    t.check_eq(t.block(add(o, [3, 0, 0])).await?, "base:limestone".into(), "a falling body's bottom block landed");
     t.check_eq(t.block(add(o, [3, 1, 0])).await?, "base:oak_planks".into(), "the block on it landed on top");
     t.check_eq(t.block(high).await?, "core:air".into(), "nothing left up there");
     // A slab coming down at once, its layers onto each other, all lands as blocks.
@@ -164,7 +164,7 @@ async fn sand_and_support(t: T, o: [i32; 3]) -> R {
     t.check_eq(landed, 400, "sand of a 10 by 10 by 4 slab on the ground");
     t.check_eq(count_at(&t, "falling_block", add(o, [12, 4, 4]), 16.0).await?, 0, "no sand left falling");
     let stone = add(o, [6, 0, 0]);
-    t.set(stone, "stone").await?;
+    t.set(stone, "limestone").await?;
     t.set(add(stone, [0, 1, 0]), "torch").await?;
     t.set(stone, "air").await?;
     t.frames(5).await?;
@@ -261,7 +261,7 @@ async fn infinite_water(t: T, a: [i32; 3]) -> R {
 /// into water makes stone.
 async fn lava_and_water(t: T, o: [i32; 3]) -> R {
     let a = o;
-    t.fill(add(a, [-1, -1, -1]), add(a, [3, -1, 1]), "stone")
+    t.fill(add(a, [-1, -1, -1]), add(a, [3, -1, 1]), "limestone")
         .await?;
     t.set(a, "lava").await?;
     t.set(add(a, [2, 0, 0]), "water").await?;
@@ -277,9 +277,9 @@ async fn lava_and_water(t: T, o: [i32; 3]) -> R {
     t.check_eq(t.block(add(b, [1, 0, 0])).await?, "base:lava[level=2]".into(), "lava flowed one block");
     t.set(add(b, [1, 1, 0]), "water").await?;
     t.secs(0.5).await?;
-    t.check_eq(t.block(add(b, [1, 0, 0])).await?, "base:cobblestone".into(), "flowing lava under water");
+    t.check_eq(t.block(add(b, [1, 0, 0])).await?, "base:cobbled_limestone".into(), "flowing lava under water");
     t.secs(1.5).await?;
-    t.check_eq(t.block(c).await?, "base:stone".into(), "lava falling into water");
+    t.check_eq(t.block(c).await?, "base:limestone".into(), "lava falling into water");
     Ok(())
 }
 
@@ -318,7 +318,7 @@ async fn energy_grid(t: T, g: [i32; 3]) -> R {
 /// Bodies of different sizes choose openings they fit through.
 async fn pathfinding(t: T, o: [i32; 3]) -> R {
     for (width, height) in [(0.6_f64, 1.1_f64), (1.4, 0.9), (2.4, 2.4)] {
-        t.fill(add(o, [3, 0, -7]), add(o, [3, 3, 7]), "cobblestone")
+        t.fill(add(o, [3, 0, -7]), add(o, [3, 3, 7]), "cobbled_limestone")
             .await?;
         t.fill(add(o, [3, 0, 0]), add(o, [3, 1, 0]), "air").await?;
         t.fill(add(o, [3, 0, 4]), add(o, [3, height.ceil() as i32 - 1, 4 + width.ceil() as i32 - 1]), "air")
@@ -422,11 +422,11 @@ async fn loot_tables(t: &T) -> R {
     let grass = counts(&t.op("loot base:tall_grass 4000").await?);
     let seeds = grass.get("base:wheat_seeds").copied().unwrap_or(0);
     t.check((380..=620).contains(&seeds), format!("seeds from 4000 tall grass: {seeds} (vanilla 12.5%: 500)"));
-    let stone = counts(&t.op("loot base:stone 10").await?);
-    t.check_eq(stone.get("base:cobblestone").copied(), Some(10), "drops() is a one entry table, broken by the world");
-    t.check_eq(t.op("loot base:stone 10 mined").await?, String::new(), "stone mined by hand drops nothing");
-    let stone = counts(&t.op("loot base:stone 10 mined wood_pickaxe").await?);
-    t.check_eq(stone.get("base:cobblestone").copied(), Some(10), "stone mined with a pickaxe");
+    let stone = counts(&t.op("loot base:limestone 10").await?);
+    t.check_eq(stone.get("base:cobbled_limestone").copied(), Some(10), "drops() is a one entry table, broken by the world");
+    t.check_eq(t.op("loot base:limestone 10 mined").await?, String::new(), "limestone mined by hand drops nothing");
+    let stone = counts(&t.op("loot base:limestone 10 mined wood_pickaxe").await?);
+    t.check_eq(stone.get("base:cobbled_limestone").copied(), Some(10), "limestone mined with a pickaxe");
     t.check_eq(t.op("loot base:bricks 10 mined").await?, String::new(), "a block's own item needs the tool too");
     let shorn = counts(&t.op("loot base:oak_leaves 4000 mined").await?);
     let saplings = shorn.get("base:sapling").copied().unwrap_or(0);
@@ -439,8 +439,8 @@ async fn loot_tables(t: &T) -> R {
 async fn tool_tiers(t: &T, o: [i32; 3]) -> R {
     let mut drops = 0;
     for (i, (block, tool, gets)) in [
-        ("stone", "stick", false),
-        ("stone", "wood_pickaxe", true),
+        ("limestone", "stick", false),
+        ("limestone", "wood_pickaxe", true),
         ("iron_ore", "wood_pickaxe", false),
         ("iron_ore", "stone_pickaxe", true),
         ("diamond_ore", "stone_pickaxe", false),

@@ -198,9 +198,9 @@ pub mod terrain {
             LAVA_FROM = 7, LAVA_TO = 8, FIELDS = 9, FEATURES = 10, RULES = 11, CAVE_BIOMES = 12,
             /// The noise seeds, in `SEEDS` order.
             SEEDS = 13,
-            FIELD_OFF = 18, FEAT_OFF = 19, RULE_OFF = 20, CAVE_OFF = 21,
+            FIELD_OFF = 18, FEAT_OFF = 19, RULE_OFF = 20, CAVE_OFF = 21, STRATA = 22,
             /// The header's length.
-            LEN = 22,
+            LEN = 23,
         }
         /// Words per record of the description and per cube made. A rule is: biome, lowest and
         /// highest surface height, the word where its conditions start and how many there

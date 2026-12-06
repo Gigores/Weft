@@ -180,7 +180,7 @@ fn init(r: &mut Registry) {
     // One block in 2x2x2 cells, its model and boxes spanning them from its own.
     static BIG: Block = Block::named("big");
     r.block(&BIG)
-        .texture("base:mossy_cobblestone")
+        .texture("base:mossy_cobbled_limestone")
         .model_box([0.0; 3], [32.0; 3]);
     // Edited by testkit (`max_stack` 8 there): an edit wins whichever mod loads first.
     static EDITED: Item = Item::named("edited");
@@ -333,7 +333,7 @@ fn init(r: &mut Registry) {
         .max_stack(1)
         .handheld()
         .tab(&BASE_TOOLS);
-    r.shapeless(&CRAFTING, "base:gravel", 1, &["hammer", "base:cobblestone"], 0)
+    r.shapeless(&CRAFTING, "base:gravel", 1, &["hammer", "base:cobbled_limestone"], 0)
         .wear(0, 1);
     r.shapeless(&CRAFTING, "base:obsidian", 1, &["base:lava_bucket", "base:water_bucket"], 0)
         .leaves(1, "base:bucket");
@@ -457,7 +457,9 @@ fn init(r: &mut Registry) {
         .replaces_with("basalt", &BASALT_TIN_ORE)
         .exposed(0.5);
     static LOD_PLAIN: Dimension = Dimension::named("lod_plain");
-    r.terrain(&LOD_PLAIN).stone("base:stone").base_height(7.0);
+    r.terrain(&LOD_PLAIN)
+        .stone("base:limestone")
+        .base_height(7.0);
     r.dimension(&LOD_PLAIN)
         .bare()
         .height_cubes(-1, 4)
@@ -850,7 +852,7 @@ fn tick_furnaces(b: &mut SystemBatch<Work>) {
 }
 
 /// Another mod's blocks, found by name the first time they are used.
-use base_api::blocks::STONE;
+use base_api::blocks::LIMESTONE;
 static GRASS: Block = Block::named("base:grass");
 static DIRT: Block = Block::named("base:dirt");
 static CHEST: Block = Block::named("base:chest");
@@ -912,7 +914,7 @@ fn boulders(g: &mut Gen) {
 
 fn island(g: &mut Gen) {
     let BlockPos { x: ox, y: oy, z: oz } = g.origin();
-    let (stone, grass, dirt) = (STONE.id(), GRASS.id(), DIRT.id());
+    let (stone, grass, dirt) = (LIMESTONE.id(), GRASS.id(), DIRT.id());
     for y in 0..16usize {
         for z in 0..16usize {
             for x in 0..16usize {

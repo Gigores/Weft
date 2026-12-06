@@ -10,8 +10,9 @@ use weft_sdk::*;
 
 pub use base_api::components::{BED_SPAWN, BedSpawn};
 
-use base_api::blocks::BED;
-use base_api::items::BED as BED_ITEM;
+use crate::blocks::COLORS;
+
+static BEDS: Tag = Tag::named("bed");
 
 value! {
     /// Lying in the bed at `bed` (its foot) since world time `since`, during night number `night`
@@ -174,12 +175,25 @@ const HEAD_BOXES: &[BedBox] = &[
 /// The picture of the top of the foot and the head.
 const TOP: [&str; 2] = ["bed_top_foot", "bed_top_head_0"];
 
-pub fn register(r: &mut Registry) {
-    r.block(&BED)
+/// A bed face, tinted by its colored pillow when the bed has one and the picture exists.
+fn bed_face(name: &str, uv: [f32; 4], tint: Option<u32>) -> String {
+    if name.is_empty() || uv == [0.0, 0.0, 1.0, 1.0] {
+        return name.to_string();
+    }
+    let Some(tint) = tint else { return name.to_string() };
+    let mask = format!("{name}_pillow");
+    if texture_exists(&format!("base:block/{mask}")) { format!("{name} {mask}#{tint:06X}") } else { name.to_string() }
+}
+
+fn bed(r: &mut Registry, block: &'static Block, tint: Option<u32>, color: &str) {
+    let b = r
+        .block(block)
         .sound_group("wood")
         .facing(Facings::HORIZONTAL, Toward::Player)
+        .tag("bed")
+        .tag(&format!("bed/{}", color))
         // One block on two cells, its own the foot, the head away from the player.
-        .states(|p, s| {
+        .states(move |p, s| {
             // What the model file of a bed says for one facing south, turned to this one; the head
             // is the next cell north.
             let mut s = s
@@ -189,8 +203,10 @@ pub fn register(r: &mut Registry) {
             for (head, boxes) in [(false, FOOT_BOXES), (true, HEAD_BOXES)] {
                 let z = if head { -16.0 } else { 0.0 };
                 for b in boxes {
-                    let mut faces = b.2;
+                    let mut faces: [(&str, [f32; 4]); 6] = b.2;
                     faces[3].0 = TOP[head as usize];
+                    let textures: [String; 6] = std::array::from_fn(|i| bed_face(faces[i].0, faces[i].1, tint));
+                    let faces: [(&str, [f32; 4]); 6] = std::array::from_fn(|i| (textures[i].as_str(), faces[i].1));
                     s = s.model_box_faces([b.0[0], b.0[1], b.0[2] + z], [b.1[0], b.1[1], b.1[2] + z], faces);
                 }
             }
@@ -198,10 +214,17 @@ pub fn register(r: &mut Registry) {
         })
         .hardness(0.2)
         .mined_by("axe", tool_tier::HAND)
-        .drops(BED_ITEM.name(), 1)
         .set(&crate::items::FUEL, 300)
         .on_use(use_bed)
         .tab(&crate::tabs::FUNCTIONAL);
+    drop(b);
+}
+
+pub fn register(r: &mut Registry) {
+    // bed(r, &BED, None, true, false);
+    for &(name, _, tint, _) in COLORS {
+        bed(r, Block::generated(format!("{name}_bed")), Some(tint), name);
+    }
     r.entity_component(
         &BED_SPAWN,
         BedSpawn { bed: [0; 3], set: 0, dim_key: 0 },
@@ -307,7 +330,7 @@ fn arrive(w: &World, id: u64) {
     }
     let Some(state) = w.block_loaded(spawn.bed) else { return };
     a.on_way = 0;
-    if !BED.is(state) {
+    if !BEDS.on_block(state) {
         spawn.set = 0;
         w.hint(MISSING, &[]).to(id);
         w.teleport(id, Some(Dimension::generated(name_of(abi::entry_kind::DIMENSION, a.dim).to_string())), a.from);
@@ -319,7 +342,7 @@ fn get_up(w: &World, player: u64) {
         s.asleep = 0;
         w.set_pose(player, None, None);
         w.send(player, &LYING, &0);
-        if BED.is(w.block(s.bed)) {
+        if BEDS.on_block(w.block(s.bed)) {
             w.teleport(player, None, on_bed(s.bed));
         }
     }
@@ -341,7 +364,7 @@ fn watch_sleepers(w: &World) {
                 let d = [e.pos.x - (s.bed[0] as f64 + 0.5), e.pos.z - (s.bed[2] as f64 + 0.5)];
                 d[0] * d[0] + d[1] * d[1] > 2.5 * 2.5
             });
-            if s.night < night || left || !BED.is(w.block(s.bed)) {
+            if s.night < night || left || !BEDS.on_block(w.block(s.bed)) {
                 get_up(w, id);
             } else {
                 ready = w.game_time().saturating_sub(s.since) >= FALL_ASLEEP;

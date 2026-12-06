@@ -235,7 +235,7 @@ pub fn register(r: &mut Registry) {
         .set(&TREE_KINDS, "base:spruce".to_string())
         .erosion(chain_relief(), 117.0, 0.22, 0.5);
     r.biome(&PEAKS)
-        .surface("stone", "stone", 0)
+        .surface("limestone", "limestone", 0)
         .tint(grass, 0x9aaa9a)
         .tint(foliage, 0x7d8f7c)
         .tag("mountain")
@@ -270,26 +270,31 @@ pub fn register(r: &mut Registry) {
     r.biome(&DEEP_CAVES).tag("cave").tag("dark");
 
     // The last: share left out where it would touch a cave, vanilla's.
-    for (ore, max_y, veins, size, exposed) in [
-        (&COAL_ORE, 128, 8, 12, 0.0),
-        (&IRON_ORE, 64, 6, 8, 0.0),
-        (&GOLD_ORE, 32, 2, 7, 0.5),
-        (&crate::redstone::REDSTONE_ORE, 16, 4, 8, 0.0),
-        (&DIAMOND_ORE, 16, 1, 6, 0.5),
-        (&COPPER_ORE, 96, 5, 10, 0.0),
+    for (ore, material, max_y, veins, size, exposed) in [
+        (&COAL_ORE, "coal", 128, 8, 12, 0.0),
+        (&IRON_ORE, "iron", 64, 6, 8, 0.0),
+        (&GOLD_ORE, "gold", 32, 2, 7, 0.5),
+        (&crate::redstone::REDSTONE_ORE, "redstone", 16, 4, 8, 0.0),
+        (&DIAMOND_ORE, "diamond", 16, 1, 6, 0.5),
+        (&COPPER_ORE, "copper", 96, 5, 10, 0.0),
     ] {
-        r.ore(ore)
+        let mut vein = r
+            .ore(ore)
             .y(i32::MIN, max_y)
             .per_cube(veins)
             .vein_size(size)
             .replaces("#stone_ore_replaceables")
-            .exposed(exposed);
+            .exposed(exposed)
+            .stage(abi::stage::POST_PROCESS);
+        for rock in ["granite", "marble", "basalt", "sandstone"] {
+            vein = vein.replaces_with(rock, Block::generated(format!("{}_{}_ore", rock, material)));
+        }
     }
 
     // The overworld's shape. Other mods add to it by these names (`base:desert`, `base:mountains`).
     let terrain = r
         .terrain(&crate::OVERWORLD)
-        .stone("stone")
+        .stone("limestone")
         .base_height(SEA as f64 - 8.0)
         .sea(SEA, "water")
         .field("temperature", Expr::fbm(0x22, 2200.0, 3) * Expr::value(1.4))
@@ -372,7 +377,7 @@ pub fn register(r: &mut Registry) {
         .rule(
             BiomeRule::new("beach")
                 .named("rocky_shore")
-                .surface("stone", "stone", 0)
+                .surface("limestone", "limestone", 0)
                 .height(SEA - 4..=SEA + 3)
                 .continent(..0.28)
                 .field("base:mountains", 0.24..)
@@ -505,7 +510,13 @@ pub fn register(r: &mut Registry) {
         .density(&TREES)
         .ground("#plant_soil")
         .plan(|s: &mut Plan| {
-            if COARSE_DIRT.is(s.read(s.pos().below())) {
+            let ground = s.pos().below();
+            let col = s.view().column(ground.x, ground.z);
+            let diag = |dx: i32, dz: i32| s.view().column(ground.x + dx, ground.z + dz).height;
+            if blocks_tree(s.seed(), ground.x, ground.z, col.height, col.biome, diag(3, 3), diag(-3, -3)) {
+                return;
+            }
+            if COARSE_DIRT.is(s.read(ground)) {
                 return;
             }
             let kinds = TREE_KINDS
@@ -608,6 +619,7 @@ pub fn register(r: &mut Registry) {
         });
 
     r.decoration(decorate).surface_cover(plant_at);
+    r.decoration(place_strata).named("strata");
 }
 
 static FUNGI_SITES: Feature = Feature::named("fungis");
@@ -623,7 +635,7 @@ pub fn flat(g: &mut Gen) {
     for y in 0..16usize {
         let wy = oy + y as i32;
         let s = match wy {
-            ..=-1 => STONE.id(),
+            ..=-1 => LIMESTONE.id(),
             0..=2 => DIRT.id(),
             3 => GRASS.id(),
             _ => 0,

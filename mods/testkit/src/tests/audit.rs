@@ -84,14 +84,14 @@ pub async fn reach_and_mining_attributes(t: T) -> R {
     t.flat().await?;
     t.op("mode creative").await?;
     let far = add(t.feet(), [8, 0, 0]);
-    t.set(far, "stone").await?;
+    t.set(far, "limestone").await?;
     t.until("the block on the client", Duration::from_secs(2), |t| t.c().block(far).is_some_and(|s| s != 0))
         .await?;
     t.look_at(far);
     t.frames(3).await?;
     t.press("core:attack");
     t.secs(0.3).await?;
-    t.check_eq(t.block(far).await?, "base:stone".to_string(), "out of reach at first");
+    t.check_eq(t.block(far).await?, "base:limestone".to_string(), "out of reach at first");
     t.op("attr_mod me core:block_reach reach core:add 10 0")
         .await?;
     t.secs(0.2).await?;

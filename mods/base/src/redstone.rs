@@ -20,7 +20,7 @@ fn short_post(t: &str) -> [(&str, [f32; 4]); 6] {
 
 /// A gate's slab: its picture on top, power going toward the top of that picture.
 fn slab(top: &str) -> [(&str, [f32; 4]); 6] {
-    let mut f = all("smooth_stone");
+    let mut f = all("simple_smooth_limestone");
     f[3].0 = top;
     f
 }
@@ -48,6 +48,7 @@ pub fn register(r: &mut Registry) {
         .item_texture("redstone")
         .sound_group("stone")
         .tag("dusts/redstone")
+        .tag("dye_source/red")
         .tab(&crate::tabs::REDSTONE);
 
     r.block(&REDSTONE_ORE)
@@ -57,7 +58,7 @@ pub fn register(r: &mut Registry) {
         .drops("redstone", 4)
         .tag("ores")
         .tag("ores/redstone")
-        .texture("stone")
+        .texture("limestone")
         .layer("redstone_ore")
         .tab(&crate::tabs::NATURAL);
 
@@ -142,12 +143,12 @@ pub fn register(r: &mut Registry) {
             let lean = if p.is("power", "on") { -45.0 } else { 45.0 };
             let (top, side, end) = ([5.0, 4.0, 11.0, 12.0], [5.0, 0.0, 11.0, 3.0], [4.0, 0.0, 12.0, 3.0]);
             let base = [
-                ("cobblestone", end),
-                ("cobblestone", end),
-                ("cobblestone", top),
-                ("cobblestone", top),
-                ("cobblestone", side),
-                ("cobblestone", side),
+                ("cobbled_limestone", end),
+                ("cobbled_limestone", end),
+                ("cobbled_limestone", top),
+                ("cobbled_limestone", top),
+                ("cobbled_limestone", side),
+                ("cobbled_limestone", side),
             ];
             s.model_box_faces([5.0, 0.0, 4.0], [11.0, 3.0, 12.0], base)
                 .model_box_faces([7.0, 1.0, 7.0], [9.0, 11.0, 9.0], crate::blocks::stick_faces("lever"))
@@ -181,7 +182,7 @@ pub fn register(r: &mut Registry) {
         .not_solid()
         .hardness(0.5)
         .sound_group("stone")
-        .texture("stone")
+        .texture("limestone")
         .tab(&crate::tabs::REDSTONE);
 
     for (piston, head, sticky, name) in
@@ -481,10 +482,10 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "redstone_block", 1, &["rrr", "rrr", "rrr"], &[('r', "redstone")]);
     r.shaped(C, "redstone", 9, &["b"], &[('b', "redstone_block")]);
     r.shaped(C, "redstone_torch", 1, &["r", "s"], &[('r', "redstone"), ('s', "#stick")]);
-    r.shaped(C, "repeater", 1, &["trt", "sss"], &[('t', "redstone_torch"), ('r', "redstone"), ('s', "stone")]);
-    r.shaped(C, "comparator", 1, &[" t ", "trt", "sss"], &[('t', "redstone_torch"), ('r', "redstone"), ('s', "stone")]);
+    r.shaped(C, "repeater", 1, &["trt", "sss"], &[('t', "redstone_torch"), ('r', "redstone"), ('s', "limestone")]);
+    r.shaped(C, "comparator", 1, &[" t ", "trt", "sss"], &[('t', "redstone_torch"), ('r', "redstone"), ('s', "limestone")]);
     r.shaped(C, "lever", 1, &["s", "c"], &[('s', "#stick"), ('c', "#cobblestone")]);
-    r.shaped(C, "stone_button", 1, &["s"], &[('s', "stone")]);
+    r.shaped(C, "limestone_button", 1, &["s"], &[('s', "limestone")]);
     r.shaped(C, "redstone_lamp", 1, &[" r ", "rgr", " r "], &[('r', "redstone"), ('g', "glowstone")]);
     r.shaped(C, "piston", 1, &["ppp", "cic", "crc"], &[('p', "#planks"), ('c', "#cobblestone"), ('i', "iron_ingot"), ('r', "redstone")]);
     r.shaped(C, "slime_block", 1, &["ccc", "cwc", "ccc"], &[('c', "clay"), ('w', "#crops/wheat")]);

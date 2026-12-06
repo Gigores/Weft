@@ -79,7 +79,7 @@ pub async fn camera(t: T) -> R {
     t.probe("blocks from the eyes behind", d, (d - 4.0).abs() < 0.2);
 
     // A wall 1.5 blocks behind the eyes (looking north, behind is south).
-    t.op(&format!("fill {} {} {} {} {} {} base:stone", f[0] - 6, f[1], f[2] + 2, f[0] + 6, f[1] + 5, f[2] + 2))
+    t.op(&format!("fill {} {} {} {} {} {} base:limestone", f[0] - 6, f[1], f[2] + 2, f[0] + 6, f[1] + 5, f[2] + 2))
         .await?;
     t.secs(0.3).await?;
     let d = back(&t);
@@ -156,7 +156,7 @@ pub async fn edits(t: T) -> R {
     t.flat().await?;
     t.check_eq(
         t.op("edited").await?,
-        "8 3 2 true true/true/false 4 true base:cobblestonex2,testmod:editedx1 true true true true [0.9, 2.5, 1.0] 3 4/15/1.5/false,4/3/1.5/true 40 true"
+        "8 3 2 true true/true/false 4 true base:cobbled_limestonex2,testmod:editedx1 true true true true [0.9, 2.5, 1.0] 3 4/15/1.5/false,4/3/1.5/true 40 true"
             .to_string(),
         "max stack, damage, warmth, tag, a weather's tags, an attribute's default, a recipe removed, a loot table's pools, a liquid's id, its block's and item's tag, a column of Mars, Mars' tag, an entity kind's size and eye, its value after the edits, a block's states after an edit of every state and one of a key (light, opacity, a value set by tag, a tag set on one state), a stair's states and their edited light",
     );
@@ -513,7 +513,7 @@ pub async fn lod_columns(t: T) -> R {
     let f = t.feet();
     t.check_eq(t.state().lod_columns, 0, "nothing built, nothing sent");
     let tower = t
-        .op(&format!("fill {} {} {} {} {} {} base:stone", f[0] + 4, f[1] + 32, f[2] + 4, f[0] + 6, f[1] + 48, f[2] + 6))
+        .op(&format!("fill {} {} {} {} {} {} base:limestone", f[0] + 4, f[1] + 32, f[2] + 4, f[0] + 6, f[1] + 48, f[2] + 6))
         .await?;
     t.check_eq(tower.trim(), "153", "all tower blocks were placed");
     t.cmd(&format!("/tp {} {} {}", f[0] + 3000, f[1] + 24, f[2]))
@@ -792,7 +792,7 @@ pub async fn catch_up(t: T) -> R {
     t.set(dirt, "dirt").await?;
     let covered = add(f, [3, -1, 3]);
     t.set(covered, "grass").await?;
-    t.set(add(covered, [0, 1, 0]), "stone").await?;
+    t.set(add(covered, [0, 1, 0]), "limestone").await?;
     let furnace = add(f, [-3, 0, 0]);
     t.set(furnace, "furnace").await?;
     t.op(&format!("insert {} raw_iron 10", at(furnace))).await?;
@@ -810,7 +810,7 @@ pub async fn catch_up(t: T) -> R {
     // Made up at once, in the tick after the jump.
     t.secs(1.0).await?;
     t.check_eq(t.block(dirt).await?, "base:grass".to_string(), "grass took the bare dirt");
-    t.check_eq(t.block(covered).await?, "base:dirt".to_string(), "grass under stone died");
+    t.check_eq(t.block(covered).await?, "base:dirt".to_string(), "grass under limestone died");
     // One coal burns 1600 ticks: eight of the ten ores, no more.
     t.check_eq(t.slot(&at(furnace), 2).await?, ("base:iron_ingot".into(), 8, 0), "furnace smelted what its coal allows");
     t.check_eq(t.slot(&at(furnace), 0).await?, ("base:raw_iron".into(), 2, 0), "and left the rest");
@@ -1018,8 +1018,8 @@ pub async fn dimensions(t: T) -> R {
     let said = (0..4).any(|i| t.c().chat_line(i).contains("nothing here can be changed"));
     t.check(said, "chat says where the player is");
     let p = add(t.feet(), [0, -1, 0]);
-    t.check(t.set(p, "stone").await.is_err(), "no block can be set in the void");
-    t.check(t.block(p).await? != "base:stone", "the void stays empty");
+    t.check(t.set(p, "limestone").await.is_err(), "no block can be set in the void");
+    t.check(t.block(p).await? != "base:limestone", "the void stays empty");
     let y = t.state().pos.y;
     t.secs(1.0).await?;
     t.check((t.state().pos.y - y).abs() < 0.01, format!("no gravity in the void (y {y:.2} -> {:.2})", t.state().pos.y));
@@ -1035,7 +1035,7 @@ pub async fn dimensions(t: T) -> R {
     let [x, y, z] = w[..] else { return Err(format!("no water among the debug blocks: {at}")) };
     t.secs(1.0).await?;
     t.check_eq(t.block([x + 1, y, z]).await?, "core:air".to_string(), "debug water does not flow");
-    t.cmd(&format!("/setblock {} {y} {z} base:stone", x + 1))
+    t.cmd(&format!("/setblock {} {y} {z} base:limestone", x + 1))
         .await?;
     t.check_eq(t.block([x + 1, y, z]).await?, "core:air".to_string(), "debug blocks refuse /setblock");
     // Breaking is refused like placing, and nothing holds the grid up: the debug block beside
@@ -1147,7 +1147,7 @@ pub async fn worldgen(t: T) -> R {
     t.check_eq(t.block([f[0] + 5, f[1] + 11, f[2] + 1]).await?, "testmod:glow_crystal".to_string(), "its glowing core");
     // A box of the world saved, placed again mirrored, and taken back.
     let (sx, sy, sz) = (f[0] + 12, f[1] + 12, f[2]);
-    t.cmd(&format!("/setblock {sx} {sy} {sz} base:stone_stairs[facing=east]"))
+    t.cmd(&format!("/setblock {sx} {sy} {sz} base:limestone_stairs[facing=east]"))
         .await?;
     t.cmd(&format!("/setblock {} {sy} {sz} base:chest", sx + 1))
         .await?;
@@ -1392,9 +1392,9 @@ pub async fn big_blocks(t: T) -> R {
 pub async fn generation_reads(t: T) -> R {
     t.flat().await?;
     let d = &crate::generation::DIM;
-    let stone = Block::named("base:stone");
+    let stone = Block::named("base:limestone");
     let gold = Block::named("base:gold_block");
-    let cobble = Block::named("base:cobblestone");
+    let cobble = Block::named("base:cobbled_limestone");
     let bad = Block::named("base:red_lamp");
     let raw = d.generation(1, abi::stage::UNDERGROUND);
     let early = d.generation(1, abi::stage::STRUCTURES);

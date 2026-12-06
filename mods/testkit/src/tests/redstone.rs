@@ -93,9 +93,9 @@ pub async fn redstone_on_walls(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let z = -4;
-    t.fill(add(f, [5, 0, z]), add(f, [5, 3, z]), "base:stone")
+    t.fill(add(f, [5, 0, z]), add(f, [5, 3, z]), "base:limestone")
         .await?;
-    t.set(add(f, [4, 3, z]), "base:stone").await?;
+    t.set(add(f, [4, 3, z]), "base:limestone").await?;
     t.set(add(f, [2, 0, z]), &lever(true)).await?;
     t.set(add(f, [3, 0, z]), &wire(&[DOWN])).await?;
     t.set(add(f, [4, 0, z]), &wire(&[DOWN, EAST])).await?;
@@ -112,7 +112,7 @@ pub async fn redstone_on_walls(t: T) -> R {
 
     // Around the top edge of a block, with no wire on any step.
     let z = -8;
-    t.set(add(f, [5, 0, z]), "base:stone").await?;
+    t.set(add(f, [5, 0, z]), "base:limestone").await?;
     t.set(add(f, [2, 0, z]), &lever(true)).await?;
     t.set(add(f, [3, 0, z]), &wire(&[DOWN])).await?;
     t.set(add(f, [4, 0, z]), &wire(&[DOWN, EAST])).await?;
@@ -130,7 +130,7 @@ pub async fn redstone_conduction(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let blocks = [
-        (-3, "base:stone", true),
+        (-3, "base:limestone", true),
         (-6, "base:glass", false),
         (-9, "base:oak_planks", true),
         (-15, "base:redstone_lamp", true),
@@ -148,8 +148,8 @@ pub async fn redstone_conduction(t: T) -> R {
     }
     // Wire on top of a raised block, and under it, which no edge joins to the top.
     let z = -12;
-    t.set(add(f, [3, 1, z]), "base:stone").await?;
-    t.set(add(f, [4, 1, z]), "base:stone").await?;
+    t.set(add(f, [3, 1, z]), "base:limestone").await?;
+    t.set(add(f, [4, 1, z]), "base:limestone").await?;
     t.set(add(f, [3, 2, z]), &lever(true)).await?;
     t.set(add(f, [4, 2, z]), &wire(&[DOWN])).await?;
     let device = add(f, [4, 1, z + 1]);
@@ -168,7 +168,7 @@ pub async fn redstone_torch(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let z = -3;
-    t.set(add(f, [4, 0, z]), "base:stone").await?;
+    t.set(add(f, [4, 0, z]), "base:limestone").await?;
     t.set(add(f, [4, 1, z]), "base:redstone_torch[attach=down]")
         .await?;
     let lamp = add(f, [5, 1, z]);
@@ -181,7 +181,7 @@ pub async fn redstone_torch(t: T) -> R {
     t.check(!lit(&t, lamp).await?, "a torch on a powered block doesn't");
     // Against a wall: the lamp is beyond it, on the side away from the wall.
     let z = -7;
-    t.set(add(f, [4, 1, z]), "base:stone").await?;
+    t.set(add(f, [4, 1, z]), "base:limestone").await?;
     t.set(add(f, [5, 1, z]), "base:redstone_torch[attach=west]")
         .await?;
     let lamp = add(f, [6, 1, z]);
@@ -190,10 +190,10 @@ pub async fn redstone_torch(t: T) -> R {
     t.check(lit(&t, lamp).await?, "on a wall");
     // A tower: a torch powers the block above it, which turns off a torch on top of that.
     let z = -11;
-    t.set(add(f, [4, 0, z]), "base:stone").await?;
+    t.set(add(f, [4, 0, z]), "base:limestone").await?;
     t.set(add(f, [4, 1, z]), "base:redstone_torch[attach=down]")
         .await?;
-    t.set(add(f, [4, 2, z]), "base:stone").await?;
+    t.set(add(f, [4, 2, z]), "base:limestone").await?;
     t.set(add(f, [4, 3, z]), "base:redstone_torch[attach=down]")
         .await?;
     let lamp = add(f, [5, 3, z]);
@@ -202,11 +202,11 @@ pub async fn redstone_torch(t: T) -> R {
     t.check(!lit(&t, lamp).await?, "a torch powers the block above it");
     // On a wall it powers the block in front and the one above, through to what is past them.
     let z = -15;
-    t.set(add(f, [4, 1, z]), "base:stone").await?;
+    t.set(add(f, [4, 1, z]), "base:limestone").await?;
     t.set(add(f, [5, 1, z]), "base:redstone_torch[attach=west]")
         .await?;
-    t.set(add(f, [6, 1, z]), "base:stone").await?;
-    t.set(add(f, [5, 2, z]), "base:stone").await?;
+    t.set(add(f, [6, 1, z]), "base:limestone").await?;
+    t.set(add(f, [5, 2, z]), "base:limestone").await?;
     let (ahead, over) = (add(f, [7, 1, z]), add(f, [5, 3, z]));
     t.set(ahead, "base:redstone_lamp").await?;
     t.set(over, "base:redstone_lamp").await?;
@@ -290,7 +290,7 @@ pub async fn redstone_comparator(t: T) -> R {
     t.set(lamp, "base:redstone_lamp").await?;
     settle(&t).await?;
     t.check(!lit(&t, lamp).await?, "an empty chest gives nothing");
-    t.op(&format!("put {} {} {} 0 cobblestone 64", chest[0], chest[1], chest[2]))
+    t.op(&format!("put {} {} {} 0 cobbled_limestone 64", chest[0], chest[1], chest[2]))
         .await?;
     settle(&t).await?;
     t.check(lit(&t, lamp).await?, "a chest with something in it does");
@@ -325,11 +325,16 @@ pub async fn redstone_piston(t: T) -> R {
     let (switch, piston, block) = (add(f, [2, 0, z]), add(f, [3, 0, z]), add(f, [4, 0, z]));
     t.set(switch, &lever(false)).await?;
     t.set(piston, "base:piston[facing=east]").await?;
-    t.set(block, "base:cobblestone").await?;
+    t.set(block, "base:cobbled_limestone").await?;
     settle(&t).await?;
     t.set(switch, &lever(true)).await?;
     settle(&t).await?;
-    t.check(t.block(add(f, [5, 0, z])).await?.contains("cobblestone"), "pushed");
+    t.check(
+        t.block(add(f, [5, 0, z]))
+            .await?
+            .contains("cobbled_limestone"),
+        "pushed",
+    );
     t.check(
         t.block(block)
             .await?
@@ -339,7 +344,12 @@ pub async fn redstone_piston(t: T) -> R {
     t.check(t.block(piston).await?.contains("power=on"), "the piston out");
     t.set(switch, &lever(false)).await?;
     settle(&t).await?;
-    t.check(t.block(add(f, [5, 0, z])).await?.contains("cobblestone"), "a plain one leaves it");
+    t.check(
+        t.block(add(f, [5, 0, z]))
+            .await?
+            .contains("cobbled_limestone"),
+        "a plain one leaves it",
+    );
     t.check(t.block(block).await?.contains("air"), "the head in");
 
     let z = -8;
@@ -347,14 +357,14 @@ pub async fn redstone_piston(t: T) -> R {
     t.set(switch, &lever(false)).await?;
     t.set(add(f, [3, 0, z]), "base:sticky_piston[facing=east]")
         .await?;
-    t.set(block, "base:cobblestone").await?;
+    t.set(block, "base:cobbled_limestone").await?;
     settle(&t).await?;
     t.set(switch, &lever(true)).await?;
     settle(&t).await?;
-    t.check(t.block(moved).await?.contains("cobblestone"), "pushed");
+    t.check(t.block(moved).await?.contains("cobbled_limestone"), "pushed");
     t.set(switch, &lever(false)).await?;
     settle(&t).await?;
-    t.check(t.block(block).await?.contains("cobblestone"), "a sticky one brings it back");
+    t.check(t.block(block).await?.contains("cobbled_limestone"), "a sticky one brings it back");
 
     // Face to face over one block, powered together by one wire along them.
     let z = -12;
@@ -362,12 +372,17 @@ pub async fn redstone_piston(t: T) -> R {
     t.set(switch, &lever(false)).await?;
     run_of_wire(&t, f, 4, 6, z - 1).await?;
     t.set(add(f, [4, 0, z]), "base:piston[facing=east]").await?;
-    t.set(add(f, [5, 0, z]), "base:cobblestone").await?;
+    t.set(add(f, [5, 0, z]), "base:cobbled_limestone").await?;
     t.set(add(f, [6, 0, z]), "base:piston[facing=west]").await?;
     settle(&t).await?;
     t.set(switch, &lever(true)).await?;
     settle(&t).await?;
-    t.check(t.block(add(f, [5, 0, z])).await?.contains("cobblestone"), "it stays where it is");
+    t.check(
+        t.block(add(f, [5, 0, z]))
+            .await?
+            .contains("cobbled_limestone"),
+        "it stays where it is",
+    );
     t.check(t.block(add(f, [4, 0, z])).await?.contains("power=off"), "neither moves");
     t.check(t.block(add(f, [6, 0, z])).await?.contains("power=off"), "neither moves");
 
@@ -388,7 +403,7 @@ pub async fn redstone_piston_moves(t: T) -> R {
     let f = t.feet();
     // A block under the feet, a piston behind it, the ground around gone.
     let (switch, piston) = (add(f, [-2, -1, 0]), add(f, [-1, -1, 0]));
-    t.set(add(f, [0, -1, 0]), "base:cobblestone").await?;
+    t.set(add(f, [0, -1, 0]), "base:cobbled_limestone").await?;
     t.fill(add(f, [1, -1, -3]), add(f, [6, -1, 3]), "air")
         .await?;
     t.fill(add(f, [-3, -1, 1]), add(f, [0, -1, 3]), "air")
@@ -422,10 +437,15 @@ pub async fn redstone_piston_moves(t: T) -> R {
     let went = t.state().pos.x - start;
     t.probe("carried along", went as f32, (0.9..1.1).contains(&went));
     t.probe("largest step of a frame when carried", largest as f32, largest < 0.15);
-    t.check(t.block(add(f, [1, -1, 0])).await?.contains("cobblestone"), "the block got there");
+    t.check(
+        t.block(add(f, [1, -1, 0]))
+            .await?
+            .contains("cobbled_limestone"),
+        "the block got there",
+    );
     t.fill(add(f, [-3, -2, -3]), add(f, [6, 2, 3]), "air")
         .await?;
-    t.fill(add(f, [-3, -2, -3]), add(f, [8, -2, 3]), "base:stone")
+    t.fill(add(f, [-3, -2, -3]), add(f, [8, -2, 3]), "base:limestone")
         .await?;
 
     // Shoved by a block coming at it from the side.
@@ -434,7 +454,7 @@ pub async fn redstone_piston_moves(t: T) -> R {
     t.secs(0.5).await?;
     let (switch, piston) = (add(f, [-1, -1, 0]), add(f, [0, -1, 0]));
     t.set(piston, "base:piston[facing=east]").await?;
-    t.set(add(f, [1, -1, 0]), "base:cobblestone").await?;
+    t.set(add(f, [1, -1, 0]), "base:cobbled_limestone").await?;
     t.set(switch, &lever(false)).await?;
     t.secs(0.3).await?;
     let start = t.state().pos.x;
@@ -453,7 +473,8 @@ pub async fn redstone_piston_moves(t: T) -> R {
     t.set(add(f, [0, 3, z]), "base:sticky_piston[facing=east]")
         .await?;
     t.set(add(f, [1, 3, z]), "base:slime_block").await?;
-    t.set(add(f, [1, 3, z + 1]), "base:cobblestone").await?;
+    t.set(add(f, [1, 3, z + 1]), "base:cobbled_limestone")
+        .await?;
     t.set(add(f, [1, 3, z - 1]), "base:obsidian").await?;
     t.set(add(f, [0, 4, z]), "base:redstone_block").await?;
     settle(&t).await?;
@@ -461,7 +482,7 @@ pub async fn redstone_piston_moves(t: T) -> R {
     t.check(
         t.block(add(f, [2, 3, z + 1]))
             .await?
-            .contains("cobblestone"),
+            .contains("cobbled_limestone"),
         "what touches it came along",
     );
     t.check(t.block(add(f, [1, 3, z - 1])).await?.contains("obsidian"), "obsidian stayed");
@@ -488,8 +509,8 @@ pub async fn redstone_door(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let at = |x: i32, y: i32, z: i32| add(f, [x, y, z - 8]);
-    t.fill(at(2, 2, 1), at(7, 2, 1), "base:stone").await?;
-    t.set(at(4, 3, 1), "base:stone").await?;
+    t.fill(at(2, 2, 1), at(7, 2, 1), "base:limestone").await?;
+    t.set(at(4, 3, 1), "base:limestone").await?;
     for z in 0..2 {
         for y in 0..2 {
             t.set(at(2, y, z), "base:sticky_piston[facing=east]")
@@ -497,7 +518,7 @@ pub async fn redstone_door(t: T) -> R {
             t.set(at(7, y, z), "base:sticky_piston[facing=west]")
                 .await?;
             let (a, b) = if z == 0 {
-                ("base:stone", "base:stone")
+                ("base:limestone", "base:limestone")
             } else {
                 ("base:sticky_piston[facing=north]", "base:sticky_piston[facing=north]")
             };
@@ -520,7 +541,7 @@ pub async fn redstone_door(t: T) -> R {
         t.check(lit(&t, at(2, y, z)).await?, &format!("the west piston at height {y}, row {z} is out"));
         t.check(lit(&t, at(7, y, z)).await?, &format!("the east piston at height {y}, row {z} is out"));
     }
-    t.check(t.block(at(4, 1, 0)).await?.contains("stone"), "the block got pushed in");
+    t.check(t.block(at(4, 1, 0)).await?.contains("limestone"), "the block got pushed in");
     t.check(
         t.block(at(4, 1, 1))
             .await?
@@ -569,8 +590,9 @@ pub async fn redstone_timing(t: T) -> R {
     for at in [piston, taken] {
         t.set(at, "base:piston[facing=east]").await?;
     }
-    t.set(block, "base:cobblestone").await?;
-    t.set(add(f, [4, 0, z - 3]), "base:cobblestone").await?;
+    t.set(block, "base:cobbled_limestone").await?;
+    t.set(add(f, [4, 0, z - 3]), "base:cobbled_limestone")
+        .await?;
     settle(&t).await?;
     t.fill(add(f, [2, 0, z - 3]), add(f, [2, 0, z]), &wire(&[DOWN]))
         .await?;
@@ -579,7 +601,7 @@ pub async fn redstone_timing(t: T) -> R {
     let mut ahead = false;
     let mut broke = false;
     for _ in 0..60 {
-        let there = t.block(to).await?.contains("cobblestone");
+        let there = t.block(to).await?.contains("cobbled_limestone");
         ahead |= there && t.c().block(to) == Some(0);
         if there && !broke {
             // Broken before clients heard of it, they never see it come back.
@@ -757,7 +779,8 @@ pub async fn redstone_moves_chest(t: T) -> R {
         .op(&format!("block_instance {} {} {}", chest[0], chest[1], chest[2]))
         .await?;
     t.check(id != "0", "the chest owns block data");
-    t.op(&format!("put {id} 0 base:cobblestone 9")).await?;
+    t.op(&format!("put {id} 0 base:cobbled_limestone 9"))
+        .await?;
     let powered = add(f, [2, 0, z]);
     t.set(powered, &lever(true)).await?;
     settle(&t).await?;
@@ -767,7 +790,7 @@ pub async fn redstone_moves_chest(t: T) -> R {
         .await?;
     t.check_eq(at_destination, id.clone(), "the same block instance moved");
     let (name, count, _) = t.slot(&id, 0).await?;
-    t.check(name.contains("cobblestone") && count == 9, format!("with what it held: {name} {count}"));
+    t.check(name.contains("cobbled_limestone") && count == 9, format!("with what it held: {name} {count}"));
     t.check_eq(
         t.op(&format!("slot {} {} {} 0", to[0], to[1], to[2]))
             .await?
@@ -788,7 +811,7 @@ pub async fn redstone_moves_chest(t: T) -> R {
     t.set(chest, "base:chest").await?;
     t.set(piston, "base:sticky_piston[facing=east]").await?;
     t.frames(5).await?;
-    t.op(&format!("put {} {} {} 0 base:cobblestone 3", chest[0], chest[1], chest[2]))
+    t.op(&format!("put {} {} {} 0 base:cobbled_limestone 3", chest[0], chest[1], chest[2]))
         .await?;
     t.set(switch, &lever(true)).await?;
     settle(&t).await?;
@@ -814,7 +837,7 @@ pub async fn redstone_body_light(t: T) -> R {
     let f = t.feet();
     // A dark box around the player.
     t.c().set_flying(true);
-    t.fill(add(f, [-4, -1, -8]), add(f, [8, 6, 4]), "base:stone")
+    t.fill(add(f, [-4, -1, -8]), add(f, [8, 6, 4]), "base:limestone")
         .await?;
     t.fill(add(f, [-3, 0, -7]), add(f, [7, 5, 3]), "air")
         .await?;
@@ -895,12 +918,12 @@ pub async fn redstone_floater(t: T) -> R {
     t.set(at(1, 0), "base:floater[facing=east]").await?;
     t.set(at(3, 0), "base:slime_block").await?;
     t.set(at(2, -1), "base:slime_block").await?;
-    t.set(at(2, 1), "base:stone").await?;
+    t.set(at(2, 1), "base:limestone").await?;
     // What it carries: a gate fed from its own block, into a lamp; dust; a chest.
     t.set(at(3, 1), "base:redstone_lamp").await?;
     t.set(add(f, [3, y, z + 1]), "base:chest").await?;
     t.frames(5).await?;
-    t.op(&format!("put {} {} {} 0 base:cobblestone 4", f[0] + 3, f[1] + y, f[2] + z + 1))
+    t.op(&format!("put {} {} {} 0 base:cobbled_limestone 4", f[0] + 3, f[1] + y, f[2] + z + 1))
         .await?;
     settle(&t).await?;
     t.cmd(&format!("/tp {} {} {}", f[0] as f64 + 2.5, f[1] + y + 2, f[2] as f64 + z as f64 + 0.5))
@@ -935,7 +958,7 @@ pub async fn redstone_floater(t: T) -> R {
     t.secs(4.0).await?;
     t.check(t.block(at(9, 0)).await?.contains("slime"), format!("at the wall it landed: {}", t.block(at(9, 0)).await?));
     t.check(t.block(at(7, 0)).await?.contains("floater"), "the floater with it");
-    t.check(t.block(at(8, 1)).await?.contains("stone"), "and the block on the slime");
+    t.check(t.block(at(8, 1)).await?.contains("limestone"), "and the block on the slime");
     t.check(!t.block(at(1, 0)).await?.contains("floater"), "nothing left behind");
     let now = super::bodies::pos_of(&t, "me").await?[0];
     let slip = (now - start) - (now - start).round();
@@ -945,7 +968,7 @@ pub async fn redstone_floater(t: T) -> R {
         .slot(&format!("{} {} {}", f[0] + 9, f[1] + y, f[2] + z + 1), 0)
         .await
         .unwrap_or_default();
-    t.check(name.contains("cobblestone") && count == 4, format!("the chest came with what it held: {name} {count}"));
+    t.check(name.contains("cobbled_limestone") && count == 4, format!("the chest came with what it held: {name} {count}"));
 
     // Fed in full: 7.5 blocks a second.
     let z = 16;
@@ -1009,16 +1032,16 @@ pub async fn redstone_floater(t: T) -> R {
     t.set(at(0, 0), "base:floater[facing=east]").await?;
     t.set(at(1, 0), "base:slime_block").await?;
     // The floor it touches isn't in front of it, so it doesn't come, nor does anything else.
-    t.set(at(0, -1), "base:stone").await?;
+    t.set(at(0, -1), "base:limestone").await?;
     // Dust beside its way, which a floater doesn't take along as it would a block touching it.
-    t.fill(add(f, [-2, y - 1, z + 1]), add(f, [2, y - 1, z + 1]), "base:stone")
+    t.fill(add(f, [-2, y - 1, z + 1]), add(f, [2, y - 1, z + 1]), "base:limestone")
         .await?;
     t.fill(add(f, [-1, y, z + 1]), add(f, [2, y, z + 1]), &wire(&[DOWN]))
         .await?;
     t.set(add(f, [-2, y, z + 1]), "base:redstone_block").await?;
     t.secs(3.0).await?;
     t.check(t.block(at(0, 0)).await?.contains("air"), "it left");
-    t.check(t.block(at(0, -1)).await?.contains("stone"), "without the block under it");
+    t.check(t.block(at(0, -1)).await?.contains("limestone"), "without the block under it");
     let found: Vec<i32> = {
         let mut v = Vec::new();
         for x in 2..9 {
@@ -1041,7 +1064,7 @@ pub async fn redstone_floater(t: T) -> R {
     t.check(t.block(at(0, 0)).await?.contains("power=2"), "and shows it is stuck");
     // Which a comparator behind it reads.
     let (gate, lamp) = (add(f, [0, y, z + 1]), add(f, [0, y, z + 2]));
-    t.fill(add(f, [0, y - 1, z + 1]), add(f, [0, y - 1, z + 2]), "base:stone")
+    t.fill(add(f, [0, y - 1, z + 1]), add(f, [0, y - 1, z + 2]), "base:limestone")
         .await?;
     t.set(gate, &on_floor("comparator", SOUTH, "")).await?;
     t.set(lamp, "base:redstone_lamp").await?;
@@ -1071,7 +1094,7 @@ pub async fn redstone_floater(t: T) -> R {
         t.set(at(0, 0, 0), &format!("base:{mover}[facing=east]"))
             .await?;
         t.set(at(1, 0, 0), glue).await?;
-        t.set(at(1, 0, 1), "base:stone").await?;
+        t.set(at(1, 0, 1), "base:limestone").await?;
         t.set(at(1, 1, 0), "base:gold_block").await?;
         t.set(at(1, 0, -1), "base:slime_block").await?;
         settle(&t).await?;
@@ -1082,7 +1105,7 @@ pub async fn redstone_floater(t: T) -> R {
                 .is_some_and(|s| block_name(s) == glue)
         })
         .await?;
-        for (pos, expected) in [(at(2, 0, 1), "base:stone"), (at(1, 1, 0), "base:gold_block"), (at(1, 0, -1), "base:slime_block")] {
+        for (pos, expected) in [(at(2, 0, 1), "base:limestone"), (at(1, 1, 0), "base:gold_block"), (at(1, 0, -1), "base:slime_block")] {
             t.check_eq(t.block(pos).await?, expected.to_owned(), &format!("{mover} at {pos:?}"));
         }
     }
@@ -1159,7 +1182,7 @@ pub async fn redstone_body_edges(t: T) -> R {
     // Sand landing on a platform is part of that.
     let z = -9;
     let deck = add(f, [2, y, z]);
-    t.set(deck, "base:stone").await?;
+    t.set(deck, "base:limestone").await?;
     let id = t
         .op(&format!("lift {} {} {} 0", deck[0], deck[1], deck[2]))
         .await?;
@@ -1172,14 +1195,14 @@ pub async fn redstone_body_edges(t: T) -> R {
     // when a platform goes.
     let z = -13;
     let deck = add(f, [3, y, z]);
-    t.set(deck, "base:stone").await?;
+    t.set(deck, "base:limestone").await?;
     t.set(add(deck, [0, 1, 0]), &wire(&[DOWN])).await?;
     let id = t
         .op(&format!("lift {} {} {} 0", deck[0], deck[1], deck[2]))
         .await?;
-    t.set(add(deck, [-1, 0, 0]), "base:stone").await?;
+    t.set(add(deck, [-1, 0, 0]), "base:limestone").await?;
     let beside = add(deck, [-1, 1, 0]);
-    t.set(add(deck, [-2, 0, 0]), "base:stone").await?;
+    t.set(add(deck, [-2, 0, 0]), "base:limestone").await?;
     t.set(add(deck, [-2, 1, 0]), &wire(&[DOWN])).await?;
     t.set(beside, &wire(&[DOWN])).await?;
     let (feed, lamp) = (add(deck, [-3, 1, 0]), add(deck, [0, 1, -1]));
@@ -1194,9 +1217,9 @@ pub async fn redstone_body_edges(t: T) -> R {
     // A gate on a platform changes its look for clients as well.
     let z = -19;
     let deck = add(f, [3, y, z]);
-    t.set(deck, "base:stone").await?;
+    t.set(deck, "base:limestone").await?;
     t.set(add(deck, [0, 1, 0]), "base:redstone_block").await?;
-    t.set(add(deck, [1, 0, 0]), "base:stone").await?;
+    t.set(add(deck, [1, 0, 0]), "base:limestone").await?;
     t.set(add(deck, [1, 1, 0]), &on_floor("repeater", EAST, ""))
         .await?;
     settle(&t).await?;
@@ -1253,7 +1276,7 @@ pub async fn redstone_floater_riders(t: T) -> R {
         let at = add(stone, on);
         t.set(m, &format!("base:floater[facing={facing}]")).await?;
         t.set(front, "base:slime_block").await?;
-        t.set(stone, "base:stone").await?;
+        t.set(stone, "base:limestone").await?;
         t.set(at, lever).await?;
         t.frames(4).await?;
         // Power from a block that stays behind: a block's way and it stops.
@@ -1281,9 +1304,9 @@ pub async fn redstone_floater_riders(t: T) -> R {
     t.set(at(1, 1, 0), "base:slime_block").await?;
     t.set(at(0, 1, 0), "base:slime_block").await?;
     t.set(at(0, 1, -1), "base:slime_block").await?;
-    t.set(at(0, 0, -1), "base:stone").await?;
+    t.set(at(0, 0, -1), "base:limestone").await?;
     // Something to break on the way, and what it stops at.
-    t.set(at(3, -1, -1), "base:stone").await?;
+    t.set(at(3, -1, -1), "base:limestone").await?;
     t.set(at(3, 0, -1), "testmod:glow_flower").await?;
     t.set(at(6, 0, -1), "base:obsidian").await?;
     t.frames(4).await?;
@@ -1298,12 +1321,12 @@ pub async fn redstone_floater_riders(t: T) -> R {
         stone.extend(
             t.block(at(x, 0, -1))
                 .await?
-                .contains("base:stone")
+                .contains("base:limestone")
                 .then_some(x),
         );
         levers += t.block(at(x, 0, -1)).await?.contains("lever") as i32;
     }
-    t.check(stone.len() == 1 && (3..=5).contains(&stone[0]), format!("it stopped short of the wall: the stone at {stone:?}"));
+    t.check(stone.len() == 1 && (3..=5).contains(&stone[0]), format!("it stopped short of the wall: the limestone at {stone:?}"));
     t.check_eq(levers, 0, "the lever came off");
     t.check(items(t.clone(), at(5, 0, -1), 12).await? >= 2, "the lever and the flower dropped");
 
@@ -1367,8 +1390,8 @@ pub async fn redstone_floaters_together(t: T) -> R {
             .await?;
         t.set(at([1, -1], 0), &format!("base:floater[facing={}]", names(q, [0, 1])))
             .await?;
-        t.set(at([0, -1], -1), "base:stone").await?;
-        t.set(at([-1, -1], -1), "base:stone").await?;
+        t.set(at([0, -1], -1), "base:limestone").await?;
+        t.set(at([-1, -1], -1), "base:limestone").await?;
         t.set(at([0, -1], 0), &wire(&[DOWN])).await?;
         settle(&t).await?;
         t.set(at([-1, -1], 0), &lever(true)).await?;
@@ -1397,7 +1420,7 @@ pub async fn redstone_floaters_together(t: T) -> R {
         .await?;
     t.set(add(f, [2, y, z]), "base:floater[facing=west]")
         .await?;
-    t.fill(add(f, [0, y - 1, z + 1]), add(f, [2, y - 1, z + 2]), "base:stone")
+    t.fill(add(f, [0, y - 1, z + 1]), add(f, [2, y - 1, z + 2]), "base:limestone")
         .await?;
     t.fill(add(f, [0, y, z + 1]), add(f, [2, y, z + 1]), &wire(&[DOWN]))
         .await?;
@@ -1453,12 +1476,12 @@ pub async fn redstone_rides(t: T) -> R {
     // Dust that merely lies in the way of what moves breaks.
     let z = -8;
     t.set(at(1, z), "base:piston[facing=east]").await?;
-    t.set(at(2, z), "base:stone").await?;
-    t.set(at(3, z - 1), "base:stone").await?;
+    t.set(at(2, z), "base:limestone").await?;
+    t.set(at(3, z - 1), "base:limestone").await?;
     t.set(at(3, z), &wire(&[NORTH])).await?;
     t.set(at(0, z), "base:redstone_block").await?;
     settle(&t).await?;
-    t.check(t.block(at(3, z)).await?.contains("stone"), "the block got there");
+    t.check(t.block(at(3, z)).await?.contains("limestone"), "the block got there");
     t.check(!t.block(at(4, z)).await?.contains("redstone"), "dust on something else did not ride");
 
     // On a piston's blocks, a lamp fed from the world doesn't flicker, for power reaches it in the
@@ -1529,10 +1552,10 @@ pub async fn redstone_body_and_world(t: T) -> R {
     let lamp = add(f, [-4, y, z + 1]);
     t.set(lamp, "base:redstone_lamp").await?;
     let dust = add(f, [-3, y, z + 1]);
-    t.set(add(f, [-3, y - 1, z + 1]), "base:stone").await?;
+    t.set(add(f, [-3, y - 1, z + 1]), "base:limestone").await?;
     t.set(dust, &wire(&[DOWN])).await?;
     let far = add(f, [-3, y, z + 2]);
-    t.set(add(f, [-3, y - 1, z + 2]), "base:stone").await?;
+    t.set(add(f, [-3, y - 1, z + 2]), "base:limestone").await?;
     t.set(far, &wire(&[DOWN])).await?;
     let fed = add(f, [-3, y, z + 3]);
     t.set(fed, "base:redstone_lamp").await?;
@@ -1569,7 +1592,7 @@ pub async fn redstone_contest(t: T) -> R {
     let f = t.feet();
     let z = -6;
     let (block, west, south) = (add(f, [4, 0, z]), add(f, [3, 0, z]), add(f, [4, 0, z + 1]));
-    t.set(block, "base:cobblestone").await?;
+    t.set(block, "base:cobbled_limestone").await?;
     t.set(west, "base:piston[facing=east]").await?;
     t.set(south, "base:piston[facing=north]").await?;
     // One wire behind both, for them to get power in the same tick.
@@ -1581,7 +1604,7 @@ pub async fn redstone_contest(t: T) -> R {
     settle(&t).await?;
     t.set(add(f, [1, 0, z + 1]), &lever(true)).await?;
     settle(&t).await?;
-    t.check(t.block(block).await?.contains("cobblestone"), "neither gets the block");
+    t.check(t.block(block).await?.contains("cobbled_limestone"), "neither gets the block");
     t.set(last, "air").await?;
     settle(&t).await?;
     t.check(t.block(block).await?.contains("power=on"), "the other one does once one of them stops wanting it");
@@ -1589,7 +1612,7 @@ pub async fn redstone_contest(t: T) -> R {
     // Two sticky ones at one block both come back without it.
     let z = -20;
     let (block, a, b) = (add(f, [5, 0, z]), add(f, [3, 0, z]), add(f, [5, 0, z + 2]));
-    t.set(block, "base:cobblestone").await?;
+    t.set(block, "base:cobbled_limestone").await?;
     t.set(a, "base:sticky_piston[facing=east]").await?;
     t.set(b, "base:sticky_piston[facing=north]").await?;
     for p in [[2, 0, z], [2, 0, z + 1], [2, 0, z + 2], [3, 0, z + 2], [4, 0, z + 2]] {
@@ -1602,7 +1625,7 @@ pub async fn redstone_contest(t: T) -> R {
     t.set(switch, &lever(false)).await?;
     settle(&t).await?;
     t.check(!lit(&t, a).await? && !lit(&t, b).await?, "both back");
-    t.check(t.block(block).await?.contains("cobblestone"), "and it stays");
+    t.check(t.block(block).await?.contains("cobbled_limestone"), "and it stays");
 
     // Asleep behind what it can't move, until that is swapped for something it can.
     let z = -12;
@@ -1612,9 +1635,9 @@ pub async fn redstone_contest(t: T) -> R {
     t.set(add(f, [2, 0, z]), "base:redstone_block").await?;
     settle(&t).await?;
     t.check(!lit(&t, piston).await?, "obsidian stops it");
-    t.set(there, "base:cobblestone").await?;
+    t.set(there, "base:cobbled_limestone").await?;
     settle(&t).await?;
-    t.check(lit(&t, piston).await?, "cobblestone doesn't");
+    t.check(lit(&t, piston).await?, "cobbled_limestone doesn't");
 
     // What a gate reads through turning into something that carries nothing.
     let z = -16;
@@ -1622,7 +1645,7 @@ pub async fn redstone_contest(t: T) -> R {
     t.set(add(f, [2, 0, z]), "base:redstone_block").await?;
     t.set(add(f, [3, 0, z]), &on_floor("repeater", EAST, ""))
         .await?;
-    t.set(between, "base:stone").await?;
+    t.set(between, "base:limestone").await?;
     t.set(add(f, [5, 0, z]), &on_floor("comparator", EAST, ""))
         .await?;
     t.set(lamp, "base:redstone_lamp").await?;
@@ -1631,7 +1654,7 @@ pub async fn redstone_contest(t: T) -> R {
     t.set(between, "base:glass").await?;
     settle(&t).await?;
     t.check(!lit(&t, lamp).await?, "not through glass");
-    t.set(between, "base:stone").await?;
+    t.set(between, "base:limestone").await?;
     settle(&t).await?;
     t.check(lit(&t, lamp).await?, "and through a block again");
     Ok(())
@@ -1663,7 +1686,7 @@ pub async fn redstone_flying_machine(t: T) -> R {
     t.secs(0.5).await?;
     let from = t.state().shown;
     // A block next to the observer sets it off.
-    t.set(at(1, y + 3), "base:stone").await?;
+    t.set(at(1, y + 3), "base:limestone").await?;
     t.set(at(1, y + 3), "air").await?;
     let (mut last, mut largest) = (from, 0.0f64);
     for _ in 0..1000 {
@@ -1697,7 +1720,7 @@ pub async fn redstone_by_hand(t: T) -> R {
     let f = t.feet();
     let z = -3;
     let (wall, cell) = (add(f, [0, 0, z]), add(f, [0, 0, z + 1]));
-    t.set(wall, "base:stone").await?;
+    t.set(wall, "base:limestone").await?;
     t.op("put me 0 redstone 8").await?;
     t.c().select_slot(0);
     t.frames(2).await?;
@@ -1720,7 +1743,7 @@ pub async fn redstone_by_hand(t: T) -> R {
     t.set(add(cell, [0, -1, 0]), "air").await?;
     settle(&t).await?;
     t.check(t.block(cell).await?.contains("air"), "no floor, no dust");
-    t.set(add(cell, [0, -1, 0]), "base:stone").await?;
+    t.set(add(cell, [0, -1, 0]), "base:limestone").await?;
 
     t.op("put me 1 repeater 1").await?;
     t.c().select_slot(1);
@@ -1782,13 +1805,13 @@ pub async fn redstone_looks(t: T) -> R {
 
     // Everything on a floor, a wall and a ceiling, to look at: behind the player.
     let z = 8;
-    t.fill(add(f, [-8, 0, z]), add(f, [8, 5, z]), "base:stone")
+    t.fill(add(f, [-8, 0, z]), add(f, [8, 5, z]), "base:limestone")
         .await?;
-    t.fill(add(f, [-8, 5, z - 2]), add(f, [8, 5, z - 1]), "base:stone")
+    t.fill(add(f, [-8, 5, z - 2]), add(f, [8, 5, z - 1]), "base:limestone")
         .await?;
-    t.fill(add(f, [-8, -1, z - 2]), add(f, [8, -1, z - 1]), "base:stone")
+    t.fill(add(f, [-8, -1, z - 2]), add(f, [8, -1, z - 1]), "base:limestone")
         .await?;
-    for (i, name) in ["repeater", "comparator", "lever", "stone_button", "redstone_torch"]
+    for (i, name) in ["repeater", "comparator", "lever", "limestone_button", "redstone_torch"]
         .iter()
         .enumerate()
     {
@@ -1796,7 +1819,7 @@ pub async fn redstone_looks(t: T) -> R {
         let facing = if *name == "redstone_torch" { String::new() } else { ",front=east".to_string() };
         t.set(add(f, [x, 0, z - 1]), &format!("base:{name}[attach=down{facing}]"))
             .await?;
-        let upright = if matches!(*name, "lever" | "stone_button") { ",front=down".to_string() } else { facing.clone() };
+        let upright = if matches!(*name, "lever" | "limestone_button") { ",front=down".to_string() } else { facing.clone() };
         t.set(add(f, [x, 2, z - 1]), &format!("base:{name}[attach=south{upright}]"))
             .await?;
         t.set(add(f, [x, 4, z - 1]), &format!("base:{name}[attach=up{facing}]"))
@@ -1893,7 +1916,7 @@ fn circuit(seed: u64) -> Vec<([i32; 3], Part)> {
             for z in range.clone() {
                 match r.next(100) {
                     0..=19 => {
-                        cells.insert([x, y, z], Part::Solid("base:stone"));
+                        cells.insert([x, y, z], Part::Solid("base:limestone"));
                     }
                     20..=22 => {
                         cells.insert([x, y, z], Part::Solid("base:glass"));
@@ -1952,7 +1975,7 @@ fn circuit(seed: u64) -> Vec<([i32; 3], Part)> {
     // going clear of that block around to a repeater into it.
     for x in -3..=1 {
         for z in -4..=-2 {
-            cells.insert([x, -4, z], Part::Solid("base:stone"));
+            cells.insert([x, -4, z], Part::Solid("base:limestone"));
         }
     }
     for p in [[1, -3, -4], [1, -3, -3], [1, -3, -2], [0, -3, -2], [-1, -3, -2], [-2, -3, -2], [-3, -3, -2], [-3, -3, -3], [-3, -3, -4]] {
@@ -1961,7 +1984,7 @@ fn circuit(seed: u64) -> Vec<([i32; 3], Part)> {
     for p in [[0, -3, -3], [-1, -3, -3], [-2, -3, -3]] {
         cells.remove(&p);
     }
-    cells.insert([-1, -3, -4], Part::Solid("base:stone"));
+    cells.insert([-1, -3, -4], Part::Solid("base:limestone"));
     cells.insert([0, -3, -4], Part::Device("base:redstone_torch", Some(0), None, None));
     cells.insert([-2, -3, -4], Part::Device("base:repeater", Some(DOWN), Some(EAST), Some(("delay", "4"))));
     cells.insert([0, -2, -4], Part::Plain("base:redstone_lamp"));
@@ -2097,7 +2120,7 @@ pub async fn redstone_on_a_structure(t: T) -> R {
     t.check(t.state().frame > 0, "still here");
 
     // Wire on it is drawn, in its power's color, where the structure is.
-    t.op(&format!("structureset {id} 0 0 -1 base:stone"))
+    t.op(&format!("structureset {id} 0 0 -1 base:limestone"))
         .await?;
     t.op(&format!("structureset {id} 0 1 -1 base:redstone[down=true]"))
         .await?;
@@ -2131,7 +2154,7 @@ pub async fn redstone_on_a_structure(t: T) -> R {
 
     // A piston on it: what it moves goes on showing as a body that goes with the structure too,
     // and ends up where it was going on the structure.
-    t.op(&format!("structureset {id} 0 2 0 base:cobblestone"))
+    t.op(&format!("structureset {id} 0 2 0 base:cobbled_limestone"))
         .await?;
     t.op(&format!("structureset {id} -1 2 0 base:piston[facing=east]"))
         .await?;
@@ -2166,7 +2189,7 @@ pub async fn redstone_on_a_structure(t: T) -> R {
     t.check(seen, "what the piston moves is a body of the region, not lost inside the structure");
     t.check(carried, "at the height of the structure it is on");
     settle(&t).await?;
-    t.check_eq(t.op(&format!("sblock {id} 1 2 0")).await?, "base:cobblestone".to_string(), "and it got there on the structure");
+    t.check_eq(t.op(&format!("sblock {id} 1 2 0")).await?, "base:cobbled_limestone".to_string(), "and it got there on the structure");
     Ok(())
 }
 
@@ -2236,7 +2259,7 @@ pub async fn redstone_clock(t: T) -> R {
     // A torch on a block and a repeater of the shortest delay: burns out.
     let z = -10;
     let quick = add(f, [4, 0, z]);
-    t.set(add(f, [3, 0, z]), "base:stone").await?;
+    t.set(add(f, [3, 0, z]), "base:limestone").await?;
     t.set(quick, "base:redstone_torch[attach=west]").await?;
     t.set(add(f, [2, 0, z]), &on_floor("repeater", EAST, ",delay=1"))
         .await?;

@@ -286,7 +286,7 @@ pub async fn target_info(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let p = super::add(f, [0, 1, -3]);
-    for (block, name) in [("stone", "Stone"), ("oak_log", "Oak Log")] {
+    for (block, name) in [("limestone", "Limestone"), ("oak_log", "Oak Log")] {
         t.fill(p, p, block).await?;
         t.look_at(p);
         t.until("target name follows the block", Duration::from_secs(5), |t| t.c().ui_rect(&format!("text:{name}")).is_some())
@@ -695,11 +695,11 @@ pub async fn recipe_viewer(t: T) -> R {
 /// stack swept over (mouse tweaks).
 pub async fn inventory_hotkeys(t: T) -> R {
     t.flat().await?;
-    t.op("put me 9 stone 5").await?;
+    t.op("put me 9 limestone 5").await?;
     t.op("put me 10 dirt 10").await?;
     t.op("put me 11 dirt 7").await?;
-    t.op("put me 20 cobblestone 3").await?;
-    t.op("put me 21 cobblestone 4").await?;
+    t.op("put me 20 cobbled_limestone 3").await?;
+    t.op("put me 21 cobbled_limestone 4").await?;
     t.press("core:inventory");
     t.screen("core:menu").await?;
     let hover = |slot: u32| -> R {
@@ -711,7 +711,7 @@ pub async fn inventory_hotkeys(t: T) -> R {
     t.frames(3).await?;
     t.press("core:hotbar3");
     t.secs(0.3).await?;
-    t.check_eq(t.slot("me", 2).await?.0, "base:stone".to_string(), "number key 3 moved the stack to hotbar slot 3");
+    t.check_eq(t.slot("me", 2).await?.0, "base:limestone".to_string(), "number key 3 moved the stack to hotbar slot 3");
     t.check_eq(t.slot("me", 9).await?.1, 0, "and emptied the slot it was in");
 
     hover(10)?;
@@ -731,7 +731,10 @@ pub async fn inventory_hotkeys(t: T) -> R {
     t.frames(3).await?;
     hover(21)?;
     t.secs(0.8).await?;
-    t.check(t.slot("me", 20).await?.1 == 0 && t.slot("me", 21).await?.1 == 0, "shift-sweeping moved both cobblestone stacks to the hotbar");
+    t.check(
+        t.slot("me", 20).await?.1 == 0 && t.slot("me", 21).await?.1 == 0,
+        "shift-sweeping moved both cobbled_limestone stacks to the hotbar",
+    );
     t.secs(0.5).await?;
 
     // The drop keys over a slot: one, then with Ctrl the rest.

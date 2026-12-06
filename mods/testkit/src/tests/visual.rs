@@ -108,7 +108,7 @@ pub async fn tooltips(t: T) -> R {
 pub async fn night_light(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
-    t.fill(add(f, [-5, -1, -9]), add(f, [5, 4, 2]), "stone")
+    t.fill(add(f, [-5, -1, -9]), add(f, [5, 4, 2]), "limestone")
         .await?;
     t.fill(add(f, [-4, 0, -8]), add(f, [4, 3, 1]), "air")
         .await?;
@@ -146,7 +146,7 @@ pub async fn night_light(t: T) -> R {
 pub async fn moving_light(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
-    t.fill(add(f, [-5, -1, -9]), add(f, [5, 4, 2]), "stone")
+    t.fill(add(f, [-5, -1, -9]), add(f, [5, 4, 2]), "limestone")
         .await?;
     t.fill(add(f, [-4, 0, -8]), add(f, [4, 3, 1]), "air")
         .await?;
@@ -248,7 +248,8 @@ pub async fn break_overlay(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
     let wall = add(f, [0, 0, -2]);
-    t.fill(wall, add(wall, [0, 1, 0]), "cobblestone").await?;
+    t.fill(wall, add(wall, [0, 1, 0]), "cobbled_limestone")
+        .await?;
     let ladder = add(wall, [0, 0, 1]);
     t.set(ladder, "ladder[west=false,north=true]").await?;
     t.look_at(ladder);
@@ -401,8 +402,8 @@ pub async fn multiplayer(t: T) -> R {
             .entity(id)
             .is_some_and(|e| name_of(abi::entry_kind::ENTITY, e.kind) == "core:player")
     }) {
-        t.op(&format!("put {other} 0 stone 1")).await?;
-        let stone = Item::lookup("base:stone").unwrap_or(u32::MAX);
+        t.op(&format!("put {other} 0 limestone 1")).await?;
+        let stone = Item::lookup("base:limestone").unwrap_or(u32::MAX);
         t.until("what the other player holds", Duration::from_secs(5), |t| t.c().held(other, weft_sdk::Hand::Main).item == stone)
             .await?;
     }

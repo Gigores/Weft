@@ -82,7 +82,8 @@ pub async fn body_chest(t: T) -> R {
             .collect();
         <[f64; 3]>::try_from(values).map_err(|_| format!("bad block position {text}"))
     };
-    t.op(&format!("put {chest} 0 base:cobblestone 7")).await?;
+    t.op(&format!("put {chest} 0 base:cobbled_limestone 7"))
+        .await?;
     // It is where its block is, however the structure goes.
     let (a, b) = (pos_of(&t, &id.to_string()).await?, block_pos(t.clone(), id, chest.clone()).await?);
     // Asked a tick apart, the structure having gone on by 0.3 of a block.
@@ -130,7 +131,7 @@ pub async fn body_chest(t: T) -> R {
         .ok_or(format!("no skiff among {list}"))?;
     let chest = t.op(&format!("block_instance 1 1 0 {id}")).await?;
     let (name, count, _) = t.slot(&chest, 0).await?;
-    t.check(name.contains("cobblestone") && count == 7, format!("what it held came back: {name} {count}"));
+    t.check(name.contains("cobbled_limestone") && count == 7, format!("what it held came back: {name} {count}"));
 
     // Spills in the world, at the chest.
     let at = block_pos(t.clone(), id, chest.clone()).await?;
@@ -163,14 +164,15 @@ pub async fn body_sneak_edge(t: T) -> R {
             .await?;
     }
     let still_at = add(f, [-8, y, 0]);
-    t.fill(add(still_at, [-1, 0, -1]), add(still_at, [1, 0, 1]), "base:stone")
+    t.fill(add(still_at, [-1, 0, -1]), add(still_at, [1, 0, 1]), "base:limestone")
         .await?;
     let still = t
         .op(&format!("lift {} {} {} 1", still_at[0], still_at[1], still_at[2]))
         .await?;
     let cross_at = add(f, [8, y, 0]);
     for p in [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] {
-        t.set(add(cross_at, [p[0], 0, p[1]]), "base:stone").await?;
+        t.set(add(cross_at, [p[0], 0, p[1]]), "base:limestone")
+            .await?;
     }
     let cross = t
         .op(&format!("lift {} {} {} 1", cross_at[0], cross_at[1], cross_at[2]))
@@ -251,7 +253,8 @@ pub async fn body_place(t: T) -> R {
     t.secs(0.5).await?;
     t.check_eq(t.op(&format!("sblock {id} 1 0 1")).await?, "base:oak_planks".to_string(), "and another");
 
-    t.op(&format!("sblock {id} 0 0 0 base:stone_slab")).await?;
+    t.op(&format!("sblock {id} 0 0 0 base:limestone_slab"))
+        .await?;
     t.op("put me 0 base:water_bucket 1").await?;
     t.look_at(center);
     t.frames(3).await?;
@@ -259,7 +262,7 @@ pub async fn body_place(t: T) -> R {
     t.secs(0.3).await?;
     let parts = format!("parts 0 0 0 {id}");
     let wet = t.op(&parts).await?;
-    t.check(wet.contains("stone_slab") && wet.contains("water[level=0]"), format!("deck slab holds water: {wet}"));
+    t.check(wet.contains("limestone_slab") && wet.contains("water[level=0]"), format!("deck slab holds water: {wet}"));
     t.check_eq(t.slot("me", 0).await?.0, "base:water_bucket".into(), "creative keeps its filled bucket");
     t.op("put me 0 base:bucket 1").await?;
     t.cmd(&format!("/tp {} {} {}", f64::from(center[0]) + 0.5, center[1] + 1, f64::from(center[2]) + 1.2))
@@ -271,7 +274,7 @@ pub async fn body_place(t: T) -> R {
     t.press("core:use");
     t.secs(0.3).await?;
     let dry = t.op(&parts).await?;
-    t.check(dry.contains("stone_slab") && !dry.contains("water"), format!("deck slab drained: {dry}"));
+    t.check(dry.contains("limestone_slab") && !dry.contains("water"), format!("deck slab drained: {dry}"));
     t.check_eq(t.slot("me", 0).await?.0, "base:bucket".into(), "creative keeps its empty bucket");
     Ok(())
 }
@@ -281,11 +284,12 @@ pub async fn assembly_contact(t: T) -> R {
     t.flat().await?;
     let origin = add(t.feet(), [0, 6, -6]);
     let [x, y, z] = origin;
-    t.fill(add(origin, [0, 0, -1]), add(origin, [0, 2, -1]), "base:cobblestone")
+    t.fill(add(origin, [0, 0, -1]), add(origin, [0, 2, -1]), "base:cobbled_limestone")
         .await?;
     t.fill(origin, add(origin, [0, 2, 0]), "base:ladder[north=true]")
         .await?;
-    t.set(add(origin, [0, -1, 0]), "base:cobblestone").await?;
+    t.set(add(origin, [0, -1, 0]), "base:cobbled_limestone")
+        .await?;
     let id = t.op(&format!("lift {x} {y} {z} 3")).await?;
     let id: u64 = id
         .trim()
@@ -305,7 +309,7 @@ pub async fn assembly_contact(t: T) -> R {
     let climbed = t.state().pos.y - from;
     t.check(climbed > 1.5, format!("walking against the assembly ladder climbs it ({climbed:.2} blocks)"));
 
-    t.op(&format!("sblock {id} 2 -1 0 base:cobblestone"))
+    t.op(&format!("sblock {id} 2 -1 0 base:cobbled_limestone"))
         .await?;
     t.op(&format!("sblock {id} 2 0 0 base:water")).await?;
     t.op(&format!("sblock {id} 2 1 0 base:water")).await?;
@@ -317,7 +321,7 @@ pub async fn assembly_contact(t: T) -> R {
     t.secs(0.3).await?;
     t.check(t.state().pos.y > f64::from(y) + 0.5, "jump swims up through assembly water");
 
-    t.op(&format!("sblock {id} -2 -1 0 base:cobblestone"))
+    t.op(&format!("sblock {id} -2 -1 0 base:cobbled_limestone"))
         .await?;
     t.op(&format!("sblock {id} -2 0 0 base:lava")).await?;
     t.cmd(&format!("/tp {} {y} {}", f64::from(x) - 1.5, f64::from(z) + 0.5))
@@ -390,7 +394,7 @@ pub async fn ride_frames(t: T) -> R {
     let at = add(f, [4, 5, 2]);
     let support = add(at, [0, -1, 0]);
     t.set(at, "base:oak_planks").await?;
-    t.set(support, "base:stone").await?;
+    t.set(support, "base:limestone").await?;
     let result = t
         .op(&format!("assemble_one {} {} {}", at[0], at[1], at[2]))
         .await?;
@@ -502,7 +506,7 @@ pub async fn neutral_mobs(t: T) -> R {
     t.op(&format!("remove {spider}")).await?;
 
     // In the dark it needs no reason (this dimension's time stands still, so under a roof).
-    t.fill(add(f, [-16, 3, -16]), add(f, [16, 3, 16]), "stone")
+    t.fill(add(f, [-16, 3, -16]), add(f, [16, 3, 16]), "limestone")
         .await?;
     let dark = spawn(&t, "spider", add(f, [3, 0, 0])).await?;
     t.cmd(&format!("/tp {} {} {}", f[0], f[1], f[2])).await?;
@@ -635,8 +639,8 @@ pub async fn mob_senses(t: T) -> R {
     t.check_eq(t.op(&probe(-3.0)).await?, "true true".to_owned(), "clear view and body path ahead");
     t.check_eq(t.op(&probe(-0.2)).await?, "false true".to_owned(), "near blind spot");
     t.check_eq(t.op(&probe(2.0)).await?, "false true".to_owned(), "blind behind the observer");
-    t.fill(at([5, 0, -2]), at([5, 1, -2]), "stone").await?;
-    t.check_eq(t.op(&probe(-3.0)).await?, "false false".to_owned(), "stone stops sight and the body");
+    t.fill(at([5, 0, -2]), at([5, 1, -2]), "limestone").await?;
+    t.check_eq(t.op(&probe(-3.0)).await?, "false false".to_owned(), "limestone stops sight and the body");
     t.fill(at([5, 0, -2]), at([5, 1, -2]), "air").await?;
 
     let [x, y, z] = pos_of(&t, &sentry.to_string()).await?;
@@ -681,7 +685,7 @@ pub async fn mob_senses(t: T) -> R {
     }
     t.check(reached, "a continuous look crosses the real-time threshold even at 2 TPS");
     t.cmd("/tick rate 20").await?;
-    t.fill(at([5, 0, -3]), at([5, 1, -3]), "stone").await?;
+    t.fill(at([5, 0, -3]), at([5, 1, -3]), "limestone").await?;
     t.secs(0.25).await?;
     t.check_eq(t.op(&held).await?, "idle".to_owned(), "an occluder interrupts an already held gaze");
     t.fill(at([5, 0, -3]), at([5, 1, -3]), "air").await?;
@@ -817,7 +821,7 @@ pub async fn fish_navigation(t: T) -> R {
     let at = |offset| add(f, offset);
     t.fill(at([3, 0, -3]), at([14, 4, 3]), "glass").await?;
     t.fill(at([4, 0, -2]), at([13, 4, 2]), "water").await?;
-    t.fill(at([8, 0, -2]), at([8, 1, 2]), "stone").await?;
+    t.fill(at([8, 0, -2]), at([8, 1, 2]), "limestone").await?;
     let fish = spawn(&t, "testmod:shoal_fish", at([5, 0, 0])).await?;
     let goal = |pos: [i32; 3]| format!("route {fish} {} {} {} swim", pos[0], pos[1], pos[2]);
     t.op(&goal(at([5, 3, 0]))).await?;
@@ -850,7 +854,7 @@ pub async fn fish_navigation(t: T) -> R {
 
     t.op(&format!("brain_edit {fish} testmod:school disable"))
         .await?;
-    t.fill(at([8, 0, -2]), at([8, 4, 2]), "stone").await?;
+    t.fill(at([8, 0, -2]), at([8, 4, 2]), "limestone").await?;
     t.fill(at([8, 0, 0]), at([8, 4, 0]), "water").await?;
     let wide = spawn(&t, "testmod:shoal_fish", at([11, 0, 0])).await?;
     t.op(&format!("brain_edit {wide} testmod:school disable"))
@@ -904,7 +908,7 @@ pub async fn fish_navigation(t: T) -> R {
 pub async fn zombie_chases(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
-    t.fill(add(f, [4, 0, -6]), add(f, [4, 2, 6]), "cobblestone")
+    t.fill(add(f, [4, 0, -6]), add(f, [4, 2, 6]), "cobbled_limestone")
         .await?;
     t.fill(add(f, [4, 0, 5]), add(f, [4, 1, 5]), "air").await?;
     let id = spawn(&t, "zombie", add(f, [8, 0, 0])).await?;
@@ -925,7 +929,7 @@ pub async fn zombie_chases(t: T) -> R {
     // The opening straddles a cell edge. Neither cell's center has room for the pig.
     let [x, y, z] = f;
     let wall = z + 12;
-    t.fill([x - 18, y, wall], [x + 18, y + 3, wall], "cobblestone")
+    t.fill([x - 18, y, wall], [x + 18, y + 3, wall], "cobbled_limestone")
         .await?;
     for k in 0..2 {
         t.set([x - 1, y + k, wall], "base:oak_planks_vertical_slab[facing=east,double=false]")
@@ -961,7 +965,7 @@ pub async fn zombie_chases(t: T) -> R {
 pub async fn skiff_blocks(t: T) -> R {
     t.flat().await?;
     t.op("mode creative").await?;
-    t.op("put me 0 stone 64").await?;
+    t.op("put me 0 limestone 64").await?;
     t.c().select_slot(0);
     let f = t.feet();
     let id = spawn(&t, "testmod:skiff", add(f, [0, 3, 0])).await?;
@@ -974,7 +978,7 @@ pub async fn skiff_blocks(t: T) -> R {
     t.secs(0.2).await?;
     t.press("core:use");
     t.secs(0.5).await?;
-    t.check_eq(t.op(&sb([0, 1, -1])).await?, "base:stone".to_string(), "a stone placed on the flying deck");
+    t.check_eq(t.op(&sb([0, 1, -1])).await?, "base:limestone".to_string(), "a limestone placed on the flying deck");
     // The server's pick (what mods' `look_at` gets) sees the structure's blocks too.
     let look = t.op("look").await?;
     t.check(look.starts_with(&format!("{id} ")), format!("look_at hits the flying structure: {look}"));
@@ -1002,14 +1006,19 @@ pub async fn skiff_blocks(t: T) -> R {
             .is_some_and(|e| (e.pos.x - a[0]).abs() > 2.0)
     })
     .await?;
-    t.check_eq(t.op(&sb([0, 1, -1])).await?, sa, "the stone still rides on the flying deck");
+    t.check_eq(t.op(&sb([0, 1, -1])).await?, sa, "the limestone still rides on the flying deck");
     // A mod's write, then the player breaks the stone.
-    t.check_eq(t.op(&format!("{} base:cobblestone", sb([1, 1, 1]))).await?, "1".to_string(), "a mod sets a block of it");
-    t.check_eq(t.op(&sb([1, 1, 1])).await?, "base:cobblestone".to_string(), "and reads it back");
+    t.check_eq(
+        t.op(&format!("{} base:cobbled_limestone", sb([1, 1, 1])))
+            .await?,
+        "1".to_string(),
+        "a mod sets a block of it",
+    );
+    t.check_eq(t.op(&sb([1, 1, 1])).await?, "base:cobbled_limestone".to_string(), "and reads it back");
     t.c().set_look(0.0, -60.0);
     t.secs(0.2).await?;
     t.hold("core:attack", 0.1);
     t.secs(0.5).await?;
-    t.check_eq(t.op(&sb([0, 1, -1])).await?, "core:air".to_string(), "the stone broken off the flying deck");
+    t.check_eq(t.op(&sb([0, 1, -1])).await?, "core:air".to_string(), "the limestone broken off the flying deck");
     Ok(())
 }

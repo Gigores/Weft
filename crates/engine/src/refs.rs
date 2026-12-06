@@ -1,6 +1,6 @@
 //! What mods, files, commands and rich text name entries of any kind with, parsed here and
 //! nowhere else:
-//! - `base:stone`: that thing (a block with all its states),
+//! - `base:limestone`: that thing (a block with all its states),
 //! - `base:furnace[lit=true]`: the block's states with those property values,
 //! - `#logs`: everything carrying the tag, or the component (`#fuel`: whatever burns): tags and
 //!   components share one namespace,
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn one_syntax() {
-        assert!(matches!(Ref::parse("base:stone"), Ok(Ref::Name("base:stone", ref p)) if p.is_empty()));
+        assert!(matches!(Ref::parse("base:limestone"), Ok(Ref::Name("base:limestone", ref p)) if p.is_empty()));
         assert!(
             matches!(Ref::parse("base:furnace[lit=true, facing=east]"), Ok(Ref::Name("base:furnace", ref p)) if p == &[("lit", "true"), ("facing", "east")])
         );

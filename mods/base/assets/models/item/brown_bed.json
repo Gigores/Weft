@@ -1,0 +1,12 @@
+{
+ "parent": "base:item/bed",
+ "textures": {
+  "foot_east": "base:block/bed_foot_east base:block/bed_foot_east_pillow#8B5A2B",
+  "foot_south": "base:block/bed_foot_south base:block/bed_foot_south_pillow#8B5A2B",
+  "foot_west": "base:block/bed_foot_west base:block/bed_foot_west_pillow#8B5A2B",
+  "head_east": "base:block/bed_head_east base:block/bed_head_east_pillow#8B5A2B",
+  "head_west": "base:block/bed_head_west base:block/bed_head_west_pillow#8B5A2B",
+  "top_foot": "base:block/bed_top_foot base:block/bed_top_foot_pillow#8B5A2B",
+  "top_head": "base:block/bed_top_head_0 base:block/bed_top_head_0_pillow#8B5A2B"
+ }
+}

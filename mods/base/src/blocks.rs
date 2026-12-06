@@ -11,38 +11,124 @@ pub static PRICKED: DamageCause = DamageCause::named("cactus");
 static TILLABLE: Tag = Tag::named("tillable");
 pub(crate) static AIR_LIKE: Tag = Tag::named("air_like");
 static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
+static FENCES: Tag = Tag::named("fence");
+static WALLS: Tag = Tag::named("wall");
+static BOARDS: Tag = Tag::named("board");
+static GLASS_PANES: Tag = Tag::named("glass_pane");
+static SEAT_ENTITY: EntityKind = EntityKind::named("seat");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 
+#[derive(PartialEq)]
+enum LogType {
+    Regular,
+    Stripped,
+    Wood,
+}
+
 /// A log that grows into a tree of `leaves` (a cone, like a spruce, when `cone`).
-fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: bool) {
-    let side = format!("log_{wood}");
-    let top = format!("log_{wood}_top");
+fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: LogType) {
+    let side = if wood_block == LogType::Stripped { format!("log_{wood}_stripped") } else { format!("log_{wood}") };
+    let top = if wood_block == LogType::Stripped { format!("log_{wood}_top_stripped") } else { format!("log_{wood}_top") };
     let b = crate::leaf_decay::support(r.block(handle))
         .sound_group("wood")
         .hardness(2.0)
         .mined_by("axe", tool_tier::HAND)
         .set(&FLAMMABLE, 5)
-        .set(&FUEL, 300)
-        .tab(&crate::tabs::NATURAL);
-    if wood_block {
-        b.tag(&format!("wood/{wood}"))
-            .tag("wood")
-            .facing(Facings::HORIZONTAL, Toward::Player)
-            .texture(side.as_str());
-    } else {
-        b.tag(&format!("logs/{wood}"))
-            .tag("logs")
-            .axis()
-            .texture(&side)
-            .ends(&top);
+        .set(&FUEL, 300);
+    match wood_block {
+        LogType::Wood => {
+            b.tag(&format!("wood/{wood}"))
+                .tag("wood")
+                .facing(Facings::HORIZONTAL, Toward::Player)
+                .texture(side.as_str())
+                .tab(&crate::tabs::NATURAL);
+        }
+        LogType::Stripped => {
+            b.tag(&format!("stripped_logs/{wood}"))
+                .tag("stripped_logs")
+                .axis()
+                .texture(&side)
+                .ends(&top)
+                .tab(&crate::tabs::BUILDING);
+        }
+        LogType::Regular => {
+            b.tag(&format!("logs/{wood}"))
+                .tag("logs")
+                .axis()
+                .texture(&side)
+                .ends(&top)
+                .tab(&crate::tabs::NATURAL);
+        }
     }
 }
+fn ore(r: &mut Registry, block: &'static Block, drop: &str, material: &str, tier: u32) {
+    r.block(block)
+        .sound_group("stone")
+        .texture("limestone")
+        .layer(&format!("{}_ore", material))
+        .hardness(3.0)
+        .mined_by("pickaxe", tier)
+        .drops(drop, 1)
+        .tag("ores")
+        .tag(&format!("ores/{}", material))
+        .tab(&crate::tabs::NATURAL);
+    ore_rocks(r, drop, 1, material, tier);
+}
+fn ore_rocks(r: &mut Registry, drop: &str, count: u32, material: &str, tier: u32) {
+    for rock in ["granite", "marble", "basalt", "sandstone"] {
+        let block = Block::generated(format!("{}_{}_ore", rock, material));
+        let b = r
+            .block(block)
+            .sound_group("stone")
+            .hardness(3.0)
+            .mined_by("pickaxe", tier)
+            .drops(drop, count)
+            .tag("ores")
+            .tag(&format!("ores/{}", material));
+        let overlay = format!("{}_ore", material);
+        if rock == "sandstone" {
+            b.texture("sandstone_side")
+                .layer(&overlay)
+                .top("sandstone_top")
+                .layer(&overlay)
+                .bottom("sandstone_bottom")
+                .layer(&overlay)
+                .tab(&crate::tabs::NATURAL);
+        } else {
+            b.texture(rock).layer(&overlay).tab(&crate::tabs::NATURAL);
+        }
+    }
+}
+fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardness: f32, tier: u32) {
+    r.block(block)
+        .sound_group("stone")
+        .hardness(hardness)
+        .mined_by("pickaxe", tier)
+        .tag(&format!("ore_blocks/{}", material))
+        .tab(&crate::tabs::BUILDING);
+}
 
-/// Dyed blocks' colors: name, glass tint, wool tint, the light the glass takes away per channel.
-const COLORS: &[(&str, u32, u32, [u8; 3], [u8; 3])] = &[
-    ("red", 0xED3737, 0xB02E26, [0, 12, 12], [15u8, 3, 2]),
-    ("green", 0x37C837, 0x5E7C16, [12, 0, 12], [2, 15, 4]),
-    ("blue", 0x375BFF, 0x3C44AA, [12, 12, 0], [3, 6, 15]),
+/// Dyed blocks' colors: name, glass tint, wool tint, the light the glass takes away per channel,
+/// and the light a lamp of it gives (only the colors that have one).
+#[rustfmt::skip]
+pub(crate) const COLORS: &[(&str, u32, u32, [u8; 3])] = &[
+//   name          glass     wool      filter
+    ("white",      0xF9FFFE, 0xE9ECEC, [1, 1, 1]),
+    ("yellow",     0xFCF305, 0xF8C627, [0, 1, 15]),
+    ("orange",     0xFF8000, 0xF07613, [0, 7, 15]),
+    ("red",        0xED3737, 0xB02E26, [0, 12, 12]),
+    ("pink",       0xF228A4, 0xF38BAA, [1, 13, 5]),
+    ("purple",     0x8A2BE2, 0x8932B8, [7, 12, 2]),
+    ("blue",       0x375BFF, 0x3C44AA, [12, 12, 0]),
+    ("light_blue", 0x02ABEA, 0x3AB3DA, [15, 5, 1]),
+    ("green",      0x37C837, 0x5E7C16, [12, 0, 12]),
+    ("dark_green", 0x17A817, 0x3E4C06, [14, 5, 14]),
+    ("brown",      0x8B5A2B, 0x835432, [7, 10, 12]),
+    ("ochre",      0xC49A3A, 0xB08A2E, [3, 6, 12]),
+    ("light_gray", 0xC6C6C6, 0x9D9D97, [3, 3, 3]),
+    ("gray",       0x8A8A8A, 0x6B6B6B, [7, 7, 7]),
+    ("dark_gray",  0x4A4A4A, 0x3A3A3A, [11, 11, 11]),
+    ("black",      0x1D1D21, 0x1D1D21, [13, 13, 13]),
 ];
 
 fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool, sapling: &Block, sapling_chance: f32) {
@@ -123,8 +209,19 @@ fn berry_leaves(
         );
 }
 
-fn plant(r: &mut Registry, handle: &'static Block, tex: &str) {
-    r.block(handle)
+/// One plane of the chain that hangs a lantern from the cell above.
+fn chain_segment_faces(tex: &'static str, uv: [f32; 4]) -> [(&'static str, [f32; 4]); 6] {
+    [("", UV_NO_FACE), ("", UV_NO_FACE), ("", UV_NO_FACE), ("", UV_NO_FACE), (tex, uv), (tex, uv)]
+}
+
+fn plant<'a>(r: &'a mut Registry, handle: &'static Block, tex: &str) -> BlockBuilder<'a> {
+    r.loot(handle).pool(
+        Pool::new()
+            .when(Cond::tool("#tools/shears"))
+            .item(handle.name()),
+    );
+    let b = r
+        .block(handle)
         .sound_group("grass")
         .texture(tex)
         .plant()
@@ -135,11 +232,66 @@ fn plant(r: &mut Registry, handle: &'static Block, tex: &str) {
         .random_yaw(0.0, 90.0)
         .needs_below("#plant_soil")
         .tab(&crate::tabs::NATURAL);
-    r.loot(handle).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(handle.name()),
-    );
+    b
+}
+fn stone<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
+    r.block(block)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .tab(&crate::tabs::BUILDING)
+}
+fn glass<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
+    r.block(block)
+        .signal_blocker()
+        .sound_group("glass")
+        .cutout()
+        .cull_same()
+        .hardness(0.3)
+        .drops_nothing()
+}
+fn full_block_face(state: u32) -> bool {
+    block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state) && !BOARDS.on_block(state)
+}
+
+fn pane_connects(state: u32) -> bool {
+    GLASS_PANES.on_block(state) || full_block_face(state)
+}
+
+fn glass_pane<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
+    let mut b = glass(r, block).tag("glass_pane").tag(NON_FULL_BLOCK.name());
+    for d in Facings::HORIZONTAL.dirs() {
+        b = b.prop(d.name(), ["false", "true"]);
+    }
+    b = b.states(|p, s| {
+        let connected = |d: Dir| p.is(d.name(), "true");
+        let mut post = [("", UV_FROM_BOX); 6];
+        for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
+            post[d.face() as usize] = ("", UV_NO_FACE);
+        }
+        let mut s = s
+            .model_box_faces([7.0, 0.0, 7.0], [9.0, 16.0, 9.0], post)
+            .hitbox([7.0, 0.0, 7.0], [9.0, 16.0, 9.0]);
+
+        for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
+            let (min, max) = match d {
+                Dir::North => ([7.0, 0.0, 0.0], [9.0, 16.0, 7.0]),
+                Dir::South => ([7.0, 0.0, 9.0], [9.0, 16.0, 16.0]),
+                Dir::West => ([0.0, 0.0, 7.0], [7.0, 16.0, 9.0]),
+                Dir::East => ([9.0, 0.0, 7.0], [16.0, 16.0, 9.0]),
+                _ => unreachable!(),
+            };
+            // The face toward the post is inside the union: don't draw it.
+            let mut faces = [("", UV_FROM_BOX); 6];
+            faces[d.opposite().face() as usize] = ("", UV_NO_FACE);
+            s = s.model_box_faces(min, max, faces).hitbox(min, max);
+        }
+        s
+    });
+    for d in Facings::HORIZONTAL.dirs() {
+        b = b.derived(d.name(), move |n| if pane_connects(n.at(d)) { "true" } else { "false" });
+    }
+    b
 }
 
 fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
@@ -155,38 +307,472 @@ fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
     true
 }
 
+fn generate_shapes(r: &mut Registry, block: &'static Block, generate_wall: bool) {
+    r.stairs(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("stairs/{}", block.path()))
+        .tab(&crate::tabs::BUILDING);
+    r.slabs(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("slab/{}", block.path()))
+        .tab(&crate::tabs::BUILDING);
+    r.vertical_slabs(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("vertical_slab/{}", block.path()))
+        .tab(&crate::tabs::BUILDING);
+    r.beams(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("beam/{}", block.path()))
+        .tab(&crate::tabs::BUILDING);
+    r.eighths(block.name())
+        .tag(NON_FULL_BLOCK.name())
+        .tag(&format!("eighth/{}", block.path()))
+        .tab(&crate::tabs::BUILDING);
+    if generate_wall {
+        wall(r, block.name());
+    }
+}
+
+fn stone_blockset(
+    r: &mut Registry,
+    set_name: &str,
+    stone_block: Option<&'static Block>,
+    cobblestone: Option<&'static Block>,
+    mossy_cobblestone: Option<&'static Block>,
+    smooth: Option<&'static Block>,
+    bricks: Option<&'static Block>,
+    cracked_bricks: Option<&'static Block>,
+    mossy_bricks: Option<&'static Block>,
+    tiles: Option<&'static Block>,
+    cracked_tiles: Option<&'static Block>,
+    mossy_tiles: Option<&'static Block>,
+    pillar: Option<&'static Block>,
+) {
+    if let Some(stone_block) = stone_block {
+        let mut stone = stone(r, stone_block)
+            .tag("stone_ore_replaceables")
+            .tag("rock")
+            .tag(&format!("rock/{}", set_name))
+            .tag(set_name);
+        if let Some(cobblestone) = cobblestone {
+            stone = stone.drops(cobblestone.name(), 1);
+        }
+        std::mem::drop(stone);
+        generate_shapes(r, stone_block, true);
+    }
+    if let Some(cobblestone) = cobblestone {
+        stone(r, cobblestone)
+            .tag("cobblestone")
+            .tag("materials/stone")
+            .tag(&format!("cobblestone/{}", set_name));
+        generate_shapes(r, cobblestone, true);
+    }
+    if let Some(mossy_cobblestone) = mossy_cobblestone {
+        stone(r, mossy_cobblestone)
+            .tag("mossy_cobblestone")
+            .tag(&format!("mossy_cobblestone/{}", set_name));
+        generate_shapes(r, mossy_cobblestone, true);
+    }
+    if let Some(smooth) = smooth {
+        stone(r, smooth)
+            .tag("smooth_rock")
+            .tag(&format!("smooth_rock/{}", set_name))
+            .tag(set_name);
+        generate_shapes(r, smooth, true);
+    }
+    if let Some(bricks) = bricks {
+        stone(r, bricks)
+            .tag("bricks")
+            .tag(&format!("bricks/{}", set_name))
+            .tag(set_name);
+        generate_shapes(r, bricks, true);
+    }
+    if let Some(cracked_bricks) = cracked_bricks {
+        stone(r, cracked_bricks)
+            .tag("cracked_bricks")
+            .tag(&format!("cracked_bricks/{}", set_name));
+        generate_shapes(r, cracked_bricks, true);
+    }
+    if let Some(mossy_bricks) = mossy_bricks {
+        stone(r, mossy_bricks)
+            .tag("mossy_bricks")
+            .tag(&format!("mossy_bricks/{}", set_name));
+        generate_shapes(r, mossy_bricks, true);
+    }
+    if let Some(tiles) = tiles {
+        stone(r, tiles)
+            .tag("tiles")
+            .tag(&format!("tiles/{}", set_name))
+            .tag(set_name);
+        generate_shapes(r, tiles, true);
+    }
+    if let Some(cracked_tiles) = cracked_tiles {
+        stone(r, cracked_tiles)
+            .tag("cracked_tiles")
+            .tag(&format!("cracked_tiles/{}", set_name));
+        generate_shapes(r, cracked_tiles, true);
+    }
+    if let Some(mossy_tiles) = mossy_tiles {
+        stone(r, mossy_tiles)
+            .tag("mossy_tiles")
+            .tag(&format!("mossy_tiles/{}", set_name));
+        generate_shapes(r, mossy_tiles, true);
+    }
+    if let Some(pillar) = pillar {
+        stone(r, pillar)
+            .tag("rock_pillar")
+            .tag(&format!("rock_pillar/{}", set_name))
+            .top(&format!("{}_pillar_top", set_name))
+            .bottom(&format!("{}_pillar_top", set_name))
+            .tag(set_name);
+    }
+}
+fn side_plate(d: Dir, thickness: f32) -> ([f32; 3], [f32; 3]) {
+    let (mut min, mut max) = ([0.0; 3], [16.0; 3]);
+    let axis = d.face() as usize / 2;
+    if d.face() % 2 == 0 {
+        max[axis] = thickness;
+    } else {
+        min[axis] = 16.0 - thickness;
+    }
+    (min, max)
+}
+fn board<'a>(r: &'a mut Registry, block: &'static Block, thickness: f32) -> BlockBuilder<'a> {
+    let sides: Vec<Dir> = Facings::ALL.dirs().collect();
+    let mut b = r.block(block).grid_placement();
+    for (i, d) in sides.iter().enumerate() {
+        b = b.prop(d.name(), if i == 0 { ["true", "false"] } else { ["false", "true"] });
+    }
+    b = b
+        .placement(|place, props| {
+            let look = place.look_dir();
+            let on = Dir::nearest([look.x as f32, look.y as f32, look.z as f32], Facings::ALL);
+            for d in Facings::ALL.dirs() {
+                props.set(d.name(), if d == on { "true" } else { "false" });
+            }
+        })
+        .merge(|place, props| {
+            for d in Facings::ALL.dirs() {
+                if place.placed(d.name()) == Some("true") {
+                    props.set(d.name(), "true");
+                }
+            }
+        });
+    for &d in &sides {
+        let (min, max) = side_plate(d, thickness);
+        let left = format!("{}=false", d.name());
+        let alone = sides
+            .iter()
+            .filter(|&&o| o != d)
+            .map(|o| format!("{}=false", o.name()))
+            .collect::<Vec<_>>()
+            .join(",");
+        // let off = Rule::neighbor()
+        //     .when(Cond::new(&format!("!side({})", d.name())))
+        //     .sheds(&left);
+        b = b.state_where(&format!("{}=true", d.name()), move |s| s.piece(min, max, &left, &alone).model_box(min, max));
+    }
+    let all_off = sides
+        .iter()
+        .map(|d| format!("{}=false", d.name()))
+        .collect::<Vec<_>>()
+        .join(",");
+    b.state_where(&all_off, |s| s.air())
+        .tag(abi::comp::block::ON_SIDES)
+}
+fn fence_connectable(state: u32) -> bool {
+    FENCES.on_block(state) || (block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state))
+}
+
+fn connects_on(w: &World, at: BlockPos, side: Dir, connectable: fn(u32) -> bool) -> bool {
+    w.parts(at)
+        .into_iter()
+        .any(|s| if BOARDS.on_block(s) { state_prop(s, side.name()) == Some("true") } else { connectable(s) })
+}
+
+fn refresh_sides(w: &World, p: BlockPos) {
+    if !FENCES.on_block(w.block(p)) {
+        return;
+    }
+    for d in Facings::HORIZONTAL.dirs() {
+        let o = d.offset();
+        let want = if connects_on(w, p.offset(o.x, o.y, o.z), d.opposite(), fence_connectable) { "true" } else { "false" };
+        if w.prop(p, d.name()) != Some(want) {
+            w.prop_set(p, d.name(), want);
+        }
+    }
+}
+
+fn refresh_fence_low(w: &World, p: BlockPos) {
+    let parts = w.parts(p);
+    if !parts.iter().any(|&s| FENCES.on_block(s)) {
+        return;
+    }
+    let low = parts
+        .iter()
+        .any(|&s| BOARDS.on_block(s) && state_prop(s, "up") == Some("true"));
+    let want = if low { "true" } else { "false" };
+    if w.prop(p, "low") != Some(want) {
+        w.prop_set(p, "low", want);
+    }
+}
+
+fn refresh_diagonals(w: &World, p: BlockPos) {
+    if !FENCES.on_block(w.block(p)) {
+        return;
+    }
+    for (prop, dx, dz) in [("north_east", 1, -1), ("north_west", -1, -1), ("south_east", 1, 1), ("south_west", -1, 1)] {
+        let diagonal = w
+            .parts(p.offset(dx, 0, dz))
+            .into_iter()
+            .any(|s| FENCES.on_block(s));
+        let side_x = if dx > 0 { Dir::West } else { Dir::East };
+        let side_z = if dz > 0 { Dir::North } else { Dir::South };
+        let beside_x = connects_on(w, p.offset(dx, 0, 0), side_x, fence_connectable);
+        let beside_z = connects_on(w, p.offset(0, 0, dz), side_z, fence_connectable);
+        let want = if diagonal && !beside_x && !beside_z { "true" } else { "false" };
+        if w.prop(p, prop) != Some(want) {
+            w.prop_set(p, prop, want);
+        }
+    }
+}
+fn refresh_diagonals_around(w: &World, p: BlockPos) {
+    refresh_diagonals(w, p);
+    for (dx, dz) in [(1, -1), (-1, -1), (1, 1), (-1, 1)] {
+        refresh_diagonals(w, p.offset(dx, 0, dz));
+    }
+}
+fn diagonal_rail<'a>(s: State<'a>, angle: f32, hit: ([f32; 3], [f32; 3])) -> State<'a> {
+    const LEN: f32 = 8.0 * std::f32::consts::SQRT_2;
+    let mut s = s.hitbox(hit.0, hit.1);
+    for y in [6.0_f32, 12.0] {
+        s = s
+            .model_box([8.0, y, 6.5], [8.0 + LEN, y + 3.0, 9.5])
+            .tilted([8.0, 0.0, 8.0], Dir::Up, angle);
+    }
+    s
+}
+fn fence(r: &mut Registry, block: &'static Block, name: &'static str) {
+    let b = r
+        .block(block)
+        .texture(&format!("planks_{}", name))
+        .sound_group("wood")
+        .hardness(2.0)
+        .mined_by("axe", tool_tier::HAND)
+        .tag("fence")
+        .tag(&format!("fence/{}", name))
+        .tag(NON_FULL_BLOCK.name());
+    b.prop("north", ["false", "true"])
+        .prop("east", ["false", "true"])
+        .prop("south", ["false", "true"])
+        .prop("west", ["false", "true"])
+        .prop("north_east", ["false", "true"])
+        .prop("north_west", ["false", "true"])
+        .prop("south_east", ["false", "true"])
+        .prop("south_west", ["false", "true"])
+        .prop("low", ["false", "true"])
+        .shares_cell_with("#water")
+        .shares_cell_with("#board")
+        .on_neighbor(|e| {
+            let w = e.world();
+            refresh_sides(&w, e.pos());
+            refresh_diagonals_around(&w, e.pos());
+            refresh_fence_low(&w, e.pos());
+        })
+        .on_place(|w, b| {
+            refresh_diagonals_around(w, b.pos);
+            refresh_fence_low(w, b.pos);
+        })
+        .on_break(|w, b| refresh_diagonals_around(w, b.pos))
+        .states(move |p, s| {
+            let top = if p.is("low", "true") { 15.0 } else { 16.0 };
+            let post = ([6.0, 0.0, 6.0], [10.0, top, 10.0]);
+            let side = format!("log_{name}_stripped");
+            let top = format!("log_{name}_top_stripped");
+            let mut s = s
+                .model_box_faces(
+                    post.0,
+                    post.1,
+                    [
+                        (&side, UV_FROM_BOX),
+                        (&side, UV_FROM_BOX),
+                        (&top, UV_FROM_BOX),
+                        (&top, UV_FROM_BOX),
+                        (&side, UV_FROM_BOX),
+                        (&side, UV_FROM_BOX),
+                    ],
+                )
+                .hitbox(post.0, post.1);
+            for d in Facings::HORIZONTAL
+                .dirs()
+                .filter(|d| p.is(d.name(), "true"))
+            {
+                let o = d.offset().to_array().map(|v| v as f32);
+                let lo = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 {
+                        0.0
+                    } else if o[a] > 0.0 {
+                        10.0
+                    } else {
+                        6.5
+                    }
+                });
+                let hi = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 {
+                        6.0
+                    } else if o[a] > 0.0 {
+                        16.0
+                    } else {
+                        9.5
+                    }
+                });
+                for y in [6.0_f32, 12.0] {
+                    let min = [lo[0], y, lo[1]];
+                    let max = [hi[0], y + 3.0, hi[1]];
+                    s = s.model_box(min, max).hitbox(min, max);
+                }
+            }
+            for (prop, angle, min, max) in [
+                ("north_east", 45.0, [8.0, 0.0, 0.0], [16.0, 16.0, 8.0]),
+                ("north_west", 135.0, [0.0, 0.0, 0.0], [8.0, 16.0, 8.0]),
+                ("south_east", -45.0, [8.0, 0.0, 8.0], [16.0, 16.0, 16.0]),
+                ("south_west", -135.0, [0.0, 0.0, 8.0], [8.0, 16.0, 16.0]),
+            ] {
+                if p.is(prop, "true") {
+                    s = diagonal_rail(s, angle, (min, max));
+                }
+            }
+            s
+        })
+        .tab(&crate::tabs::BUILDING);
+}
+fn wall_connectable(state: u32) -> bool {
+    WALLS.on_block(state) || (block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state))
+}
+
+fn refresh_wall_sides(w: &World, p: BlockPos) {
+    if !WALLS.on_block(w.block(p)) {
+        return;
+    }
+    for d in Facings::HORIZONTAL.dirs() {
+        let o = d.offset();
+        let want = if connects_on(w, p.offset(o.x, o.y, o.z), d.opposite(), wall_connectable) { "true" } else { "false" };
+        if w.prop(p, d.name()) != Some(want) {
+            w.prop_set(p, d.name(), want);
+        }
+    }
+    let tall = if connects_on(w, p.offset(0, 1, 0), Dir::Down, wall_connectable) { "true" } else { "false" };
+    if w.prop(p, "tall") != Some(tall) {
+        w.prop_set(p, "tall", tall);
+    }
+}
+
+/// name is expected to be a valid block name
+fn wall<'a>(r: &'a mut Registry, name: &str) -> BlockBuilder<'a> {
+    r.tag(&format!("wall_of/{}", name), &[name]);
+    let b = r
+        .block(Block::generated(format!("{}_wall", name.to_string())))
+        .texture(name)
+        .sound_group("stone")
+        .hardness(1.5)
+        .mined_by("pickaxe", 0)
+        .shares_cell_with("#water")
+        .tag(NON_FULL_BLOCK.name());
+    let b = if name == "sandstone" { b.top("sandstone_top").bottom("sandstone_bottom") } else { b };
+    b.prop("north", ["false", "true"])
+        .prop("east", ["false", "true"])
+        .prop("south", ["false", "true"])
+        .prop("west", ["false", "true"])
+        .prop("tall", ["false", "true"])
+        .on_neighbor(|e| refresh_wall_sides(&e.world(), e.pos()))
+        .states(|p, s| {
+            let straight = (p.is("north", "true") && p.is("south", "true") && !p.is("east", "true") && !p.is("west", "true"))
+                || (p.is("east", "true") && p.is("west", "true") && !p.is("north", "true") && !p.is("south", "true"));
+            let top = if p.is("tall", "true") { 16.0 } else { 14.0 };
+            let post = ([4.0, 0.0, 4.0], [12.0, 16.0, 12.0]);
+            let mut s = if straight { s } else { s.model_box(post.0, post.1) };
+            for d in Facings::HORIZONTAL
+                .dirs()
+                .filter(|d| p.is(d.name(), "true"))
+            {
+                let o = d.offset().to_array().map(|v| v as f32);
+                let lo = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 {
+                        0.0
+                    } else if o[a] > 0.0 {
+                        8.0
+                    } else {
+                        4.0
+                    }
+                });
+                let hi = [0usize, 2].map(|a| {
+                    if o[a] < 0.0 {
+                        8.0
+                    } else if o[a] > 0.0 {
+                        16.0
+                    } else {
+                        12.0
+                    }
+                });
+                s = s.model_box([lo[0], 0.0, lo[1]], [hi[0], top, hi[1]]);
+            }
+            s
+        })
+        .tag("wall")
+        .tag(&format!("wall/{}", name))
+        .tab(&crate::tabs::BUILDING)
+}
+fn seat<'a>(r: &'a mut Registry, block: &'static Block, color_name: &str, tint: u32) -> BlockBuilder<'a> {
+    let side = format!("seat_side seat_pillow#{tint:06x}");
+    let planks = "planks_oak";
+    r.block(block)
+        .sound_group("wood")
+        .hardness(0.5)
+        .mined_by("axe", tool_tier::HAND)
+        .tag("seat")
+        .tag(&format!("seat/{}", color_name))
+        .tag(NON_FULL_BLOCK.name())
+        .sneak_use(abi::sneak_use::ALWAYS)
+        .on_use(|u| {
+            let w = u.world();
+            let p = u.pos();
+            let player = u.player();
+            let center = [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5];
+            let seat = w
+                .entities_near(center, 0.75, Some(&SEAT_ENTITY))
+                .into_iter()
+                .find(|&id| w.riders(id).iter().all(Option::is_none))
+                .unwrap_or_else(|| w.spawn(&SEAT_ENTITY, center));
+            w.mount(player, seat)
+        })
+        .on_break(|w, b| {
+            let p = b.pos;
+            let center = [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5];
+            for id in w.entities_near(center, 0.75, Some(&SEAT_ENTITY)) {
+                for rider in w.riders(id).into_iter().flatten() {
+                    w.dismount(rider);
+                }
+                w.despawn(id);
+            }
+        })
+        .states(move |_, s| {
+            s.model_box_faces(
+                [0.0, 0.0, 0.0],
+                [16.0, 8.0, 16.0],
+                [
+                    (&side, UV_FROM_BOX),
+                    (&side, UV_FROM_BOX),
+                    (&planks, UV_FROM_BOX),
+                    (&format!("seat_top#{tint:06x}"), UV_FROM_BOX),
+                    (&side, UV_FROM_BOX),
+                    (&side, UV_FROM_BOX),
+                ],
+            )
+        })
+        .tab(&crate::tabs::FUNCTIONAL)
+}
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
-    // Any block of any mod tagged so comes in these too.
-    r.tag(
-        "has_shapes",
-        &[
-            "base:stone",
-            "base:cobblestone",
-            "base:mossy_cobblestone",
-            "base:sandstone",
-            "base:bricks",
-            "base:stone_bricks",
-            "base:oak_planks",
-            "base:birch_planks",
-            "base:spruce_planks",
-        ],
-    );
-    r.stairs("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.slabs("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.vertical_slabs("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.beams("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
-    r.eighths("#has_shapes")
-        .tag(NON_FULL_BLOCK.name())
-        .tab(&crate::tabs::BUILDING);
     r.condition(&GRASS_COVER, |ctx| {
         let Some(w) = ctx.world() else { return false };
         let frame = w.frame().unwrap_or(0);
@@ -202,28 +788,6 @@ pub fn register(r: &mut Registry) {
                 .into_iter()
                 .all(|block| liquid_of(block).is_none() && (NON_FULL_BLOCK.on_block(block) || AIR_LIKE.on_block(block)))
     });
-    r.block(&STONE)
-        .sound_group("stone")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .drops("cobblestone", 1)
-        .tag("stone")
-        .tag("smooth_stone")
-        .tag("stone_ore_replaceables")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&COBBLESTONE)
-        .sound_group("stone")
-        .hardness(2.0)
-        .mined_by("pickaxe", 0)
-        .tag("stone")
-        .tag("cobblestone")
-        .tag("materials/stone")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&MOSSY_COBBLESTONE)
-        .sound_group("stone")
-        .hardness(2.0)
-        .mined_by("pickaxe", 0)
-        .tab(&crate::tabs::BUILDING);
     r.block(&DIRT)
         .sound_group("gravel")
         .hardness(0.5)
@@ -296,14 +860,6 @@ pub fn register(r: &mut Registry) {
         .tag("clay")
         .drops("clay_ball", 4)
         .tab(&crate::tabs::NATURAL);
-    r.block(&SANDSTONE)
-        .sound_group("stone")
-        .texture("sandstone_side")
-        .top("sandstone_top")
-        .bottom("sandstone_bottom")
-        .hardness(0.8)
-        .mined_by("pickaxe", 0)
-        .tab(&crate::tabs::BUILDING);
     r.block(&SNOW)
         .sound_group("sand")
         .hardness(0.2)
@@ -314,13 +870,13 @@ pub fn register(r: &mut Registry) {
         .signal_blocker()
         .sound_group("glass")
         .tag("ice")
-        .tag("dyes/blue")
         .hardness(0.5)
         .translucent()
         .light_opacity(2)
         .friction(0.98)
         .mined_by("pickaxe", tool_tier::HAND)
         .drops_nothing()
+        .tag("dye_source/blue")
         .tab(&crate::tabs::NATURAL);
     r.block(&OBSIDIAN)
         .immovable()
@@ -328,63 +884,136 @@ pub fn register(r: &mut Registry) {
         .hardness(50.0)
         .mined_by("pickaxe", tool_tier::DIAMOND)
         .tab(&crate::tabs::NATURAL);
-    r.block(&COAL_ORE)
+    r.block(&CHAIN)
         .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", 0)
-        .drops("coal", 1)
-        .tag("ores")
-        .tag("ores/coal")
-        .texture("stone")
-        .layer("coal_ore")
-        .tab(&crate::tabs::NATURAL);
-    r.block(&IRON_ORE)
+        .texture("chain1")
+        .cutout()
+        .hardness(0.5)
+        .not_solid()
+        .hitbox([6.0, 0.0, 6.0], [10.0, 16.0, 10.0])
+        .model_box_faces(
+            [0.0, 0.0, 8.0],
+            [16.0, 16.0, 8.0],
+            [
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("chain1", [0.0, 0.0, 16.0, 16.0]),
+                ("chain1", [0.0, 0.0, 16.0, 16.0]),
+            ],
+        )
+        .unshaded()
+        .tilted([8.0, 0.0, 8.0], Dir::Up, 45.0)
+        .model_box_faces(
+            [0.0, 0.0, 8.0],
+            [16.0, 16.0, 8.0],
+            [
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("", UV_NO_FACE),
+                ("chain2", [0.0, 0.0, 16.0, 16.0]),
+                ("chain2", [0.0, 0.0, 16.0, 16.0]),
+            ],
+        )
+        .unshaded()
+        .tilted([8.0, 0.0, 8.0], Dir::Up, -45.0)
+        .item_sprite(Dir::North)
+        .tag("chain")
+        .rule(
+            Rule::neighbor()
+                .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                .breaks(),
+        )
+        .tab(&crate::tabs::BUILDING);
+    fn lantern_chain(body: State) -> State {
+        body.model_box_faces([6.0, 11.0, 8.0], [10.0, 16.0, 8.0], chain_segment_faces("chain2", [6.0, 0.0, 10.0, 4.0]))
+            .unshaded()
+            .tilted([8.0, 12.0, 8.0], Dir::Up, 45.0)
+            .model_box_faces([6.0, 11.0, 8.0], [10.0, 16.0, 8.0], chain_segment_faces("chain1", [6.0, 0.0, 10.0, 4.0]))
+            .unshaded()
+            .tilted([8.0, 12.0, 8.0], Dir::Up, -45.0)
+            .hitbox([6.0, 11.0, 6.0], [10.0, 16.0, 10.0])
+    }
+    fn iron_faces() -> [(&'static str, [f32; 4]); 6] {
+        const Y: f32 = 9.0;
+        [
+            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
+            ("iron_block", [5.0, Y, 15.0, Y + 2.0]),
+            ("iron_block", [5.0, Y, 10.0, 15.0]),
+            ("iron_block", [5.0, Y, 10.0, 15.0]),
+            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
+            ("iron_block", [1.0, Y, 5.0, Y + 2.0]),
+        ]
+    }
+    fn lantern_faces() -> [(&'static str, [f32; 4]); 6] {
+        let side = ("lantern_side", [4.0, 3.0, 12.0, 14.0]);
+        let metal = ("lantern_bottom", [4.0, 4.0, 12.0, 12.0]);
+        [side, side, metal, metal, side, side]
+    }
+    fn lantern_bars_faces() -> [(&'static str, [f32; 4]); 6] {
+        let side = ("lantern_bars", [4.0, 3.0, 12.0, 14.0]);
+        let metal = ("lantern_bars_bottom", [4.0, 4.0, 12.0, 12.0]);
+        [side, side, metal, metal, side, side]
+    }
+    r.block(&LANTERN)
         .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::STONE)
-        .drops("raw_iron", 1)
-        .tag("ores")
-        .tag("ores/iron")
-        .texture("stone")
-        .layer("iron_ore")
-        .tab(&crate::tabs::NATURAL);
-    r.block(&COPPER_ORE)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::STONE)
-        .drops("raw_copper", 2)
-        .texture("stone")
-        .layer("copper_ore")
-        .tag("ores")
-        .tag("ores/copper")
-        .tab(&crate::tabs::NATURAL);
-    r.block(&GOLD_ORE)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .drops("raw_gold", 1)
-        .tag("ores")
-        .tag("ores/gold")
-        .texture("stone")
-        .layer("gold_ore")
-        .tab(&crate::tabs::NATURAL);
-    r.block(&DIAMOND_ORE)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .drops("diamond", 1)
-        .tag("ores")
-        .tag("ores/diamond")
-        .texture("stone")
-        .layer("diamond_ore")
-        .tab(&crate::tabs::NATURAL);
-
-    log(r, &OAK_LOG, "oak", false);
-    log(r, &BIRCH_LOG, "birch", false);
-    log(r, &SPRUCE_LOG, "spruce", false);
-    log(r, &OAK_WOOD, "oak", true);
-    log(r, &BIRCH_WOOD, "birch", true);
-    log(r, &SPRUCE_WOOD, "spruce", true);
+        .cutout()
+        .hardness(0.5)
+        .light_rgb(15, 14, 13)
+        // Solid for the player, but walls and fences do not join to a light fixture.
+        .tag(NON_FULL_BLOCK.name())
+        .facing(Facings::HORIZONTAL, Toward::Face)
+        .prop("mount", ["floor", "ceiling", "wall"])
+        .placement(|place, props| {
+            props.set(
+                "mount",
+                match place.face() {
+                    Dir::Up => "floor",
+                    Dir::Down => "ceiling",
+                    _ => "wall",
+                },
+            );
+        })
+        .hitbox([3.0, 0.0, 3.0], [13.0, 11.0, 13.0])
+        .states(|p, s| {
+            let body = s
+                .model_box_faces([4.0, 0.0, 4.0], [12.0, 11.0, 12.0], lantern_faces())
+                .model_box_faces([3.0, 0.0, 3.0], [13.0, 11.0, 13.0], lantern_bars_faces());
+            if p.is("mount", "wall") {
+                // The pole is written toward the south; facing turns it to the clicked side. A
+                // wall mount hangs on that pole, not on a chain.
+                lantern_chain(body)
+                    .hitbox([6.0, 14.0, 6.0], [10.0, 16.0, 16.0])
+                    .model_box_faces([6.0, 14.0, 6.0], [10.0, 16.0, 16.0], iron_faces())
+                    .needs(Dir::South, "")
+            } else if p.is("mount", "ceiling") {
+                lantern_chain(body).rule(
+                    Rule::neighbor()
+                        .when(!(Cond::side(Dir::Up, "") | Cond::side(Dir::Up, "#chain")))
+                        .breaks(),
+                )
+            } else {
+                body.needs_below("")
+            }
+        })
+        .tab(&crate::tabs::BUILDING);
+    ore(r, &COAL_ORE, "coal", "coal", tool_tier::WOOD);
+    ore(r, &IRON_ORE, "raw_iron", "iron", tool_tier::STONE);
+    ore(r, &GOLD_ORE, "raw_gold", "gold", tool_tier::IRON);
+    ore(r, &COPPER_ORE, "raw_copper", "copper", tool_tier::STONE);
+    ore(r, &DIAMOND_ORE, "diamond", "diamond", tool_tier::IRON);
+    ore_rocks(r, "redstone", 4, "redstone", tool_tier::IRON);
+    log(r, &OAK_LOG, "oak", LogType::Regular);
+    log(r, &STRIPPED_OAK_LOG, "oak", LogType::Stripped);
+    log(r, &OAK_WOOD, "oak", LogType::Wood);
+    log(r, &BIRCH_LOG, "birch", LogType::Regular);
+    log(r, &STRIPPED_BIRCH_LOG, "birch", LogType::Stripped);
+    log(r, &BIRCH_WOOD, "birch", LogType::Wood);
+    log(r, &SPRUCE_LOG, "spruce", LogType::Regular);
+    log(r, &STRIPPED_SPRUCE_LOG, "spruce", LogType::Stripped);
+    log(r, &SPRUCE_WOOD, "spruce", LogType::Wood);
     r.shapes_of("hollow_log", "#logs", "_hollow")
         .sound_group("wood")
         .model_file("hollow_log")
@@ -405,17 +1034,65 @@ pub fn register(r: &mut Registry) {
         .signal_blocker()
         .mined_by("shears", tool_tier::HAND)
         .tab(&crate::tabs::NATURAL);
-    for (h, wood) in [(&OAK_PLANKS, "oak"), (&BIRCH_PLANKS, "birch"), (&SPRUCE_PLANKS, "spruce")] {
-        r.block(h)
-            .sound_group("wood")
-            .texture(&format!("planks_{wood}"))
-            .hardness(2.0)
-            .mined_by("axe", tool_tier::HAND)
-            .tag("planks")
-            .tag(&format!("planks/{wood}"))
-            .tag("materials/wood")
-            .set(&FLAMMABLE, 5)
-            .set(&FUEL, 300)
+    r.entity(&SEAT_ENTITY)
+        .no_egg()
+        .texture("core:player")
+        .kinematic()
+        .unpushable()
+        .size(0.1, 0.1)
+        .invulnerable()
+        .seat(Seat::at([0.0, -0.6, 0.0]).exit(Exit::nearest(1.0)));
+    let forms =
+        [("planks_{}", "planks"), ("carved_{}_planks", "carved_planks"), ("{}_tiles", "tiles"), ("large_{}_planks", "large_planks")];
+    for (hs, window, board_block, fence_block, wood) in [
+        ([&OAK_PLANKS, &CARVED_OAK_PLANKS, &OAK_TILES, &LARGE_OAK_PLANKS], &OAK_WINDOW, &OAK_BOARD, &OAK_FENCE, "oak"),
+        ([&BIRCH_PLANKS, &CARVED_BIRCH_PLANKS, &BIRCH_TILES, &LARGE_BIRCH_PLANKS], &BIRCH_WINDOW, &BIRCH_BOARD, &BIRCH_FENCE, "birch"),
+        (
+            [&SPRUCE_PLANKS, &CARVED_SPRUCE_PLANKS, &SPRUCE_TILES, &LARGE_SPRUCE_PLANKS],
+            &SPRUCE_WINDOW,
+            &SPRUCE_BOARD,
+            &SPRUCE_FENCE,
+            "spruce",
+        ),
+    ] {
+        for (i, h) in hs.into_iter().enumerate() {
+            let mut tag = String::from(forms[i].1);
+            tag.push('/');
+            tag.push_str(wood);
+            r.block(h)
+                .sound_group("wood")
+                .texture(&forms[i].0.replace("{}", wood))
+                .hardness(2.0)
+                .mined_by("axe", tool_tier::HAND)
+                .tag("planks")
+                .tag(&format!("planks/{wood}"))
+                .tag(&forms[i].0)
+                .tag(&tag)
+                .tag("materials/wood")
+                .set(&FLAMMABLE, 5)
+                .set(&FUEL, 300)
+                .tab(&crate::tabs::BUILDING);
+            if i == 0 {
+                generate_shapes(r, h, false);
+            }
+        }
+        board(r, board_block, 4.0)
+            .texture(&format!("planks_{}", wood))
+            .tag("board")
+            .tag(&format!("board/{}", wood))
+            .on_neighbor(|e| refresh_fence_low(&e.world(), e.pos()))
+            .on_place(|w, b| refresh_fence_low(w, b.pos))
+            .on_break(|w, b| refresh_fence_low(w, b.pos))
+            .tab(&crate::tabs::BUILDING);
+        fence(r, fence_block, wood);
+        glass(r, window)
+            .tag("window")
+            .tag(&format!("window/{wood}"))
+            .tab(&crate::tabs::BUILDING);
+        glass_pane(r, Block::generated(format!("{}_window_pane", wood)))
+            .tag("window_pane")
+            .tag(&format!("window_pane/{wood}"))
+            .texture(&format!("{}_window_pane", wood))
             .tab(&crate::tabs::BUILDING);
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
@@ -464,31 +1141,26 @@ pub fn register(r: &mut Registry) {
         .bucket(Item::generated("lava_bucket".into()), &crate::items::BUCKET, &crate::tabs::TOOLS);
     r.liquid_reaction("#cools_into_stone", "#water")
         .source_turns_into("obsidian")
-        .flowing_turns_into("cobblestone")
-        .below_turns_into("stone");
+        .flowing_turns_into("cobbled_limestone")
+        .below_turns_into("limestone");
 
-    r.block(&TALL_GRASS)
-        .sound_group("grass")
-        .texture("tallgrass")
-        .plant()
-        .random_offset(0.25)
-        .random_height_scale(0.85, 1.15)
-        .random_yaw(0.0, 90.0)
-        .replaceable()
-        .needs_below("#plant_soil")
-        .tint_kind(&tints::GRASS)
-        .tab(&crate::tabs::NATURAL);
-    r.block(&SHORT_GRASS)
-        .sound_group("grass")
-        .texture("short_grass")
-        .plant()
-        .random_offset(0.25)
-        .random_height_scale(0.85, 1.15)
-        .random_yaw(0.0, 90.0)
-        .replaceable()
-        .needs_below("#plant_soil")
-        .tint_kind(&tints::GRASS)
-        .tab(&crate::tabs::NATURAL);
+    for (block, texture) in [(&TALL_GRASS, "tallgrass"), (&SHORT_GRASS, "short_grass"), (&BLUEGRASS, "bluegrass")] {
+        let b = r
+            .block(block)
+            .sound_group("grass")
+            .texture(texture)
+            .plant()
+            .random_offset(0.25)
+            .random_height_scale(0.85, 1.15)
+            .random_yaw(0.0, 90.0)
+            .replaceable()
+            .needs_below("#plant_soil")
+            .tint_kind(&tints::GRASS)
+            .tab(&crate::tabs::NATURAL);
+        if texture == "bluegrass" {
+            b.tag("dye_source/blue");
+        }
+    }
     r.block(&TALL_TALL_GRASS)
         .sound_group("grass")
         .texture("tall_tallgrass_bottom")
@@ -499,58 +1171,27 @@ pub fn register(r: &mut Registry) {
         // .state_where("half=lower", |s| s.needs_below("#plant_6oil"))
         .tint_kind(&tints::GRASS)
         .tab(&crate::tabs::NATURAL);
-    r.block(&BLUEGRASS)
-        .sound_group("grass")
-        .plant()
-        .random_offset(0.25)
-        .random_height_scale(0.85, 1.15)
-        .random_yaw(0.0, 90.0)
-        .replaceable()
-        .needs_below("#plant_soil")
-        .tint_kind(&tints::GRASS)
-        .tab(&crate::tabs::NATURAL);
-    plant(r, &DANDELION, "flower_dandelion");
-    plant(r, &ROSE, "flower_rose");
+    plant(r, &DANDELION, "flower_dandelion").tag("dye_source/yellow");
+    plant(r, &ROSE, "flower_rose").tag("dye_source/red");
     for color in ["orange", "pink", "purple", "red", "white", "yellow"] {
         let name = format!("tulip_{color}");
-        plant(r, Block::generated(name.clone()), name.as_str());
+        plant(r, Block::generated(name.clone()), name.as_str()).tag(&format!("dye_source/{}", color));
     }
-    r.block(&INULA)
-        .sound_group("grass")
-        .tall_plant("inula_bottom", "inula_top")
-        .replaceable()
-        .needs_below("#plant_soil")
-        .item_texture("inula")
-        .tab(&crate::tabs::NATURAL);
-    r.loot(&INULA).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(INULA.name()),
-    );
-    r.block(&VERBASCUM)
-        .sound_group("grass")
-        .tall_plant("verbascum_bottom", "verbascum_top")
-        .replaceable()
-        .needs_below("#plant_soil")
-        .item_texture("verbascum")
-        .tab(&crate::tabs::NATURAL);
-    r.loot(&VERBASCUM).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(VERBASCUM.name()),
-    );
-    r.block(&LAVENDER)
-        .sound_group("grass")
-        .tall_plant("lavender_bottom", "lavender_top")
-        .replaceable()
-        .needs_below("#plant_soil")
-        .item_texture("lavender")
-        .tab(&crate::tabs::NATURAL);
-    r.loot(&LAVENDER).pool(
-        Pool::new()
-            .when(Cond::tool("#tools/shears"))
-            .item(LAVENDER.name()),
-    );
+    for (block, name, color) in [(&INULA, "inula", "yellow"), (&VERBASCUM, "verbascum", "yellow"), (&LAVENDER, "lavender", "purple")] {
+        r.block(block)
+            .sound_group("grass")
+            .tall_plant(&format!("{}_bottom", name), &format!("{}_top", name))
+            .replaceable()
+            .needs_below("#plant_soil")
+            .item_texture(name)
+            .tag(&format!("dye_source/{}", color))
+            .tab(&crate::tabs::NATURAL);
+        r.loot(block).pool(
+            Pool::new()
+                .when(Cond::tool("#tools/shears"))
+                .item(INULA.name()),
+        );
+    }
     r.block(&CLOVER)
         .sound_group("grass")
         .needs_below("#plant_soil")
@@ -638,6 +1279,7 @@ pub fn register(r: &mut Registry) {
         .hazard(Hazard::touch(1.0, &PRICKED))
         .grows(270.0, 0)
         .on_grow(|e| grow_column(e, &CACTUS))
+        .tag("dye_source/green")
         .tab(&crate::tabs::NATURAL);
     r.block(&WHEAT)
         .sound_group("grass")
@@ -666,43 +1308,52 @@ pub fn register(r: &mut Registry) {
         .drops("dirt", 1)
         .tab(&crate::tabs::NATURAL);
 
-    r.block(&GLASS)
-        .signal_blocker()
-        .sound_group("glass")
-        .tag("glass")
-        .cutout()
-        .cull_same()
-        .hardness(0.3)
-        .drops_nothing()
+    glass(r, &GLASS).tag("glass").tab(&crate::tabs::BUILDING);
+    glass_pane(r, &GLASS_PANE)
+        .tag("glass_pane")
+        .texture("glass_pane")
         .tab(&crate::tabs::BUILDING);
     // Every color of glass and wool is one white picture tinted: a color more is a line here.
-    for &(name, glass, wool, filter, light) in COLORS {
-        r.block(Block::generated(format!("{name}_stained_glass")))
-            .signal_blocker()
-            .sound_group("glass")
+    for &(name, glass_color, wool, filter) in COLORS {
+        glass(r, Block::generated(format!("{name}_stained_glass")))
             .tag(&format!("stained_glass/{name}"))
             .texture("stained_glass")
-            .tint(glass)
             .translucent()
+            .tint(glass_color)
             .light_filter(filter[0], filter[1], filter[2])
-            .hardness(0.3)
+            .tab(&crate::tabs::COLORED);
+        glass_pane(r, Block::generated(format!("{name}_stained_glass_pane")))
+            .tag(&format!("stained_glass_pane/{name}"))
+            .texture("stained_glass_pane")
+            .translucent()
+            .tint(glass_color)
+            .light_filter(filter[0], filter[1], filter[2])
             .tab(&crate::tabs::COLORED);
         r.block(Block::generated(format!("{name}_wool")))
             .sound_group("cloth")
+            .tag("wool")
             .tag(&format!("wool/{name}"))
             .texture("wool_white")
             .tint(wool)
             .hardness(0.8)
             .set(&FLAMMABLE, 30)
             .tab(&crate::tabs::COLORED);
-        r.block(Block::generated(format!("{name}_lamp")))
+        let lamp = r
+            .block(Block::generated(format!("{name}_led")))
             .sound_group("glass")
-            .tag(&format!("lamps/{name}"))
+            .tag("led")
+            .tag(&format!("led/{name}"))
+            .signal_sink()
+            .prop("power", ["off", "on"])
+            .states(move |p, s| {
+                if p.is("power", "on") { s.texture("lamp_white").tint(glass_color) } else { s.texture("lamp_white_off").tint(glass_color) }
+            })
             .texture(&format!("lamp_white"))
-            .light_rgb(light[0], light[1], light[2])
-            .tint(glass)
+            .tint(glass_color)
             .hardness(0.3)
             .tab(&crate::tabs::COLORED);
+        drop(lamp);
+        seat(r, Block::generated(format!("{}_seat", name)), name, wool);
     }
     r.block(&CRAFTING_TABLE)
         .sound_group("wood")
@@ -750,55 +1401,108 @@ pub fn register(r: &mut Registry) {
         .sound_group("stone")
         .hardness(2.0)
         .mined_by("pickaxe", 0)
+        .tag("bricks")
+        // .tag("bricks/clay")
         .tab(&crate::tabs::BUILDING);
-    r.block(&STONE_BRICKS)
+    generate_shapes(r, &BRICKS, true);
+
+    stone_blockset(
+        r,
+        "limestone",
+        Some(&LIMESTONE),
+        Some(&COBBLED_LIMESTONE),
+        Some(&MOSSY_COBBLED_LIMESTONE),
+        Some(&SMOOTH_LIMESTONE),
+        Some(&LIMESTONE_BRICKS),
+        Some(&CRACKED_LIMESTONE_BRICKS),
+        Some(&MOSSY_LIMESTONE_BRICKS),
+        Some(&LIMESTONE_TILES),
+        Some(&CRACKED_LIMESTONE_TILES),
+        Some(&MOSSY_LIMESTONE_TILES),
+        Some(&LIMESTONE_PILLAR),
+    );
+    stone_blockset(
+        r,
+        "basalt",
+        Some(&BASALT),
+        Some(&COBBLED_BASALT),
+        Some(&MOSSY_COBBLED_BASALT),
+        Some(&SMOOTH_BASALT),
+        Some(&BASALT_BRICKS),
+        Some(&CRACKED_BASALT_BRICKS),
+        Some(&MOSSY_BASALT_BRICKS),
+        Some(&BASALT_TILES),
+        Some(&CRACKED_BASALT_TILES),
+        Some(&MOSSY_BASALT_TILES),
+        Some(&BASALT_PILLAR),
+    );
+    stone_blockset(
+        r,
+        "marble",
+        Some(&MARBLE),
+        Some(&COBBLED_MARBLE),
+        Some(&MOSSY_COBBLED_MARBLE),
+        Some(&SMOOTH_MARBLE),
+        Some(&MARBLE_BRICKS),
+        Some(&CRACKED_MARBLE_BRICKS),
+        Some(&MOSSY_MARBLE_BRICKS),
+        Some(&MARBLE_TILES),
+        Some(&CRACKED_MARBLE_TILES),
+        Some(&MOSSY_MARBLE_TILES),
+        Some(&MARBLE_PILLAR),
+    );
+    r.block(&SANDSTONE)
         .sound_group("stone")
-        // .west("stonebrick_side_1")
-        // .east("stonebrick_side_4")
-        // .bottom("stonebrick_bottom")
-        // .top("stonebrick_top")
-        // .north("stonebrick_side_3")
-        // .south("stonebrick_side_2")
-        .hardness(1.5)
-        .mined_by("pickaxe", 0)
-        .tab(&crate::tabs::BUILDING);
-    r.block(&IRON_BLOCK)
-        .sound_group("stone")
-        .hardness(5.0)
-        .mined_by("pickaxe", tool_tier::STONE)
-        .tag("ore_blocks/iron")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&COPPER_BLOCK)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::STONE)
-        .tag("ore_blocks/copper")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&GOLD_BLOCK)
-        .sound_group("stone")
-        .hardness(3.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .tag("ore_blocks/gold")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&DIAMOND_BLOCK)
-        .sound_group("stone")
-        .hardness(5.0)
-        .mined_by("pickaxe", tool_tier::IRON)
-        .tag("ore_blocks/diamond")
-        .tab(&crate::tabs::BUILDING);
-    r.block(&COAL_BLOCK)
-        .sound_group("stone")
-        .hardness(5.0)
-        .mined_by("pickaxe", 0)
-        .tag("ore_blocks/coal")
-        .set(&FUEL, 16000)
-        .tab(&crate::tabs::BUILDING);
-    r.block(&WOOL)
-        .sound_group("cloth")
-        .texture("wool_white")
+        .texture("sandstone_side")
+        .top("sandstone_top")
+        .bottom("sandstone_bottom")
+        .tag("rock")
+        .tag("rock/sandstone")
+        .tag("sandstone")
+        .tag("stone_ore_replaceables")
         .hardness(0.8)
-        .set(&FLAMMABLE, 30)
-        .tab(&crate::tabs::COLORED);
+        .mined_by("pickaxe", 0)
+        .tab(&crate::tabs::BUILDING);
+    generate_shapes(r, &SANDSTONE, false);
+    wall(r, "sandstone")
+        .texture("sandstone_side")
+        .top("sandstone_top")
+        .bottom("sandstone_bottom");
+    stone_blockset(
+        r,
+        "sandstone",
+        None,
+        Some(&COBBLED_SANDSTONE),
+        Some(&MOSSY_COBBLED_SANDSTONE),
+        Some(&SMOOTH_SANDSTONE),
+        Some(&SANDSTONE_BRICKS),
+        Some(&CRACKED_SANDSTONE_BRICKS),
+        Some(&MOSSY_SANDSTONE_BRICKS),
+        Some(&SANDSTONE_TILES),
+        Some(&CRACKED_SANDSTONE_TILES),
+        Some(&MOSSY_SANDSTONE_TILES),
+        Some(&SANDSTONE_PILLAR),
+    );
+    stone_blockset(
+        r,
+        "granite",
+        Some(&GRANITE),
+        Some(&COBBLED_GRANITE),
+        Some(&MOSSY_COBBLED_GRANITE),
+        Some(&SMOOTH_GRANITE),
+        Some(&GRANITE_BRICKS),
+        Some(&CRACKED_GRANITE_BRICKS),
+        Some(&MOSSY_GRANITE_BRICKS),
+        Some(&GRANITE_TILES),
+        Some(&CRACKED_GRANITE_TILES),
+        Some(&MOSSY_GRANITE_TILES),
+        Some(&GRANITE_PILLAR),
+    );
+    storage_block(r, &IRON_BLOCK, "iron", 5.0, tool_tier::STONE);
+    storage_block(r, &GOLD_BLOCK, "gold", 3.0, tool_tier::IRON);
+    storage_block(r, &DIAMOND_BLOCK, "diamond", 5.0, tool_tier::IRON);
+    storage_block(r, &COPPER_BLOCK, "copper", 3.0, tool_tier::STONE);
+    storage_block(r, &COAL_BLOCK, "coal", 5.0, tool_tier::WOOD);
     r.block(&MOSS)
         .grid_placement()
         .on_sides(Facings::ALL)
@@ -806,34 +1510,23 @@ pub fn register(r: &mut Registry) {
         .shares_cell_with("#water")
         .hardness(0.1)
         .signal_blocker()
+        .tag("dye_source/dark_green")
         .tab(&crate::tabs::NATURAL);
-    r.block(&PORCINI_MUSHROOM)
-        .sound_group("grass")
-        .shares_cell_with("#water")
-        .hardness(0.1)
-        .needs_below("")
-        .plant()
-        .texture("porcini_mushroom")
-        .drops("porcini", 1)
-        .tab(&crate::tabs::NATURAL);
-    r.block(&CHANTERELLE_MUSHROOM)
-        .sound_group("grass")
-        .shares_cell_with("#water")
-        .hardness(0.1)
-        .needs_below("")
-        .plant()
-        .texture("chanterelle_mushroom")
-        .drops("chanterelle", 1)
-        .tab(&crate::tabs::NATURAL);
-    r.block(&TOADSTOOL_MUSHROOM)
-        .sound_group("grass")
-        .shares_cell_with("#water")
-        .hardness(0.1)
-        .needs_below("")
-        .plant()
-        .texture("toadstool_mushroom")
-        .drops("toadstool", 1)
-        .tab(&crate::tabs::NATURAL);
+    for (block, texture, item) in [
+        (&PORCINI_MUSHROOM, "porcini_mushroom", "porcini"),
+        (&CHANTERELLE_MUSHROOM, "chanterelle_mushroom", "chanterelle"),
+        (&TOADSTOOL_MUSHROOM, "toadstool_mushroom", "toadstool"),
+    ] {
+        r.block(block)
+            .sound_group("grass")
+            .shares_cell_with("#water")
+            .hardness(0.1)
+            .needs_below("")
+            .plant()
+            .texture(texture)
+            .drops(item, 1)
+            .tab(&crate::tabs::NATURAL);
+    }
     let top_uv = [0.1, 0.1, 15.9, 7.9];
     let bottom_uv = [0.1, 8.1, 15.9, 15.9];
     fn flip_v(uv: [f32; 4]) -> [f32; 4] {
@@ -877,6 +1570,7 @@ pub fn register(r: &mut Registry) {
         .tint_kind(&tints::GRASS)
         .tab(&crate::tabs::NATURAL)
         .not_solid()
+        .tag("dye_source/green")
         .hitbox([2.0, 0.0, 2.0], [14.0, 16.0, 14.0]);
     let shears = Cond::tool("#tools/shears");
     for (grass, chance) in
@@ -895,12 +1589,10 @@ pub fn register(r: &mut Registry) {
     // What may grow or stand where, from the common `dirt` and `sand` tags like modern vanilla:
     // a mod's sand tagged `sand` gets cactus and sugar cane, in the world and from players.
     r.tag("plant_soil", &["#dirt"]);
-    r.tag("dyes/red", &["rose"]);
-    r.tag("dyes/green", &["cactus"]);
     r.tag("torches", &["torch"]);
     r.tag("furnaces", &["furnace"]);
     r.tag("crafting_tables", &["crafting_table"]);
-    r.tag("cobblestone", &["cobblestone"]);
+    r.tag("cobblestone", &["cobbled_limestone"]);
     r.tag("plant_soil", &["farmland"]);
     r.tag("sugar_cane_soil", &["#dirt"]);
     r.tag("sugar_cane_soil", &["#sand"]);
