@@ -355,6 +355,11 @@ pub async fn bucket(t: T) -> R {
     // A one block hole: the source cannot spread, so it is still there to scoop.
     let water = add(f, [1, -1, 0]);
     t.set(water, "air").await?;
+    let full = item("base:water_bucket");
+    t.until("bucket and hole on the client", Duration::from_secs(5), |t| {
+        t.c().inventory_slot(0).item == full && t.c().block(water) == Some(0)
+    })
+    .await?;
     let ground = add(water, [0, -1, 0]);
     t.look_at(ground);
     t.frames(2).await?;
@@ -367,7 +372,7 @@ pub async fn bucket(t: T) -> R {
     t.look_at(water);
     t.frames(2).await?;
     t.press("core:use");
-    t.until("water scooped", Duration::from_secs(5), |t| t.c().inventory_slot(0).item == item("base:water_bucket"))
+    t.until("water scooped", Duration::from_secs(5), |t| t.c().inventory_slot(0).item == full)
         .await?;
     Ok(())
 }

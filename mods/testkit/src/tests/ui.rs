@@ -594,6 +594,9 @@ pub async fn mod_settings(t: T) -> R {
 pub async fn recipe_viewer(t: T) -> R {
     t.flat().await?;
     t.op("put me 0 iron_ingot 3").await?;
+    let iron = id("base:iron_ingot");
+    t.until("iron in the hotbar", Duration::from_secs(5), |t| t.c().inventory_slot(0).item == iron)
+        .await?;
     t.press("core:inventory");
     t.screen("core:menu").await?;
     let Some(Rect { x, y, w, h }) = t.c().ui_rect("slot:36") else { return Err("no hotbar slot".into()) };
@@ -652,7 +655,9 @@ pub async fn recipe_viewer(t: T) -> R {
     t.screen("core:menu").await?;
     // A kind laid out by its mod, with a fluid.
     t.op("put me 1 diamond 1").await?;
-    t.frames(3).await?;
+    let diamond = id("base:diamond");
+    t.until("diamond in the hotbar", Duration::from_secs(5), |t| t.c().inventory_slot(1).item == diamond)
+        .await?;
     let Some(Rect { x, y, w, h }) = t.c().ui_rect("slot:37") else { return Err("no hotbar slot".into()) };
     t.c().input_cursor(x + w / 2.0, y + h / 2.0);
     t.frames(3).await?;
