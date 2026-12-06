@@ -237,6 +237,19 @@ pub fn place_strata(g: &mut Gen) {
     }
 }
 
+fn lava_layers(key: (u32, u64, i32, i32, i32), read: impl FnOnce() -> u8) -> u8 {
+    thread_local! {
+        static CACHE: std::cell::RefCell<HashMap<(u32, u64, i32, i32, i32), u8>> = Default::default();
+    }
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= 1 << 16 {
+            cache.clear();
+        }
+        *cache.entry(key).or_insert_with(read)
+    })
+}
+
 fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
     if oy >= 11 + LAVA_BASALT || g.dimension() != OVERWORLD.id() {
         return Vec::new();
@@ -251,10 +264,18 @@ fn lava_near(g: &Gen, ox: i32, oy: i32, oz: i32) -> Vec<(i32, i32, i32)> {
             continue;
         }
         let level = band * 64 + 16 + ((h >> 8) % 32) as i32;
-        for wy in (level - 4).max(y_lo)..=(level - 1).min(y_hi).min(10) {
-            for z in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
-                for x in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
-                    if terrain.read([ox + x, wy, oz + z]) == lava {
+        let (bottom, top) = (level - 4, (level - 1).min(10));
+        if bottom > top || bottom > y_hi || top < y_lo {
+            continue;
+        }
+        for z in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
+            for x in (-LAVA_BASALT..16 + LAVA_BASALT).step_by(4) {
+                let (wx, wz) = (ox + x, oz + z);
+                let layers = lava_layers((g.dimension(), g.seed(), level, wx, wz), || {
+                    (bottom..=top).fold(0u8, |m, wy| m << 1 | (terrain.read([wx, wy, wz]) == lava) as u8)
+                });
+                for (k, wy) in (bottom..=top).rev().enumerate() {
+                    if layers >> k & 1 != 0 && (y_lo..=y_hi).contains(&wy) {
                         cells.push((x, wy - oy, z));
                     }
                 }
