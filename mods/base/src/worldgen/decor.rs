@@ -148,9 +148,15 @@ pub fn place_strata(g: &mut Gen) {
     }
     let seed = g.seed();
     let lime = LIMESTONE.id();
-    let base = column_layers((g.dimension(), seed, ox, oz), |i| {
-        layer(seed, ox + (i % 16) as i32, oz + (i / 16) as i32, cols[i].height, cols[i].biome)
-    });
+    let min_h = cols.iter().map(|c| c.height).min().unwrap_or(i32::MIN);
+    let deep = oy + 15 <= min_h.saturating_sub(COVER + MARBLE_BAND + 4);
+    let base = if deep {
+        [Layer { cut: 0, crust: lime, sx: 0, sz: 0, outcrop: false, exposed: false }; 256]
+    } else {
+        column_layers((g.dimension(), seed, ox, oz), |i| {
+            layer(seed, ox + (i % 16) as i32, oz + (i / 16) as i32, cols[i].height, cols[i].biome)
+        })
+    };
     let mut host = [0u32; 256];
     let mut plan = [Layer { cut: 0, crust: 0, sx: 0, sz: 0, outcrop: false, exposed: false }; 256];
     let mut seen = HashMap::new();
