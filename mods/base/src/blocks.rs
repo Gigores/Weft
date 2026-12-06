@@ -1076,6 +1076,11 @@ pub fn register(r: &mut Registry) {
             .tag("window")
             .tag(&format!("window/{wood}"))
             .tab(&crate::tabs::BUILDING);
+        glass_pane(r, Block::generated(format!("{}_window_pane", wood)))
+            .tag("window_pane")
+            .tag(&format!("window_pane/{wood}"))
+            .texture(&format!("{}_window_pane", wood))
+            .tab(&crate::tabs::BUILDING);
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);
