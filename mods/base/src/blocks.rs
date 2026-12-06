@@ -1611,7 +1611,7 @@ pub fn register(r: &mut Registry) {
 fn till_soil(u: &mut ItemUse) -> bool {
     let w = u.world();
     let Some((pos, _)) = u.target_block() else { return false };
-    if w.block(pos.above()) == 0 || !TILLABLE.on_block(w.block(pos)) || !w.set_block(pos, FARMLAND.id()) {
+    if w.block(pos.above()) != 0 || !TILLABLE.on_block(w.block(pos)) || !w.set_block(pos, FARMLAND.id()) {
         return false;
     }
     if !w.creative(u.entity()) {
