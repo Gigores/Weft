@@ -12,6 +12,7 @@ use base_api::tree_kind::*;
 const COVER: i32 = 32;
 const MARBLE_BAND: i32 = 12;
 const LAVA_BASALT: i32 = 16;
+const SANDY: (u64, i32, i32) = (0x5A4D, 300, fixed::ONE / 4);
 
 static ROCK: Tag = Tag::named("rock");
 
@@ -45,15 +46,19 @@ fn snows(biome: u32) -> bool {
     biome == SNOWY.id() || biome == SNOWY_PEAKS.id()
 }
 
-fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
+fn cut_at(seed: u64, x: i32, z: i32, biome: u32) -> i32 {
     let mut extra = climb(field(seed, fixed::salt::CLIMB, x, z, 2400));
     if uplift(biome) {
         extra = extra.max(climb(field(seed, fixed::salt::RIDGES, x, z, 2200)));
     }
+    (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra
+}
+
+fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
     let ocean = biome == OCEAN.id() && surface < SEA;
     Layer {
-        cut: (field(seed, fixed::salt::WORN, x, z, 640) / 280).clamp(-4, 4) + extra,
-        crust: crust(biome, surface),
+        cut: cut_at(seed, x, z, biome),
+        crust: crust(seed, x, z, biome, surface),
         sx: 0,
         sz: 0,
         outcrop: false,
@@ -61,10 +66,12 @@ fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
     }
 }
 
-fn crust(biome: u32, surface: i32) -> u32 {
+fn crust(seed: u64, x: i32, z: i32, biome: u32, surface: i32) -> u32 {
     if biome == OCEAN.id() && surface < SEA {
         BASALT.id()
     } else if !uplift(biome) && !snows(biome) && (biome == DESERT.id() || biome == BEACH.id()) {
+        SANDSTONE.id()
+    } else if field(seed, SANDY.0, x, z, SANDY.1) > SANDY.2 {
         SANDSTONE.id()
     } else {
         LIMESTONE.id()
@@ -72,7 +79,7 @@ fn crust(biome: u32, surface: i32) -> u32 {
 }
 
 pub(super) fn blocks_tree(seed: u64, x: i32, z: i32, surface: i32, biome: u32, diag_a: i32, diag_b: i32) -> bool {
-    steep(surface, diag_a, diag_b) && layer(seed, x, z, surface, biome).cut >= COVER - 8
+    steep(surface, diag_a, diag_b) && cut_at(seed, x, z, biome) >= COVER - 8
 }
 
 fn soil(block: u32) -> bool {
@@ -120,7 +127,7 @@ fn crust_at(g: &Gen, layer: &Layer, x: i32, z: i32, y: i32, surface: i32, seen: 
     let key = ((x + dx).div_euclid(4) * 4, (z + dz).div_euclid(4) * 4);
     *seen.entry(key).or_insert_with(|| {
         let col = g.column(key.0, key.1);
-        crust(col.biome, col.height)
+        crust(g.seed(), key.0, key.1, col.biome, col.height)
     })
 }
 
