@@ -5616,6 +5616,7 @@ pub mod action {
     /// `BlockChange`. Asked with `entity` the player (0 for `break_block` without one), `pos`,
     /// `state`, `item` the tool.
     pub const BREAK_BLOCK: &str = "core:break_block";
+    pub const HIT_BLOCK: &str = "core:hit_block";
     /// `BlockChange` (`item` the item used). Asked with `entity`, `pos`, `state` to be placed, `item`.
     pub const PLACE_BLOCK: &str = "core:place_block";
     /// `BlockChange` (`item` what it held). A right click on a block: `entity`, `pos`, `state`.

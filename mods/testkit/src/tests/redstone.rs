@@ -342,6 +342,8 @@ pub async fn redstone_piston(t: T) -> R {
         "the head out: the piston's own cell",
     );
     t.check(t.block(piston).await?.contains("power=on"), "the piston out");
+    t.set(add(f, [4, 0, z + 1]), "base:redstone_block").await?;
+    settle(&t).await?;
     t.set(switch, &lever(false)).await?;
     settle(&t).await?;
     t.check(
@@ -350,7 +352,7 @@ pub async fn redstone_piston(t: T) -> R {
             .contains("cobbled_limestone"),
         "a plain one leaves it",
     );
-    t.check(t.block(block).await?.contains("air"), "the head in");
+    t.check(t.block(block).await?.contains("air"), "power alongside the head does not hold it out");
 
     let z = -8;
     let (switch, block, moved) = (add(f, [2, 0, z]), add(f, [4, 0, z]), add(f, [5, 0, z]));

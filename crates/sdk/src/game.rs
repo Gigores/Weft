@@ -178,6 +178,7 @@ impl World {
     }
     /// `spawn` with what it starts with: `Spawn::new().velocity(v).yaw(1.57)`, and for an item
     /// entity its stack.
+    /// Position and explicit velocity are relative to this world's block space.
     pub fn spawn_with(&self, kind: impl Into<Id<EntityKind>>, pos: impl Into<Vec3>, how: &Spawn) -> u64 {
         let pos = pos.into();
         let desc = abi::SpawnEntityDesc { kind: kind.into().raw(), pos, ..how.desc };

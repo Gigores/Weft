@@ -419,13 +419,12 @@ impl Server {
                 let (face, hit) = landed_hit(turn, face, hit);
                 let mining = r.entities.get_mut(entity).and_then(|e| e.mining.take());
                 let rate = r.mining_rate_of(c, entity, frame, pos, part);
-                let progress = mining
-                    .filter(|m| m.frame == frame && m.pos == pos && m.part == part)
-                    .map_or(0.0, |m| m.progress);
+                let mining = mining.filter(|m| m.frame == frame && m.pos == pos && m.part == part);
+                let progress = mining.map_or(0.0, |m| m.progress);
                 // Done by what the server added up, with room for lag: the client's word is only
                 // that it is, and a modified one could say anything.
                 let too_soon = rate < 1.0 && progress + 2.0 * rate < 0.7;
-                if r.break_mined(c, entity, frame, pos, part, face, hit, too_soon) {
+                if r.break_mined(c, entity, frame, pos, part, face, hit, too_soon, mining.is_none()) {
                     self.players[pi].conn.send(request);
                 }
             }
@@ -1119,13 +1118,43 @@ impl Dim {
             self.stop_mining(entity);
             return false;
         }
-        let aimed = self.with_space(c, frame, |d, space_id, _| {
-            d.has_placed(space_id, pos, part)
+        let Some(e) = self.entities.get(entity) else { return false };
+        let eye = e.pos + DVec3::Y * e.eye(c);
+        let reach = self.block_reach(0, c, entity);
+        let aimed = self.with_space(c, frame, |d, space_id, place| {
+            d.mining_target(c, space_id, pos, part, place.to_local(eye), reach)
                 && d.as_placed(space_id, pos, part, |d| d.may_break(space_id, c, pos, part.state, held, entity))
-        });
+        }) == Some(true);
         let Some(e) = self.entities.get_mut(entity) else { return false };
-        e.mining = (aimed == Some(true)).then_some(super::entity::Mining { frame, pos, part, progress: 0.0 });
-        e.mining.is_some()
+        let already = e
+            .mining
+            .is_some_and(|m| m.frame == frame && m.pos == pos && m.part == part);
+        if !aimed || !already {
+            e.mining = aimed.then_some(super::entity::Mining { frame, pos, part, progress: 0.0 });
+        }
+        if aimed && !already {
+            self.emit_block_hit(c, frame, entity, pos, part, held);
+        }
+        aimed
+    }
+
+    fn mining_target(&self, c: &Content, frame: u64, pos: IVec3, part: Part, eye: DVec3, reach: f64) -> bool {
+        let eye = eye - pos.as_dvec3();
+        self.has_placed(frame, pos, part)
+            && c.states[part.state as usize].flags & weft_abi::block_flags::NOT_TARGETABLE == 0
+            && part
+                .bounds(c)
+                .any(|b| eye.distance_squared(eye.clamp(b.min, b.max)) <= (reach + 0.5).powi(2))
+    }
+
+    fn emit_block_hit(&mut self, c: &'static Content, frame: u64, player: u64, pos: IVec3, part: Part, item: u32) {
+        let (pos, part) = part.owner(pos);
+        self.emit_engine(
+            frame,
+            c,
+            abi::action::HIT_BLOCK,
+            &abi::BlockChange { player, pos: pos.to_array().into(), state: part.state, item },
+        );
     }
 
     pub fn stop_mining(&mut self, id: u64) {
@@ -1158,7 +1187,7 @@ impl Dim {
             let to = self.space_pose(m.frame).to_local(eye) - (m.pos.as_dvec3() + DVec3::splat(0.5));
             let axis = to.abs().max_position();
             let face = (axis * 2 + (to[axis] > 0.0) as usize) as u8;
-            self.break_mined(c, id, m.frame, m.pos, m.part, face, [0.5; 3], false);
+            self.break_mined(c, id, m.frame, m.pos, m.part, face, [0.5; 3], false, false);
         }
     }
 
@@ -1177,6 +1206,7 @@ impl Dim {
         face: u8,
         hit: [f32; 3],
         too_soon: bool,
+        unreported_hit: bool,
     ) -> bool {
         let Some(e) = self.entities.get(entity) else { return false };
         let (eye, sel, creative) = (e.pos + DVec3::Y * e.eye(c), e.selected, e.mode.has(crate::tag_bits::game_mode::INSTANT_BREAK));
@@ -1185,8 +1215,7 @@ impl Dim {
         let (reach, held) = (self.block_reach(0, c, entity), self.entities.held(entity));
         let mut refused = false;
         let worn = self.with_space(c, frame, |d, space_id, o| {
-            let valid =
-                d.has_placed(space_id, pos, part) && c.states[part.state as usize].flags & weft_abi::block_flags::NOT_TARGETABLE == 0;
+            let valid = d.mining_target(c, space_id, pos, part, o.to_local(eye), reach);
             let keeps = (creative && c.no_creative_break(held.item))
                 || no_break
                 || c.items
@@ -1196,14 +1225,11 @@ impl Dim {
                 .states
                 .get(part.state as usize)
                 .is_some_and(|s| s.hardness <= 0.0);
-            let local_eye = o.to_local(eye) - pos.as_dvec3();
-            let done = valid
-                && part
-                    .bounds(c)
-                    .any(|b| local_eye.distance_squared(local_eye.clamp(b.min, b.max)) <= (reach + 0.5).powi(2))
-                && !too_soon
-                && !recovering
-                && !keeps
+            let allowed = valid && !too_soon && !recovering && !keeps;
+            if allowed && unreported_hit {
+                d.emit_block_hit(c, space_id, entity, pos, part, held.item);
+            }
+            let done = allowed
                 && d.as_placed(space_id, pos, part, |d| d.break_piece(space_id, c, pos, part.state, face, hit, held, entity, !creative));
             if !done && d.get(space_id, pos).is_some() {
                 d.resend_cell(space_id, pos);

@@ -1698,6 +1698,7 @@ pub const ENGINE_EVENTS: &[(&str, &str, u32)] = {
     &[
         (abi::event::BLOCK_TICK, "[i32;3]", 12),
         (abi::action::BREAK_BLOCK, abi::BlockChange::SCHEMA, size_of::<abi::BlockChange>() as u32),
+        (abi::action::HIT_BLOCK, abi::BlockChange::SCHEMA, size_of::<abi::BlockChange>() as u32),
         (abi::action::PLACE_BLOCK, abi::BlockChange::SCHEMA, size_of::<abi::BlockChange>() as u32),
         (abi::action::DIE, abi::Death::SCHEMA, size_of::<abi::Death>() as u32),
         (abi::event::PLAYER_JOINED, abi::PlayerEvent::SCHEMA, size_of::<abi::PlayerEvent>() as u32),

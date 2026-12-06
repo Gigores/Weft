@@ -953,13 +953,14 @@ unsafe extern "C" fn entity_spawn(w: *mut abi::WorldCtx, desc: *const abi::Spawn
     }
     let (dim, space_id) = unsafe { (dim(w), space_id(w)) };
     let pos = crate::world::dvec(d.pos);
+    let frame = dim.space_pose(space_id);
     let inherited = if d.set & abi::spawn_set::INHERIT_VELOCITY != 0 { dim.world_velocity(d.owner) } else { DVec3::ZERO };
     // Items are their stack: nothing to spawn for an empty one.
     // How it starts, set before anyone is asked about it.
     let init = |e: &mut crate::server::entity::Entity| {
         use abi::spawn_set as s;
         if d.set & s::VELOCITY != 0 && crate::world::dvec(d.velocity).is_finite() {
-            e.vel = crate::world::dvec(d.velocity);
+            e.vel = frame.vector_to_world(crate::world::dvec(d.velocity));
         }
         e.vel += inherited;
         if d.set & s::YAW != 0 && d.yaw.is_finite() {

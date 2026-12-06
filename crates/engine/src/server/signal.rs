@@ -463,7 +463,13 @@ impl Signals {
     }
 
     fn read_here(&self, c: &Content, cubes: View, p: Site, dir: u8) -> Option<u8> {
+        let piston_front = self
+            .device_signal(c, p)
+            .filter(|s| s.kind == sk::PISTON)
+            .map(|s| DIRS[s.front as usize]);
         self.neighbors(p, dir)
+            // The extended model reaches into the next cell. Its head is not a signal input.
+            .filter(|n| piston_front.is_none_or(|front| (n.cell - p.cell).dot(front) <= 0))
             .try_fold(0, |most, n| Some(most.max(self.from_neighbor(c, cubes, n, dir)?)))
     }
 

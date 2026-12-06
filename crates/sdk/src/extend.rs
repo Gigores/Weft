@@ -379,9 +379,11 @@ impl World {
 
 /// The engine's actions (`abi::action`): what may be refused and what is told after, for each.
 pub mod actions {
-    use super::Action;
+    use super::{Action, Event};
     use crate::abi::{self, action as a};
     pub static BREAK_BLOCK: Action<abi::BlockChange> = Action::named(a::BREAK_BLOCK);
+    /// A mining swing on a block, including an instant break.
+    pub static HIT_BLOCK: Event<abi::BlockChange> = Event::named(a::HIT_BLOCK);
     pub static PLACE_BLOCK: Action<abi::BlockChange> = Action::named(a::PLACE_BLOCK);
     pub static USE_BLOCK: Action<abi::BlockChange> = Action::named(a::USE_BLOCK);
     /// Sent when using the item did something (`stack` as it was before): eating, emptying a
