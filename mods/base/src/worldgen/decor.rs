@@ -22,6 +22,7 @@ struct Layer {
     crust: u32,
     sx: i32,
     sz: i32,
+    marble: i32,
     outcrop: bool,
     exposed: bool,
 }
@@ -61,6 +62,10 @@ fn layer(seed: u64, x: i32, z: i32, surface: i32, biome: u32) -> Layer {
         crust: crust(seed, x, z, biome, surface),
         sx: 0,
         sz: 0,
+        marble: (MARBLE_BAND
+    + (field(seed, 0x4D415242, x, z, 320) - 800)
+        .clamp(-800, 900) * 8 / 900)
+    .clamp(4, 20),
         outcrop: false,
         exposed: ocean && field(seed, fixed::salt::SEABED, x, z, 700) > 400,
     }
@@ -107,7 +112,7 @@ fn under_soil(surface: i32, mut read: impl FnMut(i32) -> u32) -> i32 {
 
 fn stone_of(layer: &Layer, y: i32, surface: i32, crust: u32) -> u32 {
     let at = (surface - y) + layer.cut;
-    if at >= COVER + MARBLE_BAND {
+    if at >= COVER + layer.marble {
         return GRANITE.id();
     }
     if at >= COVER {
@@ -158,14 +163,14 @@ pub fn place_strata(g: &mut Gen) {
     let min_h = cols.iter().map(|c| c.height).min().unwrap_or(i32::MIN);
     let deep = oy + 15 <= min_h.saturating_sub(COVER + MARBLE_BAND + 4);
     let base = if deep {
-        [Layer { cut: 0, crust: lime, sx: 0, sz: 0, outcrop: false, exposed: false }; 256]
+        [Layer { cut: 0, crust: lime, sx: 0, sz: 0, marble: MARBLE_BAND, outcrop: false, exposed: false }; 256]
     } else {
         column_layers((g.dimension(), seed, ox, oz), |i| {
             layer(seed, ox + (i % 16) as i32, oz + (i / 16) as i32, cols[i].height, cols[i].biome)
         })
     };
     let mut host = [0u32; 256];
-    let mut plan = [Layer { cut: 0, crust: 0, sx: 0, sz: 0, outcrop: false, exposed: false }; 256];
+    let mut plan = [Layer { cut: 0, crust: 0, sx: 0, sz: 0, marble: MARBLE_BAND, outcrop: false, exposed: false }; 256];
     let mut seen = HashMap::new();
     let mut along = [0u32; 4096];
     for z in 0..16usize {
