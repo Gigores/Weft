@@ -305,6 +305,13 @@ fn basalt_shell(blocks: &mut [u32; 4096], lava: &[(i32, i32, i32)]) {
                     continue;
                 }
                 let w = rest.isqrt();
+                for x in (lx - w).max(0)..=(lx + w).min(15) {
+                    let b = ((y * 16 + z) * 16 + x) as usize;
+                    if blocks[b] != basalt && stone_block(blocks[b]) {
+                        blocks[b] = basalt;
+                    }
+                }
+                let w = rest.isqrt();
                 let (lo, hi) = ((lx - w).max(0), (lx + w).min(15));
                 if lo > hi {
                     continue;

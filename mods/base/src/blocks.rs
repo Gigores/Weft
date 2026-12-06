@@ -14,6 +14,7 @@ static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
 static FENCES: Tag = Tag::named("fence");
 static WALLS: Tag = Tag::named("wall");
 static BOARDS: Tag = Tag::named("board");
+static GLASS_PANES: Tag = Tag::named("glass_pane");
 static SEAT_ENTITY: EntityKind = EntityKind::named("seat");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 
@@ -254,7 +255,50 @@ fn glass<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
         .cull_same()
         .hardness(0.3)
         .drops_nothing()
-        .tab(&crate::tabs::BUILDING)
+}
+fn full_block_face(state: u32) -> bool {
+    block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state) && !BOARDS.on_block(state)
+}
+
+fn pane_connects(state: u32) -> bool {
+    GLASS_PANES.on_block(state) || full_block_face(state)
+}
+
+fn glass_pane<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
+    let mut b = glass(r, block).tag("glass_pane").tag(NON_FULL_BLOCK.name());
+    for d in Facings::HORIZONTAL.dirs() {
+        b = b.prop(d.name(), ["false", "true"]);
+    }
+    b = b
+        .states(|p, s| {
+            let connected = |d: Dir| p.is(d.name(), "true");
+            let mut post = [("", UV_FROM_BOX); 6];
+            for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
+                post[d.face() as usize] = ("", UV_NO_FACE);
+            }
+            let mut s = s
+                .model_box_faces([7.0, 0.0, 7.0], [9.0, 16.0, 9.0], post)
+                .hitbox([7.0, 0.0, 7.0], [9.0, 16.0, 9.0]);
+
+            for d in Facings::HORIZONTAL.dirs().filter(|&d| connected(d)) {
+                let (min, max) = match d {
+                    Dir::North => ([7.0, 0.0, 0.0], [9.0, 16.0, 7.0]),
+                    Dir::South => ([7.0, 0.0, 9.0], [9.0, 16.0, 16.0]),
+                    Dir::West  => ([0.0, 0.0, 7.0], [7.0, 16.0, 9.0]),
+                    Dir::East  => ([9.0, 0.0, 7.0], [16.0, 16.0, 9.0]),
+                    _ => unreachable!(),
+                };
+                // The face toward the post is inside the union: don't draw it.
+                let mut faces = [("", UV_FROM_BOX); 6];
+                faces[d.opposite().face() as usize] = ("", UV_NO_FACE);
+                s = s.model_box_faces(min, max, faces).hitbox(min, max);
+            }
+            s
+        });
+    for d in Facings::HORIZONTAL.dirs() {
+        b = b.derived(d.name(), move |n| if pane_connects(n.at(d)) { "true" } else { "false" });
+    }
+    b
 }
 
 fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
@@ -1030,7 +1074,13 @@ pub fn register(r: &mut Registry) {
         fence(r, fence_block, wood);
         glass(r, window)
             .tag("window")
-            .tag(&format!("window/{wood}"));
+            .tag(&format!("window/{wood}"))
+            .tab(&crate::tabs::BUILDING);
+        glass_pane(r, Block::generated(format!("{}_window_pane", wood)))
+            .tag("window_pane")
+            .tag(&format!("window_pane/{wood}"))
+            .texture(&format!("{}_window_pane", wood))
+            .tab(&crate::tabs::BUILDING);
     }
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);
@@ -1247,19 +1297,28 @@ pub fn register(r: &mut Registry) {
         .drops("dirt", 1)
         .tab(&crate::tabs::NATURAL);
 
-    glass(r, &GLASS).tag("glass");
+    glass(r, &GLASS)
+        .tag("glass")
+        .tab(&crate::tabs::BUILDING);
+    glass_pane(r, &GLASS_PANE)
+        .tag("glass_pane")
+        .texture("glass_pane")
+        .tab(&crate::tabs::BUILDING);
     // Every color of glass and wool is one white picture tinted: a color more is a line here.
-    for &(name, glass, wool, filter) in COLORS {
-        r.block(Block::generated(format!("{name}_stained_glass")))
-            .signal_blocker()
-            .sound_group("glass")
-            .tag("glass")
+    for &(name, glass_color, wool, filter) in COLORS {
+        glass(r, Block::generated(format!("{name}_stained_glass")))
             .tag(&format!("stained_glass/{name}"))
             .texture("stained_glass")
-            .tint(glass)
             .translucent()
+            .tint(glass_color)
             .light_filter(filter[0], filter[1], filter[2])
-            .hardness(0.3)
+            .tab(&crate::tabs::COLORED);
+        glass_pane(r, Block::generated(format!("{name}_stained_glass_pane")))
+            .tag(&format!("stained_glass_pane/{name}"))
+            .texture("stained_glass_pane")
+            .translucent()
+            .tint(glass_color)
+            .light_filter(filter[0], filter[1], filter[2])
             .tab(&crate::tabs::COLORED);
         r.block(Block::generated(format!("{name}_wool")))
             .sound_group("cloth")
@@ -1277,9 +1336,9 @@ pub fn register(r: &mut Registry) {
             .tag(&format!("led/{name}"))
             .signal_sink()
             .prop("power", ["off", "on"])
-            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass) } else { s.texture("lamp_white_off").tint(glass) })
+            .states(move |p, s| if p.is("power", "on") { s.texture("lamp_white").tint(glass_color) } else { s.texture("lamp_white_off").tint(glass_color) })
             .texture(&format!("lamp_white"))
-            .tint(glass)
+            .tint(glass_color)
             .hardness(0.3)
             .tab(&crate::tabs::COLORED);
         drop(lamp);
