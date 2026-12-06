@@ -210,6 +210,22 @@ async fn water_flow(t: T, s: [i32; 3]) -> R {
     ] {
         t.check_eq(t.block(add(s, d)).await?, want.into(), &format!("water at {d:?}"));
     }
+    let carrier_at = add(s, [-12, 0, 0]);
+    let carrier = t
+        .op(&format!("spawn testmod:display_carrier {}", at(carrier_at)))
+        .await?;
+    t.op(&format!("put {carrier} 0 stick 1")).await?;
+    let item: u64 = t
+        .op(&format!("drop_stack {carrier} 0 {}", at(add(s, [1, 0, 0]))))
+        .await?
+        .parse()
+        .map_err(|e| format!("dropped item: {e}"))?;
+    t.until("water carries a dropped item downstream", Duration::from_secs(8), |t| {
+        t.c()
+            .entity(item)
+            .is_some_and(|e| e.pos.x > f64::from(s[0]) + 4.0)
+    })
+    .await?;
     Ok(())
 }
 
@@ -317,6 +333,17 @@ async fn pathfinding(t: T, o: [i32; 3]) -> R {
         t.check(d < 1.5, format!("{width} x {height} body walked through a fitting gap ({:.1} {:.1}, {d:.1} from target)", p[0], p[2]));
         t.op(&format!("remove {id}")).await?;
     }
+    let from = add(o, [11, 0, 9]);
+    let id = spawn(&t, "testmod:idol", from).await?;
+    let [x, y, z] = pos_of(&t, id).await?;
+    let (to_x, to_z) = (x + 0.42, z - 0.33);
+    t.op(&format!("navigate_exact {id} {to_x} {y} {to_z} 0.15"))
+        .await?;
+    t.secs(2.5).await?;
+    let [x, _, z] = pos_of(&t, id).await?;
+    let distance = (x - to_x).hypot(z - to_z);
+    t.check(distance < 0.11, format!("the slow diagonal reaches a fractional target ({distance:.3} blocks away)"));
+    t.op(&format!("remove {id}")).await?;
     Ok(())
 }
 

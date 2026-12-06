@@ -7,6 +7,14 @@ impl Server {
         let mining_now = self.mining_now();
         let settled: Vec<Vec<IVec3>> = self.dims.iter_mut().map(|d| d.take_settled()).collect();
         let moved = self.collect_moves(c);
+        let open_blocks: FxHashSet<u64> = self
+            .players
+            .iter()
+            .filter_map(|p| match p.menu.as_ref()?.on?.at {
+                holder::At::Block(id) => Some(id),
+                _ => None,
+            })
+            .collect();
 
         let mut unsent = 0u64;
         for pi in 0..self.players.len() {
@@ -31,9 +39,10 @@ impl Server {
             let viewer = dim
                 .entity(p.entity)
                 .map_or((DVec3::ZERO, GameMode::SURVIVAL), |e| (e.pos, e.mode));
-            send_entities(c, p, dim, &moved[d], *tick, view.radius, viewer);
+            send_entities(c, p, dim, &moved[d], *tick, view.radius, viewer, &open_blocks);
             send_own_state(c, p, dim);
-            let shapes = gizmos_for(p, dim, *tick, viewer.0);
+            let mut shapes = gizmos_for(p, dim, *tick, viewer.0);
+            super::mob_gizmos::collect(c, p, dim, *tick, viewer.0, &mut shapes);
             if !shapes.is_empty() {
                 p.conn.send(ToClient::Gizmos(shapes));
             }
@@ -71,12 +80,7 @@ impl Server {
                 r.publish_spaces();
                 r.mirror_fields(c);
                 r.entities.find_changes(&c.game.synced_comps);
-                for e in r
-                    .entities
-                    .list
-                    .iter_mut()
-                    .filter(|e| !e.removed && e.anchor.is_none())
-                {
+                for e in r.entities.list.iter_mut().filter(|e| !e.removed) {
                     let now = crate::net::Move {
                         id: e.id,
                         pos: e.pos,
@@ -86,7 +90,8 @@ impl Server {
                         strode: e.strode,
                         stride: e.stride,
                         pose: e.pose,
-                        sprinting: e.sprinting,
+                        flags: (if e.sprinting { crate::net::move_flags::SPRINTING } else { 0 })
+                            | (if e.mode.has(crate::tag_bits::game_mode::HIDDEN) { crate::net::move_flags::HIDDEN_MODE } else { 0 }),
                         frame: e.frame.unwrap_or(0),
                         rotation: e.wire_rotation(),
                     };
@@ -102,7 +107,7 @@ impl Server {
                                 || s.strode != now.strode
                                 || s.stride != now.stride
                                 || s.pose != now.pose
-                                || s.sprinting != now.sprinting
+                                || s.flags != now.flags
                                 || s.frame != now.frame
                         })
                     {
@@ -139,13 +144,18 @@ impl Server {
                 r.entities.told.clear();
                 r.entities.dirty_comp.clear();
                 r.gizmos.clear();
-                // Block entity inventory changes must reach the save.
+                // Block inventory changes must reach the save.
                 let anchored: Vec<IVec3> = r
                     .entities
-                    .list
+                    .dirty_inv
                     .iter()
-                    .filter(|e| e.anchor.is_some() && r.entities.dirty_inv.contains(&e.id))
-                    .map(|e| cube_of(e.pos.floor().as_ivec3()))
+                    .filter_map(|id| {
+                        r.entities
+                            .blocks
+                            .get(id)
+                            .filter(|block| block.frame == 0)
+                            .map(|block| cube_of(block.cell))
+                    })
                     .collect();
                 r.space.modified.extend(anchored);
                 r.entities.dirty_inv.clear();
@@ -238,6 +248,7 @@ fn send_entities(
     tick: u64,
     radius: i32,
     (me, me_mode): (DVec3, GameMode),
+    open_blocks: &FxHashSet<u64>,
 ) {
     let range2 = ((radius * 16) as f64).powi(2);
     let mount = dim
@@ -256,7 +267,7 @@ fn send_entities(
             .entities
             .list
             .iter()
-            .filter(|e| e.seen(c) && e.id != p.entity && (!e.player || e.alive()))
+            .filter(|e| e.in_world() && e.id != p.entity && (!e.player || e.alive()))
             .filter(shown)
         {
             if !p.known.contains(&e.id)
@@ -289,6 +300,7 @@ fn send_entities(
                     id: e.id,
                     kind: e.kind,
                     has_space: reg.bodies.contains_key(&e.id),
+                    hidden_mode: hidden(e.mode),
                     pos: e.pos,
                     yaw: e.yaw,
                     pitch: e.pitch,
@@ -411,7 +423,7 @@ fn send_entities(
         }
     }
     if !shared.is_empty() {
-        p.conn.send(ToClient::EntityComponents(shared));
+        p.conn.send(ToClient::SharedComponents(shared));
     }
     let moves: Vec<crate::net::Move> = moved
         .iter()
@@ -420,7 +432,83 @@ fn send_entities(
         .collect();
     // Every tick, moving or not: clients show what they see by its timeline, clips included.
     p.conn.send(ToClient::Moves { tick, moves });
+    send_block_views(c, p, dim, &visible, me, range2, open_blocks);
     p.known = visible;
+}
+
+fn send_block_views(
+    c: &Content,
+    p: &mut Player,
+    dim: &DimSet,
+    bodies: &FxHashSet<u64>,
+    eye: DVec3,
+    range2: f64,
+    open_blocks: &FxHashSet<u64>,
+) {
+    let mut changed = Vec::new();
+    let mut shared = Vec::new();
+    let sign_text = c.components.id(weft_abi::comp::SIGN_TEXT);
+    for reg in &dim.regions {
+        let data = &reg.entities;
+        for &id in &data.public_blocks {
+            let block = data.blocks[&id];
+            if block.frame != 0 && !bodies.contains(&block.frame) {
+                continue;
+            }
+            let local = block.center();
+            let def = &c.game.block_data[&block.kind];
+            let animation = def.animation.as_ref();
+            let streamed_model = animation.is_some() && (block.frame != 0 || p.sent.contains(&cube_of(block.cell)));
+            if !streamed_model
+                && reg
+                    .space_pose(block.frame)
+                    .to_world(local)
+                    .distance_squared(eye)
+                    > range2
+            {
+                continue;
+            }
+            let sign = sign_text.is_some_and(|id| def.watched.contains(&id));
+            let view = crate::net::BlockView {
+                id,
+                frame: block.frame,
+                local,
+                animation_state: (animation.is_some() || sign)
+                    .then(|| reg.block_part(id, c).map(|(_, part)| part.state))
+                    .flatten(),
+                menu_open: animation.is_some_and(|a| a.menu) && open_blocks.contains(&id),
+            };
+            let old = p
+                .known_blocks
+                .insert(id, (view, true))
+                .map(|(view, _)| view);
+            if old != Some(view) {
+                changed.push(view);
+            }
+            for &comp in &def.watched {
+                if old.is_none() || data.dirty_comp.contains(&(id, comp)) {
+                    if let Some(value) = data.comps.get(&(id, comp)) {
+                        shared.push((id, comp, value.to_vec()));
+                    }
+                }
+            }
+        }
+    }
+    let mut removed = Vec::new();
+    p.known_blocks.retain(|&id, (_, seen)| {
+        let visible = std::mem::take(seen);
+        if !visible {
+            removed.push(id);
+        }
+        visible
+    });
+    if !changed.is_empty() || !removed.is_empty() {
+        p.conn
+            .send(ToClient::BlockViews { dim: p.dim, changed, removed });
+    }
+    if !shared.is_empty() {
+        p.conn.send(ToClient::SharedComponents(shared));
+    }
 }
 
 /// What only the player itself hears: pushes, movement numbers, inventory, components, its menu.
@@ -479,14 +567,13 @@ fn send_own_state(c: &'static Content, p: &mut Player, dim: &mut DimSet) {
             })
             .collect();
         if !comps.is_empty() {
-            p.conn.send(ToClient::EntityComponents(comps));
+            p.conn.send(ToClient::SharedComponents(comps));
         }
         let (slots, cursor) = menu::changes(m, reg, c, p.entity);
-        if !slots.is_empty() {
-            p.conn.send(ToClient::MenuSlots(slots));
-        }
-        if let Some(message) = cursor {
-            p.conn.send(message);
+        if !slots.is_empty() || cursor.is_some() || m.sent_sequence != m.click_sequence {
+            m.sent_sequence = m.click_sequence;
+            p.conn
+                .send(ToClient::MenuUpdate { window: p.window, through: m.click_sequence, slots, cursor });
         }
     }
 }

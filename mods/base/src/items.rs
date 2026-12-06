@@ -17,14 +17,16 @@ struct Material {
     speed: f32,
     durability: u32,
     damage: f32,
+    is_metal: bool,
 }
 
-const MATERIALS: [Material; 5] = [
-    Material { name: "wood", level: tool_tier::WOOD, speed: 2.0, durability: 59, damage: 0.0 },
-    Material { name: "stone", level: tool_tier::STONE, speed: 4.0, durability: 131, damage: 1.0 },
-    Material { name: "iron", level: tool_tier::IRON, speed: 6.0, durability: 250, damage: 2.0 },
-    Material { name: "gold", level: tool_tier::WOOD, speed: 12.0, durability: 32, damage: 0.0 },
-    Material { name: "diamond", level: tool_tier::DIAMOND, speed: 8.0, durability: 1561, damage: 3.0 },
+const MATERIALS: [Material; 6] = [
+    Material { name: "wood", level: tool_tier::WOOD, speed: 2.0, durability: 59, damage: 0.0, is_metal: false },
+    Material { name: "stone", level: tool_tier::STONE, speed: 4.0, durability: 131, damage: 1.0, is_metal: false },
+    Material { name: "copper", level: tool_tier::STONE, speed: 5.0, durability: 190, damage: 1.0, is_metal: true },
+    Material { name: "iron", level: tool_tier::IRON, speed: 6.0, durability: 250, damage: 2.0, is_metal: true },
+    Material { name: "gold", level: tool_tier::WOOD, speed: 12.0, durability: 32, damage: 0.0, is_metal: true },
+    Material { name: "diamond", level: tool_tier::DIAMOND, speed: 8.0, durability: 1561, damage: 3.0, is_metal: true }, // dont ask
 ];
 
 pub fn register(r: &mut Registry) {
@@ -53,6 +55,10 @@ pub fn register(r: &mut Registry) {
         .tag("ingots/iron")
         .tag("materials/iron")
         .tab(&crate::tabs::INGREDIENTS);
+    r.item(&COPPER_INGOT)
+        .tag("ingots/copper")
+        .tag("materials/copper")
+        .tab(&crate::tabs::INGREDIENTS);
     r.item(&GOLD_INGOT)
         .tag("ingots/gold")
         .tag("materials/gold")
@@ -60,6 +66,9 @@ pub fn register(r: &mut Registry) {
     // Metal ores drop raw pieces (like modern versions) that smelt into ingots.
     r.item(Item::generated("raw_iron".into()))
         .tag("raw_ores/iron")
+        .tab(&crate::tabs::INGREDIENTS);
+    r.item(&RAW_COPPER)
+        .tag("raw_ores/copper")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(Item::generated("raw_gold".into()))
         .tag("raw_ores/gold")
@@ -175,7 +184,7 @@ pub fn register(r: &mut Registry) {
     for m in &MATERIALS {
         // `.tool(kind)` tags it `tools/<kind>`; `<kind>s/<material>` picks its recipe.
         let tool = |r: &mut Registry, kind: &str, damage: f32, speed: f32| {
-            if kind == "shears" && m.level < tool_tier::IRON && m.name != "gold" {
+            if kind == "shears" && !m.is_metal {
                 return;
             }
             let b = r

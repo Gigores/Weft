@@ -153,7 +153,8 @@ pub fn register(r: &mut Registry) {
     r.entity_effect(&LIT).unseen().light_rgb(0, 15, 0);
     r.block(&PEDESTAL)
         .texture("varied")
-        .entity(|e| e.inventory(1).shown_slots(&[0]))
+        .inventory(1)
+        .shown_slots(&[0])
         .no_item();
     r.storage(&STASH, 54);
     // What an edit sets wins, the rest stays; the testmod ones load after or before this mod
@@ -396,10 +397,15 @@ fn owner(w: &World, cmd: &Command) -> Result<u64, String> {
         return Ok(cmd.player());
     }
     let p = pos(cmd, "at")?;
-    match w.block_entity(p) {
-        0 => Err(format!("no block entity at {p:?} ({})", block_name(w.block(p)))),
+    match w.block_instance(p) {
+        0 => Err(format!("no block data at {p:?} ({})", block_name(w.block(p)))),
         id => Ok(id),
     }
+}
+
+fn inventory_owner(w: &World, cmd: &Command) -> Result<Holder, String> {
+    let id = owner(w, cmd)?;
+    Ok(if cmd.pos("at").is_some() || w.entity(id).is_none() { Holder::block_id(id) } else { Holder::entity(id) })
 }
 
 /// An item by name, base's when no namespace is given (lists inside one argument).
@@ -452,14 +458,18 @@ type Run = fn(&World, &Command, u64, [i32; 3]) -> Result<String, String>;
 /// parses positions (`~dx`), block, item and entity names, and the answer goes back to the test
 /// that ran it (`Client::run_command`), as `ok ..` or `err ..`.
 const OPS: &[(&str, &str, Run)] = &[
+    ("game_time", "", |w, _, _, _| Ok(w.game_time().to_string())),
     ("last_said", "", |_, _, _, _| Ok(LAST_SAID.lock().unwrap().clone())),
     // Every change in a box for some ticks; `traced` gives what it saw.
     ("traced", "", |_, _, _, _| {
-        Ok(TRACE
-            .lock()
-            .unwrap()
-            .take()
-            .map_or(String::new(), |t| t.lines.join("\n")))
+        let mut trace = TRACE.lock().unwrap();
+        if trace.as_ref().is_some_and(|t| t.left > 0) {
+            Ok("pending".to_owned())
+        } else {
+            Ok(trace
+                .take()
+                .map_or_else(String::new, |t| t.lines.join("\n")))
+        }
     }),
     ("trace", "<a:pos> <b:pos> <ticks:int>", |w, cmd, _, _| {
         let (a, b) = (pos(cmd, "a")?, pos(cmd, "b")?);
@@ -579,6 +589,42 @@ const OPS: &[(&str, &str, Run)] = &[
         if missed > 0 { Err(format!("{missed} blocks not loaded")) } else { Ok(volume.to_string()) }
     }),
     ("get", "<pos:pos>", |w, cmd, _, _| Ok(block_name(w.block(pos(cmd, "pos")?)).to_string())),
+    ("brain", "<id:int> <rule:word>", |w, cmd, _, _| {
+        let id = int::<u64>(cmd, "id")?;
+        Ok(w.brain_action(id, word(cmd, "rule")?)
+            .map_or_else(|| "idle".to_owned(), |action| format!("{} {}", action.target(), action.priority())))
+    }),
+    ("route", "<id:int> <to:pos> <medium:word> [cost:float]", |w, cmd, _, _| {
+        let id = int::<u64>(cmd, "id")?;
+        let p = pos(cmd, "to")?;
+        let options = if word(cmd, "medium")? == "swim" {
+            ai::Navigation::swimming()
+        } else {
+            static GRASS: Block = Block::named("base:short_grass");
+            ai::Navigation::walking().block_cost(&GRASS, cmd.float("cost").unwrap_or(1.0) as f32)
+        };
+        let target = [f64::from(p[0]) + 0.5, f64::from(p[1]) + 0.25, f64::from(p[2]) + 0.5];
+        Ok(w.navigate_with(id, target, 1.0, &options).to_string())
+    }),
+    ("sense_probe", "<id:int> <offset:float>", |w, cmd, _, _| {
+        let id = int::<u64>(cmd, "id")?;
+        let source = w.entity(id).ok_or("no sensing entity")?;
+        let offset = cmd.float("offset").ok_or("missing offset")?;
+        let vision = ai::Vision { blind_near: 0.6, ..ai::Vision::new(8.0, 100.0, 70.0) };
+        let visible = vision.sees(w, &source, source.eye().offset(0.0, 0.0, offset));
+        let clears = w.block_path_clear(id, source.pos.offset(0.0, 0.0, offset));
+        Ok(format!("{visible} {clears}"))
+    }),
+    ("brain_edit", "<id:int> <rule:word> <edit:word>", |w, cmd, _, _| {
+        let id = int::<u64>(cmd, "id")?;
+        let rule = word(cmd, "rule")?;
+        let edited = match word(cmd, "edit")? {
+            "disable" => w.enable_brain_rule(id, rule, false),
+            "enable" => w.enable_brain_rule(id, rule, true),
+            kind => w.install_brain_rule(id, EntityKind::generated(kind.to_string()), rule),
+        };
+        Ok(edited.to_string())
+    }),
     ("count", "<from:pos> <to:pos> <block:block>", |w, cmd, _, _| {
         // How many of a block lie in a box.
         let (a, b, want) = (pos(cmd, "from")?, pos(cmd, "to")?, block_of(id(cmd, "block")?));
@@ -641,7 +687,9 @@ const OPS: &[(&str, &str, Run)] = &[
         Ok(String::new())
     }),
     ("group", "@owner <name:word>", |w, cmd, _, _| {
-        let g = w.inventory(owner(w, cmd)?).group(word(cmd, "name")?);
+        let g = w
+            .inventory(inventory_owner(w, cmd)?)
+            .group(word(cmd, "name")?);
         Ok(format!("{} {}", g.len(), (0..g.len()).filter(|&i| !g.get(i).is_empty()).count()))
     }),
     ("sblock", "<id:int> <pos:pos> [block:block]", |w, cmd, _, _| {
@@ -677,16 +725,39 @@ const OPS: &[(&str, &str, Run)] = &[
         w.skip_ticks(int(cmd, "ticks")?);
         Ok(String::new())
     }),
-    ("slot", "@owner <index:int>", |w, cmd, _, _| Ok(stack_text(w.inventory(owner(w, cmd)?).get(int(cmd, "index")?)))),
+    ("block_instance", "<pos:pos> [body:int]", |w, cmd, _, _| {
+        let local = w
+            .in_space(int(cmd, "body").unwrap_or(0))
+            .ok_or("space missing")?;
+        let id = local.block_instance(pos(cmd, "pos")?);
+        Ok(id.to_string())
+    }),
+    ("block_pos", "<id:int> [body:int]", |w, cmd, _, _| {
+        let local = w
+            .in_space(int(cmd, "body").unwrap_or(0))
+            .ok_or("space missing")?;
+        let cell = local
+            .block_location(int(cmd, "id")?)
+            .ok_or("block instance missing")?;
+        let p = local
+            .point_in(0, cell.center())
+            .ok_or("world space missing")?;
+        Ok(format!("{} {} {}", p.x, p.y, p.z))
+    }),
+    ("slot", "@owner <index:int>", |w, cmd, _, _| {
+        Ok(stack_text(
+            w.inventory(inventory_owner(w, cmd)?)
+                .get(int(cmd, "index")?),
+        ))
+    }),
     ("put", "@owner <index:int> <item:item> [count:int]", |w, cmd, _, _| {
-        let o = owner(w, cmd)?;
-        w.inventory(o)
+        w.inventory(inventory_owner(w, cmd)?)
             .set(int(cmd, "index")?, ItemStack::new(id(cmd, "item")?, int(cmd, "count").unwrap_or(1)));
         Ok(String::new())
     }),
     ("display_data", "@owner <index:int> <phase:int> <counter:int> <secret:int>", |w, cmd, _, _| {
         let entity = owner(w, cmd)?;
-        let (inv, index) = (w.inventory(entity), int(cmd, "index")?);
+        let (inv, index) = (w.inventory(inventory_owner(w, cmd)?), int(cmd, "index")?);
         let secret = int(cmd, "secret")?;
         let phase = int(cmd, "phase")?;
         let inner = Item::named("base:stick")
@@ -710,7 +781,7 @@ const OPS: &[(&str, &str, Run)] = &[
     }),
     ("stack_light", "@owner <index:int> <r:int> <g:int> <b:int>", |w, cmd, _, _| {
         let entity = owner(w, cmd)?;
-        let (inv, index) = (w.inventory(entity), int(cmd, "index")?);
+        let (inv, index) = (w.inventory(inventory_owner(w, cmd)?), int(cmd, "index")?);
         inv.set(
             index,
             inv.get(index)
@@ -719,30 +790,32 @@ const OPS: &[(&str, &str, Run)] = &[
         Ok(entity.to_string())
     }),
     ("drop_stack", "@owner <index:int> <pos:pos>", |w, cmd, _, _| {
-        let stack = w.inventory(owner(w, cmd)?).get(int(cmd, "index")?);
+        let stack = w
+            .inventory(inventory_owner(w, cmd)?)
+            .get(int(cmd, "index")?);
         let p = pos(cmd, "pos")?;
         Ok(w.spawn_item([p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5], stack)
             .to_string())
     }),
     ("wear", "@owner <index:int> <amount:int>", |w, cmd, _, _| {
-        let (inv, i) = (w.inventory(owner(w, cmd)?), int(cmd, "index")?);
+        let (inv, i) = (w.inventory(inventory_owner(w, cmd)?), int(cmd, "index")?);
         inv.set(i, inv.get(i).with_wear(int(cmd, "amount")?));
         Ok(String::new())
     }),
     ("insert", "<pos:pos> <item:item> [count:int]", |w, cmd, _, _| {
         let p = pos(cmd, "pos")?;
-        let o = match w.block_entity(p) {
-            0 => return Err(format!("no block entity at {p:?} ({})", block_name(w.block(p)))),
+        let o = match w.block_instance(p) {
+            0 => return Err(format!("no block data at {p:?} ({})", block_name(w.block(p)))),
             id => id,
         };
         let count: u32 = int(cmd, "count").unwrap_or(1);
         let left = w
-            .inventory(o)
+            .inventory(Holder::block_id(o))
             .insert(ItemStack::new(id(cmd, "item")?, count));
         Ok((count - left.count).to_string())
     }),
     ("inv", "@owner", |w, cmd, _, _| {
-        let inv = w.inventory(owner(w, cmd)?);
+        let inv = w.inventory(inventory_owner(w, cmd)?);
         let parts: Vec<String> = (0..inv.len())
             .map(|i| (i, inv.get(i)))
             .filter(|(_, s)| !s.is_empty())
@@ -750,9 +823,12 @@ const OPS: &[(&str, &str, Run)] = &[
             .collect();
         Ok(parts.join(" "))
     }),
-    ("spawn", "<kind:entity> <pos:pos>", |w, cmd, _, _| {
+    ("spawn", "<kind:entity> <pos:pos> [yaw:float]", |w, cmd, _, _| {
         let p = pos(cmd, "pos")?;
-        Ok(w.spawn(id(cmd, "kind")?, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5])
+        let how = cmd
+            .float("yaw")
+            .map_or_else(Spawn::new, |yaw| Spawn::new().yaw(yaw as f32));
+        Ok(w.spawn_with(id(cmd, "kind")?, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5], &how)
             .to_string())
     }),
     // `VALUE` from 1 and the answer to `MAY`.
@@ -949,9 +1025,18 @@ const OPS: &[(&str, &str, Run)] = &[
         w.teleport(rider, None, [e.pos.x, e.pos.y + cmd.float("h").unwrap_or(0.0) + 0.05, e.pos.z]);
         Ok(String::new())
     }),
-    ("navigate", "@owner <to:pos>", |w, cmd, _, _| {
+    ("navigate", "@owner <to:pos> [frame:int]", |w, cmd, _, _| {
         let p = pos(cmd, "to")?;
-        Ok((w.navigate(owner(w, cmd)?, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5], 1.0) as u32).to_string())
+        let id = owner(w, cmd)?;
+        let frame = cmd.int("frame").unwrap_or(0) as u64;
+        let space = w.in_space(frame).ok_or("navigation space not loaded")?;
+        Ok((space.navigate(id, [p[0] as f64 + 0.5, p[1] as f64, p[2] as f64 + 0.5], 1.0) as u32).to_string())
+    }),
+    ("navigate_exact", "@owner <x:float> <y:float> <z:float> <speed:float>", |w, cmd, _, _| {
+        let id = owner(w, cmd)?;
+        let number = |name| cmd.float(name).ok_or("missing navigation coordinate");
+        let target = [number("x")?, number("y")?, number("z")?];
+        Ok((w.navigate(id, target, number("speed")? as f32) as u32).to_string())
     }),
     ("structure", "<name:word> <r:int>", |w, cmd, _, me| {
         Ok(w.structure_near(word(cmd, "name")?, me, int(cmd, "r")?)
@@ -1097,7 +1182,7 @@ const OPS: &[(&str, &str, Run)] = &[
         let m = Menu::lookup(name).ok_or_else(|| format!("no menu {name}"))?;
         let p = pos(cmd, "pos")?;
         if !w.open_menu(player, m, p) {
-            return Err(format!("no block entity at {p:?} ({})", block_name(w.block(p))));
+            return Err(format!("no block data at {p:?} ({})", block_name(w.block(p))));
         }
         Ok(String::new())
     }),
@@ -1209,7 +1294,7 @@ const OPS: &[(&str, &str, Run)] = &[
         Ok(String::new())
     }),
     ("secret", "@owner <index:int> [value:int]", |w, cmd, _, _| {
-        let inv = w.inventory(owner(w, cmd)?);
+        let inv = w.inventory(inventory_owner(w, cmd)?);
         let slot: u32 = int(cmd, "index")?;
         let s = inv.get(slot);
         match cmd.int("value") {

@@ -46,6 +46,9 @@ pub const TAG_CROSSHAIR: u32 = 2;
 /// A status effect's icon in its frame (`data` the effect), fading its last ten seconds.
 pub const TAG_EFFECT: u32 = 3;
 const TAG_EDIT_GRID: u32 = 4;
+const TAG_OFFHAND: u32 = 5;
+const TAG_PLAYER_FACE: u32 = 6;
+const TAG_PLAYER_SIGNAL: u32 = 7;
 
 /// The status effects the local player has now, beneficial ones first: effect, level, ticks left
 /// (`u64::MAX` for good).
@@ -260,7 +263,7 @@ struct Placed {
 pub struct Hud {
     pub ui: Ui,
     revisions: Vec<u64>,
-    key: Option<(bool, usize, [u32; 3], bool, bool, u32, u8, (i32, i32), (u32, u32, u8, bool), u64, (bool, [i32; 2], u64))>,
+    key: Option<(bool, usize, [u32; 3], (bool, u64), bool, u32, u8, (i32, i32), (u32, u32, u8, bool), u64, (bool, [i32; 2], u64))>,
     helm_held: u64,
     by_face_placement: bool,
     /// Player overrides from `config/hud.txt` by element name.
@@ -320,6 +323,26 @@ impl Hud {
 
     pub(crate) fn element_node(&self, name: &str) -> Option<crate::ui::NodeId> {
         self.ui.find(&format!("hud:{name}"))
+    }
+
+    /// Apply the player list's occlusion after layout so custom HUD positions are honored.
+    pub fn hide_covered_elements(&mut self) {
+        if self.editing() {
+            return;
+        }
+        let list = self.element_node("core:player_list");
+        let cover = list
+            .and_then(|id| self.ui.nodes[id].children.first())
+            .map(|&id| self.ui.nodes[id].rect);
+        for name in &self.names {
+            if let Some(id) = self.element_node(name) {
+                self.ui.nodes[id].hidden = Some(id) != list
+                    && cover.is_some_and(|cover| {
+                        let overlap = self.ui.nodes[id].rect.intersect(cover);
+                        overlap.w > 0.0 && overlap.h > 0.0
+                    });
+            }
+        }
     }
 
     pub fn element_rect(&self, name: &str) -> Option<Rect> {
@@ -446,7 +469,12 @@ impl Hud {
             debug,
             chat_visible,
             [chat.width as u32, chat.closed_height as u32, chat.dim as u32],
-            list_shown,
+            (
+                list_shown,
+                client
+                    .filter(|_| list_shown || self.editing())
+                    .map_or(0, |cl| cl.player_list_revision),
+            ),
             client.is_some_and(|cl| cl.dead),
             groups,
             client.map_or(0, |cl| cl.mode.0 as u8),
@@ -542,6 +570,7 @@ impl Hud {
                 let p = self.layout.get(&name).cloned().unwrap_or_default();
                 let at = match part {
                     Part::Place(i) if p.flow.is_none() => p.at.or(places()[i].at),
+                    Part::PlayerList if p.flow.is_none() => p.at.or(Some([0.5, 0.0, 0.0, 12.0])),
                     _ => p.at,
                 };
                 let (anchor, order) = p.flow.unwrap_or((anchor, order));
@@ -607,6 +636,7 @@ impl Hud {
             Part::Hotbar if !editing && client.is_some_and(|cl| cl.mode.has(crate::tag_bits::game_mode::NO_HUD)) => {}
             Part::Hotbar => {
                 ui.container(Style::row().gap(0.0), |ui| {
+                    ui.add(Kind::Custom { tag: TAG_OFFHAND, data: 0 }, Style::default().size(20.0, 20.0).at(-4.0, 0.0, [1.0, 0.0]));
                     for i in 0..content().game.player_layout.hotbar as u64 {
                         ui.add(Kind::Custom { tag: TAG_HOTBAR, data: i }, Style::default().size(20.0, 20.0));
                     }
@@ -639,11 +669,52 @@ impl Hud {
                 });
             }
             Part::PlayerList if list_shown || editing => {
-                let mut style = Style::default().pad(4.0).gap(1.0);
-                style.at = Some([0.0, 12.0 - ui.size.y / 2.0, 0.5, 0.0]);
-                ui.panel("panel", style, |ui| {
-                    for name in client.into_iter().flat_map(|cl| &cl.players) {
-                        ui.text(text::rich(&text::escape(name), lang, None), "label");
+                let width = (ui.size.x - 12.0).clamp(96.0, 176.0);
+                let mut panel = Style::default()
+                    .pad(5.0)
+                    .gap(2.0)
+                    .align(Align::Stretch)
+                    .w(width);
+                panel.fill = Some(0x1B1E26DC);
+                ui.panel("panel", panel, |ui| {
+                    for (i, player) in client
+                        .into_iter()
+                        .flat_map(|cl| &cl.player_list)
+                        .enumerate()
+                    {
+                        if i > 0 {
+                            let mut line = Style::default().h(0.5);
+                            line.fill = Some(0xFFFFFF28);
+                            ui.container(line, |_| {});
+                        }
+                        ui.container(Style::row().gap(4.0).align(Align::Center), |ui| {
+                            ui.add(Kind::Custom { tag: TAG_PLAYER_FACE, data: player.entity }, Style::default().size(8.0, 8.0));
+                            let name = player
+                                .display
+                                .as_deref()
+                                .map_or_else(|| text::plain(&player.name), |s| text::rich(s, lang, None));
+                            ui.container(Style::default().w(width - 92.0), |ui| {
+                                let id = ui.text(name, "label");
+                                if player.operator && player.display.is_none() {
+                                    ui.text_mut(id).unwrap().color = Some(0xFFFF55FF);
+                                }
+                            });
+                            ui.spacer();
+                            let ping = player.ping_ms.map_or_else(
+                                || "—".into(),
+                                |ms| {
+                                    if ms > 9999 { "9999+ ms".into() } else { format!("{ms} ms") }
+                                },
+                            );
+                            let id = ui.text(text::plain(&ping), "label");
+                            let t = ui.text_mut(id).unwrap();
+                            t.wrap = false;
+                            t.color = Some(0xD4DBE1FF);
+                            ui.add(
+                                Kind::Custom { tag: TAG_PLAYER_SIGNAL, data: player.ping_ms.map_or(u64::MAX, u64::from) },
+                                Style::default().size(9.0, 8.0),
+                            );
+                        });
                     }
                 });
             }
@@ -1160,6 +1231,30 @@ pub fn draw_custom(
     drag: Option<&DragPreview>,
 ) {
     match tag {
+        TAG_PLAYER_FACE => {
+            if let Some((tex, [w, h])) = client.and_then(|cl| cl.entity_render.player_skin(data)) {
+                for x in [8, 40] {
+                    let (w, h) = (w as f32, h as f32);
+                    ren.image(r, tex, [x as f32 / w, 8.0 / h, (x + 8) as f32 / w, 16.0 / h], 0xFFFFFFFF);
+                }
+            }
+        }
+        TAG_PLAYER_SIGNAL => {
+            let bars = match data {
+                0..=50 => 4,
+                51..=120 => 3,
+                121..=220 => 2,
+                221..=500 => 1,
+                _ => 0,
+            };
+            for i in 0..4 {
+                let h = (i + 1) as f32 * 2.0 * scale;
+                ren.rect(
+                    Rect { x: r.x + i as f32 * 2.0 * scale, y: r.y + r.h - h, w: scale, h },
+                    if i < bars { 0x9CC663FF } else { 0xFFFFFF35 },
+                );
+            }
+        }
         TAG_CROSSHAIR => loaded(ren, look, "crosshair", r, scale),
         TAG_EDIT_GRID => {
             let step = crate::hud_editor::GRID * scale;
@@ -1189,6 +1284,20 @@ pub fn draw_custom(
                 let s = 18.0 * scale;
                 let a = (alpha.clamp(0.0, 1.0) * 255.0) as u32;
                 ren.image(Rect { x: r.x + (r.w - s) / 2.0, y: r.y + (r.h - s) / 2.0, w: s, h: s }, t, [0.0, 0.0, 1.0, 1.0], 0xFFFFFF00 | a);
+            }
+        }
+        TAG_OFFHAND => {
+            let Some(client) = client else { return };
+            let stack = client.off_held();
+            if !stack.is_empty() {
+                slot_background(ren, look, "hotbar", r, false, scale);
+                ren.defer_stack(r, stack);
+                if content().game.entities[client.me.kind as usize]
+                    .off
+                    .is_some_and(|i| client.blocked_hand_slot(i as usize))
+                {
+                    blocked_slot(ren, look, r, scale);
+                }
             }
         }
         TAG_HOTBAR => {
@@ -1315,29 +1424,78 @@ pub fn stack_name(lang: &Lang, input: Option<&crate::input::Input>, stack: weft_
     }
 }
 
-/// The name, then the `<name key>.tooltip` translation in gray (details usually behind
-/// `{on_key:core:sneak}`) and the mods' own lines under it, then durability for damaged tools.
-pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::ItemStack) -> Vec<text::Span> {
-    let gray = lang.color("color.tooltip_dim").map(|c| c >> 8);
-    let name = text::Name::Item(stack.item);
-    let mut out = stack_name(lang, Some(input), stack);
-    let line = |template: &str, args: &[text::Arg], own: Option<u32>, out: &mut Vec<text::Span>| {
-        let mut cx = text::Ctx::new(lang, Some(input));
-        cx.subject = Some(text::Subject { stack, own });
-        let break_at = out.len();
-        out.push(text::Span::text("\n", None));
-        let start = out.len();
-        text::format(template, args, &cx, out);
-        for s in &mut out[start..] {
-            s.color = s.color.or(gray);
+struct Tooltip<'a> {
+    lang: &'a Lang,
+    input: &'a crate::input::Input,
+    stack: weft_abi::ItemStack,
+    gray: Option<u32>,
+    lines: Vec<Vec<text::Span>>,
+}
+
+impl Tooltip<'_> {
+    fn line(&self, template: &str, args: &[text::Arg], own: Option<u32>) -> Vec<text::Span> {
+        let mut cx = text::Ctx::new(self.lang, Some(self.input));
+        cx.subject = Some(text::Subject { stack: self.stack, own });
+        let mut spans = Vec::new();
+        text::format(template, args, &cx, &mut spans);
+        for s in &mut spans {
+            s.color = s.color.or(self.gray);
         }
-        // A line hidden as a whole leaves no empty line behind.
-        let first = out.get(start).map_or(Vec::new(), |s| s.when.clone());
-        let common: Vec<text::Cond> = first
-            .into_iter()
-            .filter(|c| out[start..].iter().all(|s| s.when.contains(c)))
-            .collect();
-        out[break_at].when = common;
+        spans
+    }
+
+    fn spans(self) -> Vec<text::Span> {
+        let mut out = Vec::new();
+        for line in self.lines {
+            let Some(first) = line.first() else { continue };
+            if !out.is_empty() {
+                let mut newline = text::Span::text("\n", None);
+                newline.when.extend(
+                    first
+                        .when
+                        .iter()
+                        .filter(|c| line.iter().all(|s| s.when.contains(c)))
+                        .cloned(),
+                );
+                out.push(newline);
+            }
+            out.extend(line);
+        }
+        out
+    }
+}
+
+pub unsafe extern "C" fn tooltip_edit(
+    tooltip: *mut weft_abi::TooltipCtx,
+    first: u32,
+    count: u32,
+    key: weft_abi::Str,
+    args: weft_abi::Slice<weft_abi::UiArg>,
+) -> u32 {
+    let tooltip = unsafe { &mut *tooltip.cast::<Tooltip<'_>>() };
+    let key = unsafe { key.as_str() };
+    let first = first.min(tooltip.lines.len() as u32) as usize;
+    let end = first
+        .saturating_add(count as usize)
+        .min(tooltip.lines.len());
+    let line = tooltip.line(tooltip.lang.get(key), &crate::client::modui::args(args), None);
+    tooltip
+        .lines
+        .splice(first..end, (!line.is_empty()).then_some(line));
+    tooltip.lines.len() as u32
+}
+
+/// A stack's name, descriptions, attributes and durability, formatted for the local player.
+pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::ItemStack) -> Vec<text::Span> {
+    let name = text::Name::Item(stack.item);
+    let stack = crate::stack::for_client(stack);
+    let mut tooltip = Tooltip { lang, input, stack, gray: lang.color("color.tooltip_dim").map(|c| c >> 8), lines: Vec::new() };
+    let mut out = vec![stack_name(lang, Some(input), stack)];
+    let line = |template: &str, args: &[text::Arg], own: Option<u32>, out: &mut Vec<Vec<text::Span>>| {
+        let spans = tooltip.line(template, args, own);
+        if !spans.is_empty() {
+            out.push(spans);
+        }
     };
     if !crate::content::fits_one_hand(content(), stack.item) {
         line(lang.get("tooltip.both_hands"), &[], None, &mut out);
@@ -1345,23 +1503,33 @@ pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::I
     // With additions by mods, one group per mod in load order: `<key>.<mod id>`.
     let mut mods: Vec<_> = content().mods.iter().collect();
     mods.sort_by_key(|m| m.order);
-    let group = |key: &str, own: Option<u32>, out: &mut Vec<text::Span>| {
-        if lang.has(key) {
+    let group = |key: &str, own: Option<u32>, out: &mut Vec<Vec<text::Span>>| {
+        let mut defined = lang.has(key);
+        if defined {
             line(lang.get(key), &[], own, out);
         }
         for m in &mods {
             let extra = format!("{key}.{}", m.id);
             if lang.has(&extra) {
+                defined = true;
                 line(lang.get(&extra), &[], own, out);
             }
         }
+        defined
     };
-    if let Some(key) = name.key(lang).map(|k| format!("{k}.tooltip")) {
-        group(&key, None, &mut out);
+    for key in name.keys().0 {
+        if group(&format!("{key}.tooltip"), None, &mut out) {
+            break;
+        }
     }
     // What a tag or component says of every item with it, its numbers from this one.
     let c = content();
-    for comp in c.components.of(crate::components::ITEM, stack.item) {
+    let stack_values = (stack.data != 0).then(|| crate::stack::get(stack.data));
+    let stored = stack_values
+        .iter()
+        .flat_map(|data| data.iter().map(|(comp, _)| *comp));
+    let item_values = c.components.of(crate::components::ITEM, stack.item);
+    for comp in item_values.chain(stored.filter(|&comp| !c.components.has(crate::components::ITEM, stack.item, comp))) {
         let key = text::lang_key("tagged", &c.components.names[comp as usize]);
         group(&key, Some(comp), &mut out);
     }
@@ -1421,7 +1589,13 @@ pub fn item_tooltip(lang: &Lang, input: &crate::input::Input, stack: weft_abi::I
             line("{#5555ff}{0}{/}", &[text::Arg::Name(text::Name::Mod(ns.to_string()))], None, &mut out);
         }
     }
-    out
+    tooltip.lines = out;
+    for &(owner, callback) in &c.game.tooltips {
+        let lines = tooltip.lines.len() as u32;
+        let mut args = weft_abi::TooltipArgs { tooltip: (&mut tooltip as *mut Tooltip<'_>).cast(), stack, lines };
+        crate::host::invoke(owner, callback, &mut args);
+    }
+    tooltip.spans()
 }
 
 type ModPart = (weft_abi::ModId, weft_abi::Callback);

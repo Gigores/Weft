@@ -62,7 +62,7 @@ pub const COMMANDS: &[(&str, &str, Handler, u32)] = &[
     ("give", "<who:targets> <item:item> [count:int] | <item:item> [count:int]", give, p::GAME_MASTER),
     ("time", "set <time:time> | add <ticks:int> | query", time, p::GAME_MASTER),
     ("summon", "<entity:entity> [pos:pos] [count:int]", summon, p::GAME_MASTER),
-    ("clear", " | item <who:targets> [filter:item] | item [filter:item] | entity <who:targets>", clear, p::GAME_MASTER),
+    ("clear", "item [filter:item] | item <who:targets> [filter:item] | entity [who:targets]", clear, p::GAME_MASTER),
     ("setblock", "<pos:pos> <block:block>", set_block, p::GAME_MASTER),
     ("insert", "<pos:pos> <item:item> [count:int]", insert, p::GAME_MASTER),
     ("block", "<pos:pos>", block, p::GAME_MASTER),
@@ -77,6 +77,7 @@ pub const COMMANDS: &[(&str, &str, Handler, u32)] = &[
     ("tick", "query | rate <tps:int> | freeze | unfreeze | step [ticks:int] | sprint <ticks:int>", tick, p::ADMIN),
     ("regions", "", regions, p::GAME_MASTER),
     ("seed", "", seed, p::GAME_MASTER),
+    ("locate", "biome <biome_name:word(#core:biomes)> [radius:int] | structure <name:word> [radius:int]", locate, p::GAME_MASTER),
     ("weather", "vary | default | <weather:word(#core:weathers)> [ticks:int]", weather, p::GAME_MASTER),
     ("op", "<who:targets> [level:int]", op, p::ADMIN),
     ("deop", "<who:targets>", deop, p::ADMIN),
@@ -166,9 +167,40 @@ fn structure(s: &mut Server, x: &Ctx) -> Vec<Msg> {
             _ => say("structure.nothing", Vec::new()),
         };
     }
-    let radius = a.int("radius").unwrap_or(4096).clamp(1, 1 << 16) as i32;
+    locate_structure(s, x, name)
+}
+
+fn locate(s: &mut Server, x: &Ctx) -> Vec<Msg> {
+    let Some(name) = x.a.text("biome_name") else { return locate_structure(s, x, x.a.text("name").unwrap_or_default()) };
+    let Some(biome) = x.c.game.catalog.find(ek::BIOME, name) else { return say("unknown_biome", vec![text(name)]) };
+    let origin = x.here.floor().as_ivec3();
+    let dim = x.me.0 as usize;
+    let world = &mut s.dims[dim];
+    let radius = x.a.int("radius").unwrap_or(4096).clamp(1, 1 << 14) as i32;
+    let here = world
+        .region_at(origin)
+        .and_then(|r| r.space.cubes.get(&crate::world::cube_of(origin)))
+        .map(|cube| u32::from(cube.biome((origin.x & 15) as usize, (origin.z & 15) as usize)));
+    let found = if here == Some(biome) {
+        Some(origin)
+    } else {
+        x.c.dims[dim]
+            .terrain
+            .as_ref()
+            .and_then(|t| t.locate_biome(world.seed(), origin, biome, radius))
+    };
+    located(name, radius, found)
+}
+
+fn locate_structure(s: &Server, x: &Ctx, name: &str) -> Vec<Msg> {
+    let radius = x.a.int("radius").unwrap_or(4096).clamp(1, 1 << 16) as i32;
+    let dim = x.me.0;
     let seed = s.dims[dim as usize].seed();
-    match crate::features::nearest(c, dim, seed, name, x.here.floor().as_ivec3(), radius) {
+    located(name, radius, crate::features::nearest(x.c, dim, seed, name, x.here.floor().as_ivec3(), radius))
+}
+
+fn located(name: &str, radius: i32, pos: Option<IVec3>) -> Vec<Msg> {
+    match pos {
         Some(p) => {
             let coords = Msg::template(&format!("{{link:suggest:/tp {} {} {}}}[{}, {}, {}]{{/link}}", p.x, p.y, p.z, p.x, p.y, p.z));
             say("structure.found", vec![text(name), Arg::Msg(coords)])
@@ -363,9 +395,6 @@ fn summon(s: &mut Server, x: &Ctx) -> Vec<Msg> {
     let count = a.int("count").unwrap_or(1).clamp(1, 100_000);
     let pos = a.pos("pos").unwrap_or(here);
     let (kind, kname) = (a.id("entity").unwrap_or(0), a.text("entity").unwrap_or_default().to_string());
-    if c.game.is_block_entity(kind) {
-        return say("summon.block_entity", vec![text(&kname)]);
-    }
     let r = s.dims[me.0 as usize].ensure_region(c, pos);
     for _ in 0..count {
         r.spawn_by(0, c, kind, pos, weft_abi::spawn_cause::COMMAND, |_| {});
@@ -374,9 +403,6 @@ fn summon(s: &mut Server, x: &Ctx) -> Vec<Msg> {
 }
 
 fn clear(s: &mut Server, x: &Ctx) -> Vec<Msg> {
-    if x.a.get("item").is_none() && x.a.get("entity").is_none() {
-        return weather(s, x);
-    }
     let c = x.c;
     let who = x.targets(s, "who");
     if x.a.get("entity").is_some() {
@@ -426,9 +452,8 @@ fn insert(s: &mut Server, x: &Ctx) -> Vec<Msg> {
     match s.dims[dim as usize].region_at(p) {
         Some(r) => match r.anchored(0, p) {
             Some(owner) => {
-                let left = r
-                    .entities
-                    .insert_item(c, owner, ItemStack::new(item, count));
+                use super::holder::{self, At, Inv};
+                let left = holder::insert(r, c, Inv::own(At::Block(owner)), ItemStack::new(item, count));
                 say("insert.done", vec![int(count - left.count), Arg::Name(Name::Item(item))])
             }
             None => say("insert.no_entity", Vec::new()),

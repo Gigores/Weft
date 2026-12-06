@@ -55,6 +55,38 @@ fn frame_of(s: &SkyDef, turn: f64) -> Mat3 {
     Mat3::from_rotation_y(s.heading) * Mat3::from_rotation_x(s.tilt) * Mat3::from_rotation_z((turn * std::f64::consts::TAU) as f32)
 }
 
+fn night_factor(d: &DimensionDef, time: f64) -> f32 {
+    let height = (d.day_turn(time) * std::f64::consts::TAU).sin() as f32;
+    if d.sky_light { (2.0 * (0.75 - height * 2.0)).clamp(0.0, 1.0).powi(2) } else { 1.0 }
+}
+
+pub(super) fn solar_body<'a>(
+    objects: &'a [SkyDef],
+    d: &DimensionDef,
+    time: f64,
+    night: f32,
+    weights: &FxHashMap<String, f32>,
+) -> Option<(&'a SkyDef, Vec3, f32)> {
+    objects
+        .iter()
+        .filter(|s| s.glow != 0 && s.kind == sky_kind::BODY)
+        .find_map(|s| {
+            let toward = frame_of(s, turn_of(s, d, time)).x_axis;
+            let opacity = (s.opacity[0] + (s.opacity[1] - s.opacity[0]) * night) * weights.get(&s.name).copied().unwrap_or(1.0);
+            (opacity > 0.0 && toward.y > -0.09).then_some((s, toward, opacity))
+        })
+}
+
+pub(super) fn sun_vector(dim: usize, time: f64, weights: &FxHashMap<String, f32>) -> Option<(Vec3, f32)> {
+    let c = content();
+    let d = &c.dims[dim];
+    if !d.sky_light {
+        return None;
+    }
+    let objects = c.game.sky.get(dim)?;
+    solar_body(objects, d, time, night_factor(d, time), weights).map(|(_, toward, opacity)| (toward, opacity))
+}
+
 /// How far around the sunset of a body is at `height` (the sine of its elevation): how much it
 /// glows and how far along it is, 0 at the end of the dusk, 1 at the start. Vanilla's
 /// getSunriseColor.
@@ -115,7 +147,9 @@ struct Picture {
 #[derive(Default)]
 struct AtmosphereCache {
     fill_clouds: Option<PipelineId>,
+    dense_cloud_cells: bool,
     fill_rain: Option<PipelineId>,
+    rain_media: bool,
     density: Option<(BufferId, u64)>,
     rain: Option<(BufferId, u64)>,
     cover: RainCover,
@@ -131,7 +165,7 @@ pub(super) struct AtmosphereFrame {
     pub cover_origin: [f32; 4],
 }
 
-const CLOUD_CACHE_LIMIT: u32 = if cfg!(target_os = "android") { 256 } else { 512 };
+const CLOUD_CACHE_LIMIT: u32 = if cfg!(target_os = "android") { 256 } else { 1024 };
 const CLOUD_BRICK: u32 = 8;
 const RAIN_STRIDE: u32 = 8;
 const RAIN_SLICES: u64 = 16;
@@ -255,12 +289,14 @@ impl AtmosphereCache {
         };
 
         if let Some(fill) = self.fill_clouds.filter(|_| s.ids[0] == u32::MAX) {
+            if self.dense_cloud_cells {
+                out.cache[3] |= crate::gpu_layout::atmosphere_flags::DENSE_CLOUD_CELLS;
+            }
             // Include the furthest detailed cells when possible, plus one tile for alignment.
             let cell_width = s.extra[0] / crate::weather::CLOUD_COLUMNS as f32;
             let radius = (detailed_range / cell_width).ceil() as u32 + CLOUD_BRICK;
-            let side = (2 * radius)
-                .next_power_of_two()
-                .clamp(128, CLOUD_CACHE_LIMIT);
+            let limit = if self.dense_cloud_cells { CLOUD_CACHE_LIMIT } else { CLOUD_CACHE_LIMIT.min(512) };
+            let side = (2 * radius).next_power_of_two().clamp(128, limit);
             let brick_count = side / CLOUD_BRICK;
             let size = 5 * (side * side + brick_count * brick_count);
             let density = atmosphere_buffer(&mut self.density, gpu, u64::from(size) * 4, "cloud density");
@@ -295,6 +331,9 @@ impl AtmosphereCache {
             let bytes = u64::from(rain_grid[0]) * u64::from(rain_grid[1]) * (RAIN_SLICES + 1) * 8;
             let rain = atmosphere_buffer(&mut self.rain, gpu, bytes, "rain depth samples");
             out.cache[1] = rain_grid[0];
+            if self.rain_media {
+                out.cache[3] |= crate::gpu_layout::atmosphere_flags::RAIN_MEDIA;
+            }
             out.rain = Some(rain);
             commands.pipeline(fill);
             commands.bind(bind::sky::OBJECTS, objects);
@@ -341,6 +380,7 @@ pub struct Overlay {
     pub lower: bool,
     /// Which frame of an animated picture.
     pub frame: u32,
+    pub show_without_hud: bool,
 }
 
 /// The average color of a liquid's first frame, its tint in.
@@ -475,9 +515,13 @@ impl Sky {
                         .flatten()
                 };
                 let cache = if atmosphere.is_some() {
+                    let dense = optional("cache_cloud_cells", "cloud density cache");
+                    let media = optional("cache_rain_media", "rain depth cache");
                     AtmosphereCache {
-                        fill_clouds: optional("cache_cloud_density", "cloud density cache"),
-                        fill_rain: optional("cache_rain_depth", "rain depth cache"),
+                        fill_clouds: dense.or_else(|| optional("cache_cloud_density", "cloud density cache")),
+                        dense_cloud_cells: dense.is_some(),
+                        fill_rain: media.or_else(|| optional("cache_rain_depth", "rain depth cache")),
+                        rain_media: media.is_some(),
                         ..Default::default()
                     }
                 } else {
@@ -661,10 +705,8 @@ impl Sky {
             }
             return (GpuSky::default(), None);
         }
-        let turn = d.day_turn(time);
-        let height = (turn * std::f64::consts::TAU).sin() as f32;
         // 0 by day, 1 at night: vanilla's star brightness, before its last factor of 0.5.
-        let night = if d.sky_light { (2.0 * (0.75 - height * 2.0)).clamp(0.0, 1.0).powi(2) } else { 1.0 };
+        let night = night_factor(d, time);
 
         self.list.clear();
         let aspect = frame.width as f32 / frame.height.max(1) as f32;
@@ -687,22 +729,15 @@ impl Sky {
         // Use the visible sun's orbit, including its heading and tilt. A small
         // color curve models the longer path through the air near the horizon.
         let (cloud_sun_dir, cloud_sun) = if d.sky_light && weather.clouds.is_some() && environment.sunlight > 0.0 {
-            objects
-                .iter()
-                .filter(|s| s.glow != 0 && s.kind == sky_kind::BODY)
-                .find_map(|s| {
-                    let toward = frame_of(s, turn_of(s, d, time)).x_axis;
-                    let opacity = (s.opacity[0] + (s.opacity[1] - s.opacity[0]) * night) * weights.get(&s.name).copied().unwrap_or(1.0);
+            solar_body(objects, d, time, night, weights)
+                .map(|(s, toward, opacity)| {
                     let fade = ((toward.y + 0.09) * 9.0).clamp(0.0, 1.0);
-                    if opacity <= 0.0 || fade <= 0.0 {
-                        return None;
-                    }
                     let warmth = (1.0 - toward.y.max(0.0) / 0.46).clamp(0.0, 1.0);
                     let color = Vec3::ONE.lerp(Vec3::new(1.0, 0.36, 0.10), warmth)
                         * rgb(s.color).powf(2.2)
                         * (opacity * fade * environment.sunlight);
                     let path = 0.21 / toward.y.max(0.24);
-                    Some((toward.extend(0.0).to_array(), color.extend(path).to_array()))
+                    (toward.extend(0.0).to_array(), color.extend(path).to_array())
                 })
                 .unwrap_or_default()
         } else {

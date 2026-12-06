@@ -15,7 +15,7 @@ async fn spawn(t: &T, kind: &str, p: [i32; 3]) -> Result<u64, String> {
 }
 
 /// Server position of an entity (`me`: the player as the server last heard).
-async fn pos_of(t: &T, id: &str) -> Result<[f64; 3], String> {
+pub(super) async fn pos_of(t: &T, id: &str) -> Result<[f64; 3], String> {
     let line = t.op(&format!("entity {id}")).await?;
     let v: Vec<f64> = line
         .split_whitespace()
@@ -72,28 +72,26 @@ pub async fn body_chest(t: T) -> R {
     let id = spawn(&t, "testmod:skiff", add(f, [0, 12, 0])).await?;
     t.op(&format!("structureset {id} 1 1 0 base:chest")).await?;
     t.frames(5).await?;
-    let near = |t: T, id: u64| async move {
-        let at = pos_of(&t, &id.to_string()).await?;
-        t.op(&format!("near {} {} {} 8", at[0].floor(), at[1].floor(), at[2].floor()))
-            .await
+    let chest = t.op(&format!("block_instance 1 1 0 {id}")).await?;
+    t.check(chest != "0", "the chest on the skiff owns block data");
+    let block_pos = |t: T, body: u64, chest: String| async move {
+        let text = t.op(&format!("block_pos {chest} {body}")).await?;
+        let values: Vec<f64> = text
+            .split_whitespace()
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        <[f64; 3]>::try_from(values).map_err(|_| format!("bad block position {text}"))
     };
-    let list = near(t.clone(), id).await?;
-    let chest = list
-        .split_whitespace()
-        .find(|e| e.contains("chest"))
-        .and_then(|e| e.split(':').next())
-        .ok_or(format!("no chest entity among {list}"))?
-        .to_string();
     t.op(&format!("put {chest} 0 base:cobblestone 7")).await?;
     // It is where its block is, however the structure goes.
-    let (a, b) = (pos_of(&t, &id.to_string()).await?, pos_of(&t, &chest).await?);
+    let (a, b) = (pos_of(&t, &id.to_string()).await?, block_pos(t.clone(), id, chest.clone()).await?);
     // Asked a tick apart, the structure having gone on by 0.3 of a block.
     t.check(
         (b[0] - a[0] - 1.0).abs() < 0.7 && (b[1] - a[1] - 1.5).abs() < 0.1,
         format!("the chest is at its block: structure {a:?}, chest {b:?}"),
     );
     t.secs(1.0).await?;
-    let (a, b2) = (pos_of(&t, &id.to_string()).await?, pos_of(&t, &chest).await?);
+    let (a, b2) = (pos_of(&t, &id.to_string()).await?, block_pos(t.clone(), id, chest.clone()).await?);
     t.check((b2[0] - b[0]).abs() > 2.0, "it goes with the structure");
     t.check((b2[0] - a[0] - 1.0).abs() < 0.7, format!("and stays at its block: structure {a:?}, chest {b2:?}"));
 
@@ -130,18 +128,12 @@ pub async fn body_chest(t: T) -> R {
         .and_then(|e| e.split(':').next())
         .and_then(|e| e.parse().ok())
         .ok_or(format!("no skiff among {list}"))?;
-    let list = near(t.clone(), id).await?;
-    let chest = list
-        .split_whitespace()
-        .find(|e| e.contains("chest"))
-        .and_then(|e| e.split(':').next())
-        .ok_or(format!("no chest after loading among {list}"))?
-        .to_string();
+    let chest = t.op(&format!("block_instance 1 1 0 {id}")).await?;
     let (name, count, _) = t.slot(&chest, 0).await?;
     t.check(name.contains("cobblestone") && count == 7, format!("what it held came back: {name} {count}"));
 
     // Spills in the world, at the chest.
-    let at = pos_of(&t, &chest).await?;
+    let at = block_pos(t.clone(), id, chest.clone()).await?;
     t.op(&format!("structureset {id} 1 1 0 air")).await?;
     t.frames(5).await?;
     let list = t
@@ -284,6 +276,62 @@ pub async fn body_place(t: T) -> R {
     Ok(())
 }
 
+/// A player's movement and hazards use the blocks of an assembled structure.
+pub async fn assembly_contact(t: T) -> R {
+    t.flat().await?;
+    let origin = add(t.feet(), [0, 6, -6]);
+    let [x, y, z] = origin;
+    t.fill(add(origin, [0, 0, -1]), add(origin, [0, 2, -1]), "base:cobblestone")
+        .await?;
+    t.fill(origin, add(origin, [0, 2, 0]), "base:ladder[north=true]")
+        .await?;
+    t.set(add(origin, [0, -1, 0]), "base:cobblestone").await?;
+    let id = t.op(&format!("lift {x} {y} {z} 3")).await?;
+    let id: u64 = id
+        .trim()
+        .parse()
+        .map_err(|_| format!("assembly id: {id}"))?;
+    let ladder = t.op(&format!("sblock {id} 0 1 0")).await?;
+    t.check(ladder.contains("ladder") && ladder.contains("north=true"), format!("ladder carried by the assembly: {ladder}"));
+
+    t.op("mode survival").await?;
+    t.cmd(&format!("/tp {} {y} {}", f64::from(x) + 0.5, f64::from(z) + 0.31))
+        .await?;
+    t.c().set_look(0.0, 0.0);
+    t.secs(0.3).await?;
+    let from = t.state().pos.y;
+    t.hold("core:forward", 0.85);
+    t.secs(0.9).await?;
+    let climbed = t.state().pos.y - from;
+    t.check(climbed > 1.5, format!("walking against the assembly ladder climbs it ({climbed:.2} blocks)"));
+
+    t.op(&format!("sblock {id} 2 -1 0 base:cobblestone"))
+        .await?;
+    t.op(&format!("sblock {id} 2 0 0 base:water")).await?;
+    t.op(&format!("sblock {id} 2 1 0 base:water")).await?;
+    t.cmd(&format!("/tp {} {y} {}", f64::from(x) + 2.5, f64::from(z) + 0.5))
+        .await?;
+    t.c().set_look(0.0, 0.0);
+    t.secs(0.3).await?;
+    t.hold("core:jump", 0.35);
+    t.secs(0.3).await?;
+    t.check(t.state().pos.y > f64::from(y) + 0.5, "jump swims up through assembly water");
+
+    t.op(&format!("sblock {id} -2 -1 0 base:cobblestone"))
+        .await?;
+    t.op(&format!("sblock {id} -2 0 0 base:lava")).await?;
+    t.cmd(&format!("/tp {} {y} {}", f64::from(x) - 1.5, f64::from(z) + 0.5))
+        .await?;
+    for _ in 0..15 {
+        t.secs(0.1).await?;
+        if t.op("health").await? != "20" {
+            return Ok(());
+        }
+    }
+    t.check(false, "assembly lava damages the player");
+    Ok(())
+}
+
 /// Standing on a lift carries the player up and back down with it, without fall damage.
 pub async fn lift(t: T) -> R {
     t.flat().await?;
@@ -384,11 +432,9 @@ pub async fn skiff_smooth(t: T) -> R {
     let (mut turns, mut dir, mut jump, mut slip, mut longest, mut before) = (0, 0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
     let (mut last, mut rel) = (x(&t, skiff), x(&t, idol) - x(&t, skiff));
     let start = std::time::Instant::now();
-    let mut frame = start;
     while start.elapsed().as_secs_f64() < 3.5 {
         t.frames(1).await?;
-        let dt = frame.elapsed().as_secs_f64();
-        frame = std::time::Instant::now();
+        let dt = t.state().dt as f64;
         longest = longest.max(dt);
         let (now, now_rel) = (x(&t, skiff), x(&t, idol) - x(&t, skiff));
         let d = now - last;
@@ -479,7 +525,382 @@ pub async fn neutral_mobs(t: T) -> R {
     Ok(())
 }
 
-/// A zombie's goals: it finds its way around a wall to the player and hits it.
+/// A held torch displaces both the chase and the attack, and putting it away restores pursuit.
+pub async fn torch_shy_brain(t: T) -> R {
+    t.flat().await?;
+    let f = t.feet();
+    t.op("put me 2 base:torch 1").await?;
+    t.c().select_slot(0);
+    let id = spawn(&t, "testmod:torch_shy", add(f, [6, 0, 0])).await?;
+    let state = |rule: &str| format!("brain {id} {rule}");
+    t.until("the mob attacks without a torch", std::time::Duration::from_secs(8), |t| t.c().entity(0).is_some_and(|e| e.health < 20.0))
+        .await?;
+    let before = pos_of(&t, &id.to_string()).await?;
+    t.c().select_slot(2);
+    t.secs(0.35).await?;
+    let fleeing = t.op(&state("testmod:run_from_torch")).await?;
+    t.check(fleeing != "idle", format!("the torch triggers flight: {fleeing}"));
+    t.check_eq(t.op(&state("core:chase")).await?, "idle".to_owned(), "flight owns movement");
+    t.check_eq(t.op(&state("core:melee")).await?, "idle".to_owned(), "flight owns attacks");
+    t.secs(0.6).await?;
+    let after = pos_of(&t, &id.to_string()).await?;
+    t.check(after[0] > before[0] + 0.6, format!("it moved away: {before:?} -> {after:?}"));
+    t.c().select_slot(0);
+    t.secs(0.35).await?;
+    t.check_eq(t.op(&state("testmod:run_from_torch")).await?, "idle".to_owned(), "putting the torch away ends flight");
+    let chasing = t.op(&state("core:chase")).await?;
+    t.check(chasing != "idle", format!("pursuit resumes: {chasing}"));
+    t.check_eq(t.op(&format!("brain_edit {id} core:chase disable")).await?, "true".to_owned(), "disable the default movement rule");
+    t.check_eq(t.op(&format!("brain_edit {id} core:melee disable")).await?, "true".to_owned(), "disable the default attack rule");
+    t.check_eq(
+        t.op(&format!("brain_edit {id} core:watch_player base:skeleton"))
+            .await?,
+        "true".to_owned(),
+        "install a rule from another kind",
+    );
+    t.secs(0.35).await?;
+    t.check(t.op(&state("core:watch_player")).await? != "idle", "installed rule runs before reload");
+    super::audit::reopen(&t, 1).await?;
+    t.op("mode survival").await?;
+    t.secs(1.0).await?;
+    t.check_eq(t.op(&state("core:chase")).await?, "idle".to_owned(), "disabled rule stays disabled after reload");
+    let watching = t.op(&state("core:watch_player")).await?;
+    t.check(watching != "idle", format!("installed rule survives reload: {watching}"));
+    Ok(())
+}
+
+pub async fn mob_senses(t: T) -> R {
+    t.flat().await?;
+    let f = t.feet();
+    let at = |offset| add(f, offset);
+    t.fill(at([6, 0, -4]), at([16, 1, 4]), "glass").await?;
+    t.fill(at([7, 0, -3]), at([15, 1, 3]), "water").await?;
+    let [x, y, z] = at([5, 0, 0]);
+    let sentry = t
+        .op(&format!("spawn testmod:touch_sentry {x} {y} {z} 0"))
+        .await?;
+    let sentry = sentry
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| format!("spawn sentry: {sentry}"))?;
+    // Enough bodies outside the sensing area to exercise the shared candidate path.
+    for i in 0..56 {
+        spawn(&t, "base:chicken", at([-10 - i % 8, 0, 7 + i / 8])).await?;
+    }
+    let mut group = Vec::new();
+    for _ in 0..10 {
+        group.push(spawn(&t, "testmod:shoal_fish", at([9, 0, 0])).await?);
+    }
+    let fish = spawn(&t, "testmod:shoal_fish", at([14, 0, 0])).await?;
+    let brain = |id, rule| format!("brain {id} testmod:{rule}");
+    let start = pos_of(&t, &fish.to_string()).await?;
+    t.secs(1.7).await?;
+    let joined = pos_of(&t, &fish.to_string()).await?;
+    t.check(joined[0] < start[0] - 0.6, format!("the outlier swims toward the group: {start:?} -> {joined:?}"));
+    let first = pos_of(&t, &group[0].to_string()).await?;
+    let last = pos_of(&t, &group[9].to_string()).await?;
+    t.check((first[0] - last[0]).hypot(first[2] - last[2]) > 0.2, "fish spawned together spread out");
+    t.check_eq(t.op(&brain(fish, "flee_aggro")).await?, "idle".to_owned(), "calm sentry");
+    t.cmd("/tick freeze").await?;
+    t.op(&format!("brain_edit {fish} testmod:flee_aggro disable"))
+        .await?;
+    t.op(&format!("brain_edit {fish} testmod:flee_aggro enable"))
+        .await?;
+    let advance = |t: T| async move {
+        let tick = t.game_time().await?;
+        t.cmd("/tick step 1").await?;
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while t.game_time().await? == tick {
+            if std::time::Instant::now() >= deadline {
+                return Err("the frozen world did not step".to_owned());
+            }
+        }
+        Ok(())
+    };
+    advance(t.clone()).await?;
+    t.cmd(&format!("/senseaggro {sentry} 50")).await?;
+    advance(t.clone()).await?;
+    let flight = t.op(&brain(fish, "flee_aggro")).await?;
+    t.check(flight != "idle", format!("the sentry's aggression causes flight through glass: {flight}"));
+    t.check_eq(t.op(&brain(fish, "school")).await?, "idle".to_owned(), "flight overrides the shoal");
+    t.cmd(&format!("/senseaggro {sentry} 40")).await?;
+    advance(t.clone()).await?;
+    t.check(t.op(&brain(fish, "flee_aggro")).await? != "idle", "flight holds between the two thresholds");
+    t.cmd(&format!("/senseaggro {sentry} 30")).await?;
+    advance(t.clone()).await?;
+    t.check_eq(t.op(&brain(fish, "flee_aggro")).await?, "idle".to_owned(), "lower aggression ends flight");
+    t.cmd("/tick unfreeze").await?;
+
+    let probe = |offset| format!("sense_probe {sentry} {offset}");
+    t.check_eq(t.op(&probe(-3.0)).await?, "true true".to_owned(), "clear view and body path ahead");
+    t.check_eq(t.op(&probe(-0.2)).await?, "false true".to_owned(), "near blind spot");
+    t.check_eq(t.op(&probe(2.0)).await?, "false true".to_owned(), "blind behind the observer");
+    t.fill(at([5, 0, -2]), at([5, 1, -2]), "stone").await?;
+    t.check_eq(t.op(&probe(-3.0)).await?, "false false".to_owned(), "stone stops sight and the body");
+    t.fill(at([5, 0, -2]), at([5, 1, -2]), "air").await?;
+
+    let [x, y, z] = pos_of(&t, &sentry.to_string()).await?;
+    t.cmd(&format!("/tp {x} {y} {}", z + 1.0)).await?;
+    t.secs(0.3).await?;
+    t.check_eq(t.c().entity(0).map(|e| e.health), Some(20.0), "nearby behind the sentry is safe");
+    t.check_eq(t.op(&brain(sentry, "probe_contact")).await?, "idle".to_owned(), "no probe overlap behind");
+    t.cmd(&format!("/tp {x} {y} {}", z - 1.0)).await?;
+    t.until("the probe outside the body box detects contact", Duration::from_secs(3), |t| t.c().entity(0).is_some_and(|e| e.health < 20.0))
+        .await?;
+    t.cmd(&format!("/tp {x} {y} {}", z - 5.0)).await?;
+    t.secs(0.2).await?;
+    let aim = |height: f64| {
+        let eye = t.c().entity(0).expect("player in the scene").eye();
+        let delta = Vec3::new(x, y + height, z) - eye;
+        t.c()
+            .set_look((-delta.x).atan2(-delta.z).to_degrees() as f32, delta.y.atan2(delta.x.hypot(delta.z)).to_degrees() as f32);
+    };
+    let head = brain(sentry, "head_gaze");
+    let held = brain(sentry, "held_head_gaze");
+    aim(0.35);
+    t.secs(1.2).await?;
+    t.check_eq(t.op(&head).await?, "idle".to_owned(), "the probe is not its head");
+    aim(1.28);
+    t.secs(0.3).await?;
+    t.check(t.op(&head).await? != "idle", "eyes on the head wake the immediate rule");
+    t.check_eq(t.op(&held).await?, "idle".to_owned(), "a glance does not reach the hold threshold");
+    aim(0.35);
+    t.secs(0.25).await?;
+    t.check_eq(t.op(&head).await?, "idle".to_owned(), "looking off the head ends the gaze");
+    t.cmd("/tick rate 2").await?;
+    aim(1.28);
+    t.secs(0.35).await?;
+    t.check_eq(t.op(&held).await?, "idle".to_owned(), "the second look starts its own duration");
+    let mut reached = false;
+    for _ in 0..10 {
+        t.secs(0.2).await?;
+        if t.op(&held).await? != "idle" {
+            reached = true;
+            break;
+        }
+    }
+    t.check(reached, "a continuous look crosses the real-time threshold even at 2 TPS");
+    t.cmd("/tick rate 20").await?;
+    t.fill(at([5, 0, -3]), at([5, 1, -3]), "stone").await?;
+    t.secs(0.25).await?;
+    t.check_eq(t.op(&held).await?, "idle".to_owned(), "an occluder interrupts an already held gaze");
+    t.fill(at([5, 0, -3]), at([5, 1, -3]), "air").await?;
+    t.op("mode spectator").await?;
+    t.cmd(&format!("/tp {} {} {}", x - 2.7, y + 3.2, z - 3.0))
+        .await?;
+    t.secs(0.45).await?;
+    t.look_at(at([8, 0, 0]));
+    t.secs(0.2).await?;
+    t.shot("senses").await?;
+    Ok(())
+}
+
+pub async fn brain_showcase(t: T) -> R {
+    t.flat().await?;
+    let center = t.c().entity(0).expect("player in the scene").pos;
+    t.cmd("/brainshowcase hunt").await?;
+    let near = t.op("near ~ ~ ~ 12").await?;
+    let find = |near: &str, kind: &str| {
+        near.split_whitespace()
+            .find_map(|s| {
+                let (id, name) = s.split_once(':')?;
+                (name == kind).then(|| id.parse::<u64>().ok()).flatten()
+            })
+            .ok_or_else(|| format!("{kind} missing from the hunt: {near}"))
+    };
+    let amber = find(&near, "testmod:amber_hunter")?;
+    let cyan = find(&near, "testmod:cyan_hunter")?;
+    let initial = pos_of(&t, &amber.to_string()).await?;
+    let mut last = initial;
+    for _ in 0..8 {
+        t.secs(0.3).await?;
+        let next = pos_of(&t, &amber.to_string()).await?;
+        t.check((next[0] - last[0]).hypot(next[2] - last[2]) > 0.12, "the hunter keeps moving between waypoints");
+        last = next;
+    }
+    let [ax, _, az] = pos_of(&t, &amber.to_string()).await?;
+    let [bx, _, bz] = pos_of(&t, &cyan.to_string()).await?;
+    let (a, b) = ((ax - center.x, az - center.z), (bx - center.x, bz - center.z));
+    let (ra, rb) = (a.0.hypot(a.1), b.0.hypot(b.1));
+    t.check((ax - initial[0]).hypot(az - initial[2]) > 1.8, "hunters move around the player");
+    t.check((4.5..7.5).contains(&ra) && (4.5..7.5).contains(&rb), format!("both keep their distance: {ra}, {rb}"));
+    t.check((a.0 * b.0 + a.1 * b.1) / (ra * rb) < -0.75, "hunters stay on opposite sides");
+    for id in [amber, cyan] {
+        t.op(&format!("remove {id}")).await?;
+    }
+
+    t.cmd("/brainshowcase shoal").await?;
+    let f = t.feet();
+    let near = t.op("near ~ ~ ~ 17").await?;
+    let fish: Vec<u64> = near
+        .split_whitespace()
+        .filter_map(|line| line.strip_suffix(":testmod:shoal_fish")?.parse().ok())
+        .collect();
+    t.check_eq(fish.len(), 6, "the demo creates a group on both sides of the wall");
+    let far = *fish.last().ok_or("no fish in the demonstration")?;
+    t.until("the isolated fish swims up and over the wall toward the shoal", Duration::from_secs(8), |t| {
+        t.c()
+            .entity(far)
+            .is_some_and(|e| e.pos.x < f64::from(f[0]) + 8.0)
+    })
+    .await?;
+    let mut alarmed = false;
+    for _ in 0..15 {
+        t.secs(0.35).await?;
+        if t.op(&format!("brain {far} testmod:flee_aggro")).await? != "idle" {
+            alarmed = true;
+            break;
+        }
+    }
+    t.check(alarmed, "the alarm changes nearby fish behavior through glass");
+    t.op("mode spectator").await?;
+    t.cmd(&format!("/tp {} {} {}", f[0], f[1] + 3, f[2] - 4))
+        .await?;
+    t.secs(0.35).await?;
+    t.look_at(add(f, [7, 2, 0]));
+    t.secs(0.2).await?;
+    t.shot("shoal").await?;
+
+    t.cmd(&format!("/tp {} {} {}", f[0], f[1], f[2] - 14))
+        .await?;
+    t.op("mode survival").await?;
+    t.secs(0.35).await?;
+    let f = t.feet();
+    t.cmd("/brainshowcase routes").await?;
+    let near = t.op("near ~ ~ ~ 12").await?;
+    let amber = find(&near, "testmod:amber_hunter")?;
+    let cyan = find(&near, "testmod:cyan_hunter")?;
+    let (mut avoided, mut entered) = (false, false);
+    t.until("the route showcase visibly separates avoidance and attraction", Duration::from_secs(8), |t| {
+        let in_strip_x = |x: f64| (f64::from(f[0] + 6)..f64::from(f[0] + 10)).contains(&x);
+        avoided |= t
+            .c()
+            .entity(amber)
+            .is_some_and(|e| in_strip_x(e.pos.x) && !(f64::from(f[2] - 4)..f64::from(f[2] - 1)).contains(&e.pos.z));
+        entered |= t
+            .c()
+            .entity(cyan)
+            .is_some_and(|e| in_strip_x(e.pos.x) && (f64::from(f[2] + 2)..f64::from(f[2] + 5)).contains(&e.pos.z));
+        avoided && entered
+    })
+    .await?;
+
+    t.cmd(&format!("/tp {} {} {}", f[0], f[1], f[2] + 28))
+        .await?;
+    t.secs(0.35).await?;
+    let f = t.feet();
+    t.cmd("/brainshowcase gap").await?;
+    let near = t.op("near ~ ~ ~ 14").await?;
+    let small = find(&near, "testmod:shoal_fish")?;
+    let wide = find(&near, "testmod:wide_shoal_fish")?;
+    t.until("the small demo fish clears the gap", Duration::from_secs(8), |t| {
+        t.c()
+            .entity(small)
+            .is_some_and(|e| e.pos.x < f64::from(f[0] + 7))
+    })
+    .await?;
+    let [x, _, _] = pos_of(&t, &wide.to_string()).await?;
+    t.check(x >= f64::from(f[0] + 9), "the large demo fish cannot fit");
+    t.op("mode spectator").await?;
+    t.cmd(&format!("/tp {} {} {}", f[0] + 8, f[1] + 1, f[2] - 8))
+        .await?;
+    t.secs(0.25).await?;
+    t.look_at(add(f, [8, 1, 0]));
+    t.secs(0.2).await?;
+    t.shot("gap").await?;
+    Ok(())
+}
+
+pub async fn fish_navigation(t: T) -> R {
+    t.flat().await?;
+    let f = t.feet();
+    let at = |offset| add(f, offset);
+    t.fill(at([3, 0, -3]), at([14, 4, 3]), "glass").await?;
+    t.fill(at([4, 0, -2]), at([13, 4, 2]), "water").await?;
+    t.fill(at([8, 0, -2]), at([8, 1, 2]), "stone").await?;
+    let fish = spawn(&t, "testmod:shoal_fish", at([5, 0, 0])).await?;
+    let goal = |pos: [i32; 3]| format!("route {fish} {} {} {} swim", pos[0], pos[1], pos[2]);
+    t.op(&goal(at([5, 3, 0]))).await?;
+    t.until("a straight swim changes depth", Duration::from_secs(5), |t| {
+        t.c()
+            .entity(fish)
+            .is_some_and(|e| e.pos.y > f64::from(f[1]) + 3.0)
+    })
+    .await?;
+    t.op(&goal(at([5, 0, 0]))).await?;
+    t.until("the fish swims back down", Duration::from_secs(5), |t| {
+        t.c()
+            .entity(fish)
+            .is_some_and(|e| e.pos.y < f64::from(f[1]) + 0.5)
+    })
+    .await?;
+    t.op(&goal(at([11, 0, 0]))).await?;
+    t.until("the fish goes over the submerged wall", Duration::from_secs(8), |t| {
+        t.c()
+            .entity(fish)
+            .is_some_and(|e| e.pos.x > f64::from(f[0]) + 9.3)
+    })
+    .await?;
+    t.until("the fish arrives on the far side at the original depth", Duration::from_secs(6), |t| {
+        t.c()
+            .entity(fish)
+            .is_some_and(|e| e.pos.x > f64::from(f[0]) + 10.9 && e.pos.y < f64::from(f[1]) + 0.65)
+    })
+    .await?;
+
+    t.op(&format!("brain_edit {fish} testmod:school disable"))
+        .await?;
+    t.fill(at([8, 0, -2]), at([8, 4, 2]), "stone").await?;
+    t.fill(at([8, 0, 0]), at([8, 4, 0]), "water").await?;
+    let wide = spawn(&t, "testmod:shoal_fish", at([11, 0, 0])).await?;
+    t.op(&format!("brain_edit {wide} testmod:school disable"))
+        .await?;
+    t.op(&format!("size {wide} 1.4 0.3")).await?;
+    let [x, y, z] = at([5, 0, 0]);
+    t.op(&format!("route {wide} {x} {y} {z} swim")).await?;
+    t.op(&goal(at([5, 0, 0]))).await?;
+    t.until("a small fish fits through a single-block opening", Duration::from_secs(8), |t| {
+        t.c()
+            .entity(fish)
+            .is_some_and(|e| e.pos.x < f64::from(f[0]) + 6.9)
+    })
+    .await?;
+    let [x, _, _] = pos_of(&t, &wide.to_string()).await?;
+    t.check(x >= f64::from(f[0]) + 9.0, "a wide fish stays outside the undersized opening");
+
+    t.fill(at([-8, 0, -1]), at([-5, 0, 1]), "short_grass")
+        .await?;
+    let cautious = spawn(&t, "testmod:touch_sentry", at([-10, 0, 0])).await?;
+    let attracted = spawn(&t, "testmod:touch_sentry", at([-10, 0, 0])).await?;
+    let [x, y, z] = at([-2, 0, 0]);
+    t.op(&format!("route {cautious} {x} {y} {z} walk 10"))
+        .await?;
+    t.op(&format!("route {attracted} {x} {y} {z} walk 0.25"))
+        .await?;
+    let in_strip_x = |x: f64| (f64::from(f[0] - 8)..f64::from(f[0] - 4)).contains(&x);
+    let entered = std::cell::Cell::new(false);
+    let avoided = std::cell::Cell::new(false);
+    t.until("low cost crosses the strip and high cost goes around it", Duration::from_secs(5), |t| {
+        let lateral = |e: EntityState| (e.pos.z - f64::from(f[2]) - 0.5).abs();
+        entered.set(
+            entered.get()
+                || t.c()
+                    .entity(attracted)
+                    .is_some_and(|e| in_strip_x(e.pos.x) && lateral(e) < 0.8),
+        );
+        avoided.set(
+            avoided.get()
+                || t.c()
+                    .entity(cautious)
+                    .is_some_and(|e| in_strip_x(e.pos.x) && lateral(e) > 1.6),
+        );
+        entered.get() && avoided.get()
+    })
+    .await?;
+    Ok(())
+}
+
+/// A zombie finds its way around a wall to the player and hits it.
 pub async fn zombie_chases(t: T) -> R {
     t.flat().await?;
     let f = t.feet();
@@ -499,6 +920,38 @@ pub async fn zombie_chases(t: T) -> R {
     let calm: f32 = t.op("health").await?.parse().unwrap_or(0.0);
     t.cmd("/rule testkit:peace 0").await?;
     t.check(calm >= 20.0, format!("a zombie hit while attacks were forbidden (health {calm})"));
+
+    t.op(&format!("remove {id}")).await?;
+    // The opening straddles a cell edge. Neither cell's center has room for the pig.
+    let [x, y, z] = f;
+    let wall = z + 12;
+    t.fill([x - 18, y, wall], [x + 18, y + 3, wall], "cobblestone")
+        .await?;
+    for k in 0..2 {
+        t.set([x - 1, y + k, wall], "base:oak_planks_vertical_slab[facing=east,double=false]")
+            .await?;
+        t.set([x, y + k, wall], "base:oak_planks_vertical_slab[facing=west,double=false]")
+            .await?;
+    }
+    let pig = spawn(&t, "pig", [x + 2, y, wall - 3]).await?;
+    t.check_eq(
+        t.op(&format!("brain_edit {pig} core:wander disable"))
+            .await?,
+        "true".to_owned(),
+        "the pig follows its commanded path",
+    );
+    t.check_eq(
+        t.op(&format!("navigate_exact {pig} {} {y} {} 1", x as f64 + 2.5, (wall + 4) as f64 + 0.5))
+            .await?,
+        "1".to_owned(),
+        "started the narrow path",
+    );
+    t.until("the pig crosses the wall through the partial blocks", Duration::from_secs(8), |t| {
+        t.c()
+            .entity(pig)
+            .is_some_and(|e| e.pos.z > f64::from(wall + 1))
+    })
+    .await?;
     Ok(())
 }
 
@@ -543,9 +996,13 @@ pub async fn skiff_blocks(t: T) -> R {
     }
     t.check(targets.len() == 1, format!("one block looked at while riding ({targets:?})"));
     let (a, sa) = (pos_of(&t, &format!("{id}")).await?, t.op(&sb([0, 1, -1])).await?);
-    t.secs(1.0).await?;
-    let b = pos_of(&t, &format!("{id}")).await?;
-    t.check((b[0] - a[0]).abs() > 2.0 && sa == t.op(&sb([0, 1, -1])).await?, "it flies on with the stone on it");
+    t.until("the skiff flies on", std::time::Duration::from_secs(5), |t| {
+        t.c()
+            .entity(id)
+            .is_some_and(|e| (e.pos.x - a[0]).abs() > 2.0)
+    })
+    .await?;
+    t.check_eq(t.op(&sb([0, 1, -1])).await?, sa, "the stone still rides on the flying deck");
     // A mod's write, then the player breaks the stone.
     t.check_eq(t.op(&format!("{} base:cobblestone", sb([1, 1, 1]))).await?, "1".to_string(), "a mod sets a block of it");
     t.check_eq(t.op(&sb([1, 1, 1])).await?, "base:cobblestone".to_string(), "and reads it back");

@@ -264,10 +264,18 @@ impl VulkanBackend {
             if portability {
                 exts.push(khr::portability_enumeration::NAME.as_ptr());
             }
+            let api = entry
+                .try_enumerate_instance_version()
+                .map_err(err("vkEnumerateInstanceVersion"))?
+                .unwrap_or(vk::API_VERSION_1_0)
+                .min(vk::API_VERSION_1_2);
+            if api < vk::API_VERSION_1_1 {
+                return Err(Error("the Vulkan loader needs to support 1.1".into()));
+            }
             let app = vk::ApplicationInfo::default()
                 .application_name(c"Weft")
                 .engine_name(c"Weft")
-                .api_version(vk::API_VERSION_1_1);
+                .api_version(api);
             let instance = entry
                 .create_instance(
                     &vk::InstanceCreateInfo::default()
@@ -338,7 +346,11 @@ impl VulkanBackend {
                 .device_name_as_c_str()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            log::info!("GPU: {device_name}");
+            log::info!(
+                "GPU: {device_name} (Vulkan {}.{})",
+                vk::api_version_major(props.api_version),
+                vk::api_version_minor(props.api_version)
+            );
             let available: Vec<_> = instance
                 .enumerate_device_extension_properties(pdev)
                 .unwrap_or_default()
@@ -346,7 +358,10 @@ impl VulkanBackend {
                 .filter_map(|e| e.extension_name_as_c_str().ok().map(|n| n.to_owned()))
                 .collect();
             let has_ext = |name: &std::ffi::CStr| available.iter().any(|e| e.as_c_str() == name);
-            let required = [khr::swapchain::NAME, ext::descriptor_indexing::NAME, ext::scalar_block_layout::NAME];
+            let mut required = vec![khr::swapchain::NAME];
+            if api.min(props.api_version) < vk::API_VERSION_1_2 {
+                required.extend([ext::descriptor_indexing::NAME, ext::scalar_block_layout::NAME]);
+            }
             let missing: Vec<_> = required
                 .iter()
                 .filter(|&&e| !has_ext(e))
@@ -1361,6 +1376,17 @@ fn raw_buffer(
     location: MemoryLocation,
     name: &str,
 ) -> (vk::Buffer, Allocation) {
+    try_raw_buffer(device, allocator, size, usage, location, name).unwrap_or_else(|e| panic!("allocating {size} bytes for {name}: {e}"))
+}
+
+fn try_raw_buffer(
+    device: &ash::Device,
+    allocator: &mut Allocator,
+    size: u64,
+    usage: vk::BufferUsageFlags,
+    location: MemoryLocation,
+    name: &str,
+) -> Result<(vk::Buffer, Allocation), String> {
     unsafe {
         let buffer = device
             .create_buffer(
@@ -1369,21 +1395,27 @@ fn raw_buffer(
                     .usage(usage),
                 None,
             )
-            .expect("vkCreateBuffer");
+            .map_err(|e| e.to_string())?;
         let requirements = device.get_buffer_memory_requirements(buffer);
-        let alloc = allocator
-            .allocate(&AllocationCreateDesc {
-                name,
-                requirements,
-                location,
-                linear: true,
-                allocation_scheme: AllocationScheme::GpuAllocatorManaged,
-            })
-            .unwrap_or_else(|e| panic!("allocating {size} bytes for {name}: {e}"));
-        device
-            .bind_buffer_memory(buffer, alloc.memory(), alloc.offset())
-            .expect("bind buffer memory");
-        (buffer, alloc)
+        let alloc = match allocator.allocate(&AllocationCreateDesc {
+            name,
+            requirements,
+            location,
+            linear: true,
+            allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+        }) {
+            Ok(alloc) => alloc,
+            Err(e) => {
+                device.destroy_buffer(buffer, None);
+                return Err(e.to_string());
+            }
+        };
+        if let Err(e) = device.bind_buffer_memory(buffer, alloc.memory(), alloc.offset()) {
+            device.destroy_buffer(buffer, None);
+            let _ = allocator.free(alloc);
+            return Err(e.to_string());
+        }
+        Ok((buffer, alloc))
     }
 }
 
@@ -1570,6 +1602,11 @@ impl Backend for VulkanBackend {
     }
 
     fn create_buffer(&mut self, size: u64, usage: u32, label: &str) -> BufferId {
+        self.try_create_buffer(size, usage, label)
+            .unwrap_or_else(|| panic!("allocating {size} bytes for {label} failed"))
+    }
+
+    fn try_create_buffer(&mut self, size: u64, usage: u32, label: &str) -> Option<BufferId> {
         let mut flags = vk::BufferUsageFlags::TRANSFER_DST | vk::BufferUsageFlags::TRANSFER_SRC;
         if usage & usage::STORAGE != 0 {
             flags |= vk::BufferUsageFlags::STORAGE_BUFFER;
@@ -1590,8 +1627,10 @@ impl Backend for VulkanBackend {
         } else {
             MemoryLocation::GpuOnly
         };
-        let (raw, alloc) = raw_buffer(&self.device, &mut self.allocator, size, flags, location, label);
-        BufferId(self.buffers.insert(Buffer { raw, alloc, size }))
+        let (raw, alloc) = try_raw_buffer(&self.device, &mut self.allocator, size, flags, location, label)
+            .inspect_err(|e| log::warn!("allocating {size} bytes for {label}: {e}"))
+            .ok()?;
+        Some(BufferId(self.buffers.insert(Buffer { raw, alloc, size })))
     }
 
     fn mapped(&mut self, buffer: BufferId) -> &mut [u8] {
@@ -2195,7 +2234,7 @@ impl Backend for VulkanBackend {
                     }
                     Cmd::Dispatch { x, y, z } => self.device.cmd_dispatch(cmd, x, y, z),
                     Cmd::Barrier => self.memory_barrier(cmd),
-                    Cmd::CopyDepthToBuffer { depth, buffer } => {
+                    Cmd::CopyDepthToBuffer { depth, buffer, offset } => {
                         let t = self.textures.get(depth.0);
                         let (image, width, height) = (t.image, t.desc.width, t.desc.height);
                         let raw = self.buffers.get(buffer.0).raw;
@@ -2207,6 +2246,7 @@ impl Backend for VulkanBackend {
                             vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
                         );
                         let region = vk::BufferImageCopy::default()
+                            .buffer_offset(offset)
                             .image_subresource(vk::ImageSubresourceLayers {
                                 aspect_mask: vk::ImageAspectFlags::DEPTH,
                                 mip_level: 0,

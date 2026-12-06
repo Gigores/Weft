@@ -19,6 +19,7 @@ type Part = (String, Vec<RawOp>);
 pub(crate) struct Blocks {
     pub states: Vec<StateInfo>,
     pub block_defs: Vec<BlockDef>,
+    pub instance_data: FxHashMap<u32, crate::registry::RawBlockData>,
     /// Per block, its owner and each state's components.
     pub block_values: Vec<(ModId, Vec<Vec<RawValue>>)>,
     /// The menu each block but air opens, by name.
@@ -36,6 +37,8 @@ pub(crate) struct Blocks {
     pub rules: Vec<(usize, Vec<abi::BlockRule>)>,
     /// Each state's hazards, still text.
     pub hazards: Vec<(usize, Vec<abi::Hazard>)>,
+    /// States with explicit attachment rules, including an empty list to disable attachment.
+    pub adhesion: Vec<(u32, Vec<abi::Adhesion>)>,
 }
 
 /// Every mod's block entries in load order, frozen. Templates copy their item in `items` for each
@@ -68,7 +71,7 @@ pub(crate) fn freeze(
     let mut blocks = f.entries;
     let own: Vec<usize> = blocks.iter().map(|e| e.parts.len()).collect();
     by_name(&mut blocks, &named, &mut named_hits, errors);
-    let (made, shapes) = expand_templates(&mut blocks, &own, items, errors);
+    let (made, shapes) = expand_templates(&mut blocks, &own, &tagged, items, errors);
     let first_made = blocks.len();
     blocks.extend(made);
     for (e, why) in std::mem::take(&mut f.missing) {
@@ -89,7 +92,7 @@ pub(crate) fn freeze(
     let mut out = Blocks {
         states: vec![air()],
         block_defs: vec![BlockDef {
-            grid_placement: false,
+            placement_mode: abi::PlacementMode::Player,
             name: "core:air".into(),
             owner: crate::registry::ENGINE,
             first_state: 0,
@@ -103,9 +106,11 @@ pub(crate) fn freeze(
         block_values: vec![(crate::registry::ENGINE, vec![Vec::new()])],
         opens_names: Vec::new(),
         block_names: FxHashMap::default(),
+        instance_data: FxHashMap::default(),
         shares: Vec::new(),
         rules: Vec::new(),
         hazards: Vec::new(),
+        adhesion: Vec::new(),
         shapes,
         retextures: Vec::new(),
         patterns: Vec::new(),
@@ -131,17 +136,7 @@ pub(crate) fn freeze(
         let mut tagged_here = vec![false; tagged.len()];
         for picked in &picks {
             let mut s = Values::of(&e.parts, picked, &e.name, errors);
-            for (p, hit) in tagged.iter().zip(tagged_here.iter_mut()) {
-                if s.0
-                    .iter()
-                    .any(|x| x.schema.is_empty() && matches(&p.name[1..], &x.name))
-                {
-                    *hit = true;
-                    for op in p.ops.iter().filter(|op| !block_only(&op.value.name)) {
-                        s.apply(op, &e.name, errors);
-                    }
-                }
-            }
+            s.apply_tagged(&tagged, &e.name, errors, |i| tagged_here[i] = true);
             if s.or(abi::comp::HARDNESS, 1.0f32) < 0.0 && !liquids.contains(&e.name) {
                 s.0.push(Cow::Owned(RawValue::tag(abi::comp::UNBREAKABLE)));
             }
@@ -173,6 +168,9 @@ pub(crate) fn freeze(
             let hazards = s.or::<Vec<abi::Hazard>>(b::HAZARDS, Vec::new());
             if !hazards.is_empty() {
                 out.hazards.push((out.states.len(), hazards));
+            }
+            if let Some(adhesion) = s.get(b::ADHESION) {
+                out.adhesion.push((out.states.len() as u32, adhesion));
             }
             if !head.is_empty() {
                 heads.push((out.states.len(), head));
@@ -231,6 +229,21 @@ pub(crate) fn freeze(
                 e.apply(op, p.owner, errors);
             }
         }
+        let slots = e.or(b::INSTANCE_SLOTS, 0u32);
+        let attach = e.or::<Vec<abi::Attach>>(b::INSTANCE_ATTACH, Vec::new());
+        let shown = e.or::<Vec<u32>>(b::INSTANCE_SHOWN, Vec::new());
+        let animation = e
+            .text(b::INSTANCE_MODEL)
+            .zip(e.text(b::INSTANCE_CLIP))
+            .map(|(model, clip)| crate::registry::BlockAnimation {
+                model: model.to_owned(),
+                clip: clip.to_owned(),
+                menu: e.has(b::ANIMATE_MENU),
+            });
+        if slots != 0 || !attach.is_empty() || !shown.is_empty() || animation.is_some() || e.has(b::INSTANCE_DATA) {
+            out.instance_data
+                .insert(index, crate::registry::RawBlockData { slots, attach, shown, animation });
+        }
         out.block_values.push((e.owner, state_values));
         out.opens_names
             .push(e.text(b::OPENS).unwrap_or_default().to_string());
@@ -253,7 +266,15 @@ pub(crate) fn freeze(
             signal_gate: e.callback(b::SIGNAL_GATE),
         };
         let sneak_use = e.or(b::SNEAK_USE, abi::sneak_use::EMPTY_HANDS);
-        let grid_placement = e.has(b::GRID_PLACEMENT) || e.has("plantable");
+        use abi::PlacementMode;
+        let placement_mode = match e.get::<u8>(b::PLACEMENT_MODE) {
+            Some(mode) if mode == PlacementMode::Grid as u8 => PlacementMode::Grid,
+            Some(mode) if mode == PlacementMode::Face as u8 => PlacementMode::Face,
+            Some(mode) if mode == PlacementMode::Hit as u8 => PlacementMode::Hit,
+            Some(_) => PlacementMode::Player,
+            None if e.has(b::GRID_PLACEMENT) || e.has("plantable") => PlacementMode::Grid,
+            None => PlacementMode::Player,
+        };
         let def = BlockDef {
             name: e.name,
             owner: e.owner,
@@ -264,7 +285,7 @@ pub(crate) fn freeze(
             opens: None,
             sneak_use,
             sides,
-            grid_placement,
+            placement_mode,
         };
         // A piece's properties are of the state it is in.
         for (state, raw) in pieces {
@@ -410,7 +431,14 @@ fn full_key(props: &[Prop], s: u32) -> String {
 }
 
 /// What only a block as a whole has: its states leave it out.
-const BLOCK_ONLY: [&str; 17] = [
+const BLOCK_ONLY: [&str; 25] = [
+    b::INSTANCE_DATA,
+    b::INSTANCE_ATTACH,
+    b::INSTANCE_SLOTS,
+    b::INSTANCE_SHOWN,
+    b::INSTANCE_MODEL,
+    b::INSTANCE_CLIP,
+    b::ANIMATE_MENU,
     b::PROPS,
     b::ON_USE,
     b::ON_NEIGHBOR,
@@ -419,6 +447,7 @@ const BLOCK_ONLY: [&str; 17] = [
     b::ON_GROW,
     b::PLACEMENT,
     b::GRID_PLACEMENT,
+    b::PLACEMENT_MODE,
     b::MERGE,
     b::ON_SIGNAL,
     b::SIGNAL_GATE,
@@ -468,6 +497,21 @@ impl<'a> Values<'a> {
                     .collect();
                 entries::apply(&mut one, op, what, errors);
                 self.0.extend(one.into_iter().map(Cow::Owned));
+            }
+        }
+    }
+
+    fn apply_tagged(&mut self, tagged: &'a [RawEntry], what: &str, errors: &mut Vec<String>, mut hit: impl FnMut(usize)) {
+        for (i, p) in tagged.iter().enumerate() {
+            if self
+                .0
+                .iter()
+                .any(|v| v.schema.is_empty() && matches(&p.name[1..], &v.name))
+            {
+                hit(i);
+                for op in p.ops.iter().filter(|op| !block_only(&op.value.name)) {
+                    self.apply(op, what, errors);
+                }
             }
         }
     }
@@ -813,11 +857,10 @@ fn bake_state(
     };
     // Offsets in coverage records use signed 16.16 coordinates. Bound the indexing work
     // before enumerating cells, including malformed bounds read from a model file.
-    let valid = selection
-        .iter()
-        .all(|b| b.iter().all(|v| v.is_finite() && v.abs() < 32767.0) && (0..3).all(|i| b[i] <= b[i + 3]))
-        && selection
-            .iter()
+    let target = if flags & bf::TARGET_OUTLINE != 0 { outline.as_slice() } else { &[] };
+    let bounds = || selection.iter().chain(target);
+    let valid = bounds().all(|b| b.iter().all(|v| v.is_finite() && v.abs() < 32767.0) && (0..3).all(|i| b[i] <= b[i + 3]))
+        && bounds()
             .map(|b| {
                 (0..3)
                     .map(|i| f64::from(b[i + 3].ceil() - b[i].floor()))
@@ -828,8 +871,10 @@ fn bake_state(
     if !valid {
         errors.push(format!("{name}: invalid or excessively large block hitbox"));
     }
-    let cells = if valid { crate::world::placement::covered_cells(&selection, cylinder, glam::IVec3::ZERO) } else { Vec::new() };
-    let tall = cells.contains(&IVec3::Y);
+    use crate::world::placement::covered_cells;
+    let cells = if valid { covered_cells(&selection, cylinder, target, IVec3::ZERO) } else { Vec::new() };
+    let tall = cells.contains(&IVec3::Y)
+        && (target.is_empty() || model != BlockModel::Cross || covered_cells(&selection, cylinder, &[], IVec3::ZERO).contains(&IVec3::Y));
     let own: [u32; 6] = if model == BlockModel::None { [0; 6] } else { std::array::from_fn(|i| tex(&faces[i])) };
     let item_face = match s.get::<u8>(b::ITEM_FACE) {
         Some(f) => Some(f),
@@ -999,34 +1044,35 @@ fn carries_over(v: &RawValue) -> bool {
 fn expand_templates(
     blocks: &mut Vec<Entry>,
     own: &[usize],
+    tagged: &[RawEntry],
     items: &mut Folded,
     errors: &mut Vec<String>,
 ) -> (Vec<Entry>, Vec<(String, String, String)>) {
-    let mut templates: Vec<usize> = (0..blocks.len())
-        .filter(|&i| blocks[i].has(b::SHAPES_OF))
+    let mut templates: Vec<(usize, abi::ShapesOf)> = blocks
+        .iter()
+        .enumerate()
+        .filter_map(|(i, entry)| Some((i, entry.get(b::SHAPES_OF)?)))
         .collect();
     if templates.is_empty() {
         return (Vec::new(), Vec::new());
     }
-    templates.sort_by(|&a, &b| blocks[a].name.cmp(&blocks[b].name));
-    // The first state of each block a template may take, by its own registration, and its tags
-    // with what edits by name gave it.
-    let firsts: Vec<Option<(Values, Vec<&str>)>> = blocks
+    templates.sort_by_key(|(i, of)| (of.single_source().is_none(), blocks[*i].name.as_str()));
+    // Geometry comes from the source registration. Material values include edits to the source.
+    let firsts: Vec<Option<(Values, Values)>> = blocks
         .iter()
         .zip(own)
         .map(|(e, &own)| {
             if e.has(b::SHAPES_OF) {
                 return None;
             }
-            let tags = first_state(e, &e.parts)
-                .0
-                .into_iter()
-                .filter_map(|v| match v {
-                    Cow::Borrowed(v) if v.schema.is_empty() => Some(v.name.as_str()),
-                    _ => None,
-                })
-                .collect();
-            Some((first_state(e, &e.parts[..own]), tags))
+            let original = first_state(e, &e.parts[..own]);
+            if model_of(original.or(b::MODEL, BlockModel::Cube as u32)) != BlockModel::Cube {
+                return None;
+            }
+            let mut edited = first_state(e, &e.parts);
+            // The final bake reports edit errors on the source itself.
+            edited.apply_tagged(tagged, &e.name, &mut Vec::new(), |_| {});
+            Some((original, edited))
         })
         .collect();
     let mut made: Vec<Entry> = Vec::new();
@@ -1034,13 +1080,9 @@ fn expand_templates(
     let mut made_items: FxHashMap<String, Vec<Entry>> = FxHashMap::default();
     let mut source_tags: Vec<(usize, String)> = Vec::new();
     let mut shapes = Vec::new();
-    for &t in &templates {
-        let template = &blocks[t];
-        let of: abi::ShapesOf = template.or(b::SHAPES_OF, abi::ShapesOf::default());
-        let short = template
-            .name
-            .split_once(':')
-            .map_or(template.name.as_str(), |x| x.1);
+    for (t, of) in &templates {
+        let template = &blocks[*t];
+        let short = &of.kind;
         let item = items
             .entries
             .iter()
@@ -1060,9 +1102,12 @@ fn expand_templates(
                 .iter()
                 .enumerate()
                 .filter_map(|(i, source)| {
-                    let (_, tags) = firsts[i].as_ref()?;
+                    let (_, edited) = firsts[i].as_ref()?;
                     let fits = match &term {
-                        crate::refs::Ref::Tags(pattern) => tags.iter().any(|t| matches(pattern, t)),
+                        crate::refs::Ref::Tags(pattern) => edited
+                            .0
+                            .iter()
+                            .any(|v| v.schema.is_empty() && matches(pattern, &v.name)),
                         crate::refs::Ref::Name(n, props) => props.is_empty() && source.name == *n,
                     };
                     fits.then_some(i as u32)
@@ -1074,8 +1119,8 @@ fn expand_templates(
             Vec::new()
         });
         for (s, source) in blocks.iter().enumerate() {
-            let Some((first, _)) = &firsts[s] else { continue };
-            if !crate::refs::has(&taken, s as u32) || model_of(first.or(b::MODEL, BlockModel::Cube as u32)) != BlockModel::Cube {
+            let Some((first, edited)) = &firsts[s] else { continue };
+            if !crate::refs::has(&taken, s as u32) {
                 continue;
             }
             let name = format!("{}{}", source.name, of.suffix);
@@ -1085,7 +1130,7 @@ fn expand_templates(
             }
             let id = source.name.replace(':', ".");
             source_tags.push((s, format!("{short}_of/{id}")));
-            let mut textures: [String; 6] = first
+            let mut textures: [String; 6] = edited
                 .get(b::TEXTURES)
                 .unwrap_or_else(|| own_textures(&source.name));
             for r in source.or::<Vec<abi::Retexture>>(b::RETEXTURE, Vec::new()) {
@@ -1099,7 +1144,7 @@ fn expand_templates(
                 .iter()
                 .enumerate()
                 .map(|(i, own)| {
-                    let v = shaped(own.clone(), first, &textures, &format!("{short}/{id}"));
+                    let v = shaped(own.clone(), first, edited, &textures, &format!("{short}/{id}"));
                     (full_key(&props, i as u32), v.into_iter().map(of_source).map(set_op).collect())
                 })
                 .collect();
@@ -1121,7 +1166,10 @@ fn expand_templates(
             .parts
             .push((String::new(), vec![set_op(RawValue::tag(&tag))]));
     }
-    let names: Vec<String> = templates.iter().map(|&t| blocks[t].name.clone()).collect();
+    let names: Vec<String> = templates
+        .iter()
+        .map(|(t, _)| blocks[*t].name.clone())
+        .collect();
     blocks.retain(|e| !e.has(b::SHAPES_OF));
     items.entries = std::mem::take(&mut items.entries)
         .into_iter()
@@ -1173,6 +1221,9 @@ fn of_source(v: RawValue, source: &str, textures: &[String; 6]) -> RawValue {
         if !t.contains("{source") {
             return t.to_string();
         }
+        if !t.contains('|') {
+            return one(t);
+        }
         let all: Vec<String> = t.split('|').map(one).collect();
         let exists = |n: &&String| crate::modloader::asset_exists(n, "textures", "png");
         all.iter()
@@ -1192,30 +1243,31 @@ fn of_source(v: RawValue, source: &str, textures: &[String; 6]) -> RawValue {
 /// A template's state `own` made of `source`'s first state: its textures and light filter; for a
 /// cube its look and flags too, for another shape a translucent source's layer; its values (but
 /// how it grows) unless the template sets them; and the tag `tag` naming the source.
-fn shaped(own: Vec<RawValue>, source: &Values, textures: &[String; 6], tag: &str) -> Vec<RawValue> {
-    let set = |own: &mut Vec<RawValue>, name: &str, v: Option<&RawValue>| {
-        own.retain(|x| x.name != name);
-        own.extend(v.cloned());
+fn shaped(mut own: Vec<RawValue>, source: &Values, material: &Values, textures: &[String; 6], tag: &str) -> Vec<RawValue> {
+    let inherit = |own: &mut Vec<RawValue>, name: &str| {
+        if !own.iter().any(|v| v.name == name) {
+            own.extend(source.value(name).cloned());
+        }
     };
-    let mut e = Entry { values: own, ..Entry::default() };
-    e.set(b::TEXTURES, textures.clone());
-    let mut own = e.values;
-    set(&mut own, b::LIGHT_FILTER, source.value(b::LIGHT_FILTER));
+    if !own.iter().any(|v| v.name == b::TEXTURES) {
+        let mut e = Entry { values: own, ..Entry::default() };
+        e.set(b::TEXTURES, textures.clone());
+        own = e.values;
+    }
+    inherit(&mut own, b::LIGHT_FILTER);
     let model = model_of(Entry { values: own.clone(), ..Entry::default() }.or(b::MODEL, BlockModel::Cube as u32));
     if model == BlockModel::Cube {
         for name in [b::LAYER, b::LIGHT_OPACITY, b::NOT_SOLID]
             .into_iter()
             .chain(crate::tag_bits::block::TAGS.iter().map(|f| f.0))
         {
-            set(&mut own, name, source.value(name));
+            inherit(&mut own, name);
         }
     } else if layer_of(source.or(b::LAYER, 0)) == RenderLayer::Translucent {
-        set(&mut own, b::LAYER, source.value(b::LAYER));
-        if source.has(b::CULL_SAME) {
-            set(&mut own, b::CULL_SAME, source.value(b::CULL_SAME));
-        }
+        inherit(&mut own, b::LAYER);
+        inherit(&mut own, b::CULL_SAME);
     }
-    let carried: Vec<RawValue> = source
+    let carried: Vec<RawValue> = material
         .0
         .iter()
         .filter(|v| carries_over(v) && !own.iter().any(|o| o.name == v.name))
@@ -1257,5 +1309,60 @@ mod tests {
         // No such texture: the next one.
         assert_eq!(list[0].texture, "m:block/log_top");
         assert_eq!(name.text.as_deref(), Some("m:log"));
+    }
+
+    #[test]
+    fn shape_material_follows_source_edits_and_allows_overrides() {
+        let block = |name| RawEntry::engine(abi::entry_kind::BLOCK, name);
+        let edit = |name| RawEntry { mode: abi::entry_mode::EDIT, ..block(name) };
+        let shape = |name: &'static str, suffix: &str| {
+            block(name).set(
+                b::SHAPES_OF,
+                abi::ShapesOf { kind: name.trim_start_matches("m:").into(), sources: "#shape_source".into(), suffix: suffix.into() },
+            )
+        };
+        let mut errors = Vec::new();
+        let mod_name = |_: ModId| "m".into();
+        let mut items = entries::fold("item", Vec::new(), &mod_name, &mut errors);
+        let mut textures = Vec::new();
+        let blocks = freeze(
+            vec![
+                block("m:wood").tag("wood").set(b::DENSITY, 1.0f32),
+                edit("m:wood[]")
+                    .set(abi::comp::HARDNESS, 3.0f32)
+                    .set(b::TEXTURES, ["m:block/grain"; 6].map(str::to_string)),
+                edit("#wood").tag("shape_source").set(b::DENSITY, 0.55f32),
+                shape("m:first", "_first"),
+                block("m:first/source/m/wood")
+                    .set(b::SHAPES_OF, abi::ShapesOf { kind: "first".into(), sources: "m:wood".into(), suffix: "_first".into() })
+                    .set(b::DENSITY, 0.6f32),
+                shape("m:second", "_second")
+                    .set(b::DENSITY, 0.7f32)
+                    .set(b::TEXTURES, abi::FACE_NAMES.map(|face| format!("{{source.{face}}} m:block/overlay"))),
+                edit("#first/*").set(abi::comp::HARDNESS, 2.0f32),
+            ],
+            &mut items,
+            &[],
+            &[],
+            &|_| None,
+            &mut |face| {
+                textures.push(face.to_owned());
+                textures.len() as u32
+            },
+            &mod_name,
+            &mut errors,
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        for (name, density, hardness) in [("m:wood", 0.55f32, 3.0f32), ("m:wood_first", 0.6, 2.0), ("m:wood_second", 0.7, 3.0)] {
+            let block = blocks.block_names[name] as usize;
+            let (_, states) = &blocks.block_values[block];
+            let values = Values(states[0].iter().map(Cow::Borrowed).collect());
+            assert_eq!(values.get(b::DENSITY), Some(density), "{name}");
+            assert_eq!(values.get(abi::comp::HARDNESS), Some(hardness), "{name}");
+            let want = if name == "m:wood_second" { "m:block/grain m:block/overlay" } else { "m:block/grain" };
+            for face in blocks.states[blocks.block_defs[block].first_state as usize].textures {
+                assert_eq!(textures[(face - 1) as usize], want, "{name}");
+            }
+        }
     }
 }

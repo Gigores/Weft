@@ -81,17 +81,21 @@ What the part of a picture looks like is up to the files next to it:
 The same goes for the HUD's bars (`ui.icons(..)`, with `.from_right()` or `.dir(abi::ui_dir::UP)`) and for the fill of a progress bar. They have a direction of their own instead of a mirrored picture.
 
 ## Item tooltips
-Hovering an item or block shows its name, and `<name key>.tooltip` under it if the language has one.\
+
+`Client::translate(key, args)` resolves a message to plain text in the current language for export or copying.
+Hovering an item or block shows its name and its `.tooltip` translation, if provided. The tooltip can have its own translation even if the name is generated.\
 The name line is white, the tooltip lines are gray by default (a color you set wins).\
 The same tooltip shows in the inventory, the creative list and the recipe viewer. A block's is
 `block.<modname>.<name>.tooltip`.
+
+Register `r.tooltip(|tip| { ... })` to edit the lines after the game assembles them. The callback receives the public stack and can replace a range of entries, append a localized line or clear the tooltip. Use `r.screen_part(&MENU, "corner", order, ...)` to add controls to an existing menu.
 
 ```
 item.examplemod.ruby = Ruby
 item.examplemod.ruby.tooltip = A red gem that smelts {#ffe070}8{/} items.
 ```
 
-A new line is `\n`, or an indented line which continues the previous value on a new line:
+A new line is `\n`, or an indented line which continues the previous value on a new line. An empty translation contributes no line:
 ```
 block.examplemod.lamp.tooltip = Glows warmly.
     Does not burn.
@@ -123,7 +127,7 @@ tagged.mymod.magic = {#ff60ff}Magical{/}
 ```
 `<name>` is the tag's or component's, with `.` for `:`.\
 `{value}` in it is that component's own number, `{value.field}` a field of it, and `/n` or `*n` scale it (`{value/200}`).\
-Anywhere in an item's tooltip `{value:food.hunger}` reads any component of the item by name. The stack's own value goes before its item's.\
+Anywhere in an item's tooltip `{value:food.hunger}` reads a component by name. The stack's own value goes before its item's. A namespaced component can use `{value:mymod:battery.stored}` or `{value:mymod.battery.stored}`.\
 Numbers come from the item, so nothing in the language file changes when a mod adds a stronger sword.
 
 A line all behind a condition (`{on_key:core:sneak}...{/on_key}`, `{if:..}`) leaves no empty line while hidden.\
@@ -134,7 +138,7 @@ Another mod adds its line to the same tag without replacing it, as with tooltips
   server overrides or that need a restart get a note added by the engine.
 - **Creative tabs:** show their name from `tab.<mod>.<name>`, or the mod's display name when there is no key.
 - **Your own screens:** any part with a style takes one, `S::column().tooltip("examplemod.hint")`.
-- **Slots:** a slot group's `tooltip(key)` shows over its empty slots ([block entities guide](block_entities.md#creating-one)).
+- **Slots:** a slot group's `tooltip(key)` shows over its empty slots ([interactive blocks guide](block_entities.md#your-first-inventory-block)).
 
 ## Adding from outside
 Translations are one shared table: every `lang/<code>.lang` of every mod and pack is read into it, so the

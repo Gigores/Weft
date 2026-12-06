@@ -57,6 +57,8 @@ pub fn register(r: &mut Registry) {
         .drops("redstone", 4)
         .tag("ores")
         .tag("ores/redstone")
+        .texture("stone")
+        .layer("redstone_ore")
         .tab(&crate::tabs::NATURAL);
 
     r.block(&REDSTONE_BLOCK)
@@ -469,7 +471,7 @@ pub fn register(r: &mut Registry) {
         .hardness(3.5)
         .mined_by("pickaxe", tool_tier::HAND)
         .tab(&crate::tabs::REDSTONE)
-        .entity(|e| e.inventory(9))
+        .inventory(9)
         .opens(&DISPENSER_MENU);
     r.menu(&DISPENSER_MENU)
         .group("dispenser", Slots::chest(1).holder())

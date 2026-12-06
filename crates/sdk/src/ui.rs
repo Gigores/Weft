@@ -99,7 +99,7 @@ impl ClientView {
         self.component(&GAME_MODE)
             .unwrap_or(abi::game_mode::SURVIVAL)
     }
-    /// Another entity's component the server shares with this client (`SYNC_WATCHERS`, or
+    /// A block or entity component the server shares with this client (`SYNC_WATCHERS`, or
     /// `SYNC_MENU` while its menu is open).
     pub fn component_of<T: Value>(&self, entity: u64, c: &Component<T>) -> Option<T> {
         if entity == 0 {
@@ -108,7 +108,7 @@ impl ClientView {
         let p = unsafe { (host().client_component)(self.raw, entity, c.id()) };
         (!p.is_null()).then(|| unsafe { std::ptr::read_unaligned(p as *const T) })
     }
-    /// The entity the open menu is on (a block entity, a mob), if any.
+    /// The instance ID the menu is open on, if any.
     pub fn menu_owner(&self) -> Option<u64> {
         let o = unsafe { (host().client_menu_owner)(self.raw) };
         (o != 0).then_some(o)
@@ -131,6 +131,46 @@ pub enum Arg<'a> {
     /// A display name, as `{name:..}` writes it: `"item:base:coal"`, `"mod:base"`,
     /// `"block:base:furnace"`, `"key:core:jump"`, `"recipe:base:smelting"`.
     Name(&'a str),
+}
+
+/// A stack's tooltip, after the game has assembled its title and description lines.
+pub struct Tooltip<'a>(&'a mut abi::TooltipArgs);
+
+impl Tooltip<'_> {
+    pub fn stack(&self) -> ItemStack {
+        self.0.stack
+    }
+
+    pub fn len(&self) -> u32 {
+        self.0.lines
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// Replace `count` entries starting at `first` with a localized line. Entry 0 is the title.
+    /// A blank key removes the selected entries. Zero `count` inserts at `first`.
+    pub fn replace(&mut self, first: u32, count: u32, key: &str, args: &[Arg]) {
+        let args = raw_args(args);
+        self.0.lines = unsafe { (host().tooltip_edit)(self.0.tooltip, first, count, Str::new(key), abi::Slice::new(&args)) };
+    }
+
+    pub fn add(&mut self, key: &str, args: &[Arg]) {
+        self.replace(self.len(), 0, key, args);
+    }
+
+    pub fn clear(&mut self) {
+        self.replace(0, self.len(), "", &[]);
+    }
+}
+
+impl crate::Registry {
+    /// Edits item tooltips in menus and the recipe viewer, in mod load order.
+    pub fn tooltip(&mut self, f: impl Fn(&mut Tooltip<'_>) + Send + Sync + 'static) {
+        let cb = crate::callback(move |args: &mut abi::TooltipArgs| f(&mut Tooltip(args)));
+        unsafe { (host().reg_tooltip)(self.raw, cb) }
+    }
 }
 
 pub(crate) fn raw_args<'a>(args: &'a [Arg<'a>]) -> Vec<abi::UiArg> {
@@ -350,6 +390,12 @@ impl Ui {
     pub(crate) fn from_raw(ui: *mut abi::UiCtx, client: *mut abi::ClientCtx) -> Ui {
         Ui { raw: ui, client: ClientView { raw: client } }
     }
+
+    /// The recipe currently being built, in a recipe layout or an `entry` part of the viewer.
+    pub fn recipe(&self) -> Option<crate::RecipeView> {
+        let (mut kind, mut recipe) = (Str::new(""), 0);
+        unsafe { ((host().ui_recipe)(self.raw, &mut kind, &mut recipe) != 0).then(|| crate::RecipeView::at(kind.as_str(), recipe)) }
+    }
 }
 
 pub(crate) fn ui_cb(f: impl Fn(&mut Ui) + Send + Sync + 'static) -> abi::Callback {
@@ -519,18 +565,20 @@ impl Ui {
 
     /// Every slot of the menu's group `name` (`MenuBuilder::group`), laid out as its grid.
     pub fn group(&mut self, name: &str) {
-        self.group_slot_raw(name, u32::MAX)
+        self.group_slots(name, 0, u32::MAX)
     }
 
     /// Only slot `i` of group `name`, for layouts that place a group's slots apart.
     pub fn group_slot(&mut self, name: &str, i: u32) {
-        self.group_slot_raw(name, i)
+        self.group_slots(name, i, 1)
     }
 
-    fn group_slot_raw(&mut self, name: &str, i: u32) {
+    /// Up to `count` slots of a menu group from `first`, laid out as a grid.
+    pub fn group_slots(&mut self, name: &str, first: u32, count: u32) {
         let mut n = node(k::SLOT, S::default());
         n.class = Str::new(name);
-        n.slot = i;
+        n.slot = first;
+        n.count = count;
         self.leaf(n)
     }
 
@@ -556,7 +604,15 @@ impl Ui {
 
     /// The player's equipment slots of a menu with `.equipment()`, in a column.
     pub fn equipment(&mut self) {
-        self.leaf(node(k::EQUIPMENT, S::default()))
+        self.equipment_slots(0, u32::MAX)
+    }
+
+    /// Up to `count` equipment slots from `first`, in a column.
+    pub fn equipment_slots(&mut self, first: u32, count: u32) {
+        let mut n = node(k::EQUIPMENT, S::default());
+        n.slot = first;
+        n.count = count;
+        self.leaf(n)
     }
 
     /// The arrow of a menu that makes recipes (`.recipes(..)` on the menu): clicking

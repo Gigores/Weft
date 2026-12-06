@@ -134,8 +134,7 @@ fn atmosphere_limit(dir: vec3<f32>, depth: f32) -> f32 {
     let slope = (scene.view_proj * vec4(dir, 0.0)).w;
     // Infinite reverse Z, with the optional translation from camera bobbing.
     let at_origin = scene.view_proj[3];
-    let limit = (at_origin.z - depth * at_origin.w) / max(depth * slope, 1e-8);
-    return select(limit, min(limit, scene.params.y), scene.environment.w >= 1.0);
+    return (at_origin.z - depth * at_origin.w) / max(depth * slope, 1e-8);
 }
 
 fn atmosphere_at(s: Sky, dir: vec3<f32>, depth: f32, pixel: vec2<f32>) -> vec4<f32> {
@@ -149,7 +148,7 @@ fn vs_atmosphere(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u3
     let s = sky[ii];
     let slab = max(0.0, max(s.extra.z, -s.extra.z - s.extra.y));
     let wet = max(s.axes[0].w, s.axes[1].w) > 0.0;
-    let closest = select(slab, min(36.0, slab), wet);
+    let closest = select(slab, min(RAIN_NEAR, slab), wet);
     // Use the smallest forward component over the viewport, so the depth test can
     // reject opaque geometry only when it is in front of every possible effect.
     let m = mat(sky[0]);
@@ -176,7 +175,7 @@ var<workgroup> occupied_cloud_brick: atomic<u32>;
 var<workgroup> keep_cloud_brick: u32;
 
 @compute @workgroup_size(8, 8)
-fn cache_cloud_density(
+fn cache_cloud_cells(
     @builtin(workgroup_id) brick: vec3<u32>,
     @builtin(local_invocation_id) lane: vec3<u32>,
     @builtin(local_invocation_index) index: u32,
@@ -269,8 +268,21 @@ fn rain_cover_boundary(dir: vec3<f32>, a: f32, b: f32, exposed_end: bool) -> f32
     return select(low, high, exposed_end);
 }
 
+// A sample also feeds its neighboring pixels during bilinear reconstruction.
+fn rain_sample_can_light_bow(s: Sky, dir: vec3<f32>, size: vec2<u32>) -> bool {
+    let sun = s.axes[2].xyz;
+    if s.cloud_sun.w <= 0.0 || sun.y <= 0.0 {
+        return false;
+    }
+    let axes = mat(sky[0]);
+    let reach = f32(RAIN_STRIDE) * 2.0 / vec2<f32>(size);
+    let margin = (reach.x * length(axes[0]) + reach.y * length(axes[1])) / max(length(axes[2]), 1e-6) + 1e-5;
+    let cosine = -dot(dir, sun);
+    return cosine + margin > RAINBOW_COS_MIN && cosine - margin < RAINBOW_COS_MAX;
+}
+
 @compute @workgroup_size(8, 8)
-fn cache_rain_depth(@builtin(global_invocation_id) id: vec3<u32>) {
+fn cache_rain_media(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = scene.atmosphere_extent.xy;
     let grid = (size + (RAIN_STRIDE - 1u)) / RAIN_STRIDE;
     if any(id.xy >= grid) {
@@ -282,9 +294,8 @@ fn cache_rain_depth(@builtin(global_invocation_id) id: vec3<u32>) {
     let s = scene.cloud;
     let reach = min(1536.0, scene.environment.z);
     let ceiling = rain_ceiling(s);
-    var enter = 36.0;
-    var leave = select(reach, min(reach, scene.params.y), scene.environment.w >= 1.0);
-    leave = rain_visible_range(p, size, leave);
+    var enter = RAIN_NEAR;
+    var leave = rain_visible_range(p, size, reach);
     if dir.y > 0.0 {
         leave = min(leave, ceiling / dir.y);
     } else if dir.y < 0.0 {
@@ -292,7 +303,7 @@ fn cache_rain_depth(@builtin(global_invocation_id) id: vec3<u32>) {
     } else if ceiling < 0.0 {
         leave = 0.0;
     }
-    let rainbow = rainbow_radiance(s, dir);
+    let may_show_rainbow = rain_sample_can_light_bow(s, dir, size);
     let offset = (id.y * grid.x + id.x) * (RAIN_SLICES + 1u);
     var rain = vec4(0.0);
     var first_wet = leave;
@@ -320,7 +331,7 @@ fn cache_rain_depth(@builtin(global_invocation_id) id: vec3<u32>) {
                         b = rain_cover_boundary(dir, middle, b, false);
                     }
                 }
-                let medium = rain_medium(s, dir, (a + b) * 0.5, reach, rainbow, scene);
+                let medium = rain_coefficients(s, dir, (a + b) * 0.5, reach, may_show_rainbow, scene);
                 if medium.a <= 0.0 || b <= a {
                     continue;
                 }
@@ -418,15 +429,12 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
         dir = mat(sky[0]) * in.at;
     }
     dir = normalize(dir);
-    let mist = scene.environment.w;
     if s.ids.y == SKY_GRADIENT {
-        let c = gradient(dir, s);
-        return vec4(mix(c.rgb, scene.fog_color.rgb * c.a, mist), c.a);
+        return gradient(dir, s);
     }
     if s.ids.y == SKY_GLOW {
         let c = glow(dir, s);
-        let a = c.a * (1.0 - mist);
-        return vec4(c.rgb * a, a);
+        return vec4(c.rgb * c.a, c.a);
     }
     let local = dir * mat(s);
     var uv = in.uv;
@@ -440,6 +448,6 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
         albedo = textureSampleLevel(textures[s.ids.x], nearest_clamp, uv, 0.0);
     }
     let c = sky_shade(s.ids.z, SkyPixel(dir, local, uv, albedo, vec4(s.color.rgb, 1.0), scene.params.z, scene.params.w));
-    let a = c.a * s.color.a * (1.0 - mist);
+    let a = c.a * s.color.a;
     return vec4(c.rgb * a, select(a, 0.0, s.ids.w != 0u));
 }

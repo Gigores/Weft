@@ -17,7 +17,8 @@ use crate::settings::Settings;
 
 const ALPN: &[u8] = b"weft/1";
 // Peers must agree on deterministic terrain and weather as well as the wire format.
-const PROTOCOL: u32 = 24;
+const PROTOCOL: u32 = 33;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn runtime() -> &'static tokio::runtime::Runtime {
     static RT: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
@@ -74,7 +75,7 @@ pub fn content_hash() -> u64 {
             h = weft_noise::fnv_step(h, b as u64);
         }
     };
-    for m in &c.mods {
+    for m in shared_mods() {
         eat(&m.id);
         eat(&m.version);
     }
@@ -120,12 +121,17 @@ pub fn content_hash() -> u64 {
 }
 
 fn mod_list() -> String {
-    crate::content::content()
-        .mods
-        .iter()
+    shared_mods()
         .map(|m| format!("{} {}", m.id, m.version))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+fn shared_mods() -> impl Iterator<Item = &'static crate::content::ModMeta> {
+    crate::content::content()
+        .mods
+        .iter()
+        .filter(|m| m.side == weft_abi::ModSide::Both)
 }
 
 fn relay_mode() -> RelayMode {
@@ -341,23 +347,38 @@ async fn accept(incoming: iroh::endpoint::Incoming, connect: crossbeam_channel::
     let peer = conn.remote_id();
     let (mut send, mut recv) = conn.accept_bi().await.map_err(|e| e.to_string())?;
     let hello = read_frame(&mut recv).await?;
-    let (proto, hash) = <(u32, u64) as codec::Wire>::get(&mut codec::R(&hello)).ok_or("bad hello")?;
-    let reply = if proto != PROTOCOL {
-        format!("protocol mismatch: server {PROTOCOL}, client {proto}")
-    } else if hash != content_hash() {
-        format!("different mods; server runs: {}", mod_list())
+    let mut hello = codec::R(&hello);
+    let (proto, hash) = <(u32, u64) as codec::Wire>::get(&mut hello).ok_or("bad hello")?;
+    let version = <String as codec::Wire>::get(&mut hello);
+    let reply = if proto != PROTOCOL || hash != content_hash() {
+        if let Some(client) = version.filter(|s| {
+            !s.is_empty()
+                && s.len() <= 32
+                && (proto != PROTOCOL || s != VERSION)
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
+        }) {
+            format!("version mismatch: {VERSION}|{client}|{PROTOCOL}|{proto}")
+        } else if proto != PROTOCOL {
+            format!("protocol mismatch: server {PROTOCOL}, client {proto}")
+        } else {
+            format!("different mods; server runs: {}", mod_list())
+        }
     } else {
         String::new()
     };
     write_frame(&mut send, reply.as_bytes()).await?;
     if !reply.is_empty() {
+        send.finish().map_err(|e| e.to_string())?;
+        // Keep the connection alive until the peer has received the rejection.
+        let _ = tokio::time::timeout(Duration::from_secs(3), send.stopped()).await;
         return Err(reply);
     }
     log::info!("player {peer} connected");
     let (to_server_tx, to_server_rx) = unbounded::<ToServer>();
     let (to_client_tx, to_client_rx) = unbounded::<ToClient>();
     connect
-        .send(Conn::new(to_client_tx, to_server_rx))
+        .send(Conn::new(to_client_tx, to_server_rx).with_transport(conn.clone()))
         .map_err(|_| "server stopped")?;
     let peer_key = peer.to_string();
     // Incoming: the authenticated key replaces whatever key the client claims.
@@ -450,6 +471,7 @@ pub fn join(ticket: &str, settings: &Settings) -> Result<ClientConn, String> {
             let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
             let mut hello = codec::W::default();
             codec::Wire::put(&(PROTOCOL, content_hash()), &mut hello);
+            codec::Wire::put(&VERSION.to_string(), &mut hello);
             write_frame(&mut send, &hello.0).await?;
             let reply = read_frame(&mut recv).await?;
             if !reply.is_empty() {
@@ -464,13 +486,14 @@ pub fn join(ticket: &str, settings: &Settings) -> Result<ClientConn, String> {
                 let (to_client_tx, to_client_rx) = unbounded::<ToClient>();
                 let _ = ready_tx.send(Ok(Conn::new(to_server_tx, to_client_rx)));
                 let reader = tokio::spawn(async move {
-                    while let Ok(frame) = read_frame(&mut recv).await {
-                        let Some(msg) = codec::decode_client(&frame) else { break };
+                    let reason = loop {
+                        let Ok(frame) = read_frame(&mut recv).await else { break "connection closed" };
+                        let Some(msg) = codec::decode_client(&frame) else { break "unrecognized server message (check the game versions)" };
                         if to_client_tx.send(msg).is_err() {
-                            break;
+                            return;
                         }
-                    }
-                    let _ = to_client_tx.send(ToClient::Disconnect("connection closed".into()));
+                    };
+                    let _ = to_client_tx.send(ToClient::Disconnect(reason.into()));
                 });
                 pump_out(to_server_rx, send, codec::encode_server).await;
                 reader.abort();

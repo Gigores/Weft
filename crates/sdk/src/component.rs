@@ -67,6 +67,8 @@ macro_rules! raw_data {
 
 unsafe impl Value for abi::Worn {}
 unsafe impl Value for abi::Energy {}
+unsafe impl Value for abi::BrainMemory {}
+unsafe impl Value for abi::HeldChange {}
 
 /// A stable text view (`str` schema). Values serialize as UTF-8, never as pointers.
 #[repr(transparent)]
@@ -888,6 +890,8 @@ pub static TINT_FACES: Component<u8> = Component::named(abi::comp::TINT_FACES);
 pub static SPREADS_TO: Component<Matcher> = Component::named(abi::comp::SPREADS_TO);
 pub static SPREAD_TIME: Component<f32> = Component::named(abi::comp::SPREAD_TIME);
 pub static SPREAD_WHEN: Component<Vec<String>> = Component::named(abi::comp::SPREAD_WHEN);
+pub static SPREAD_KIND: Component<Text> = Component::named(abi::comp::SPREAD_KIND);
+pub static SPREAD_RESULTS: Component<Vec<abi::SpreadResult>> = Component::named(abi::comp::SPREAD_RESULTS);
 pub static SPREAD_REACH: Component<[i32; 6]> = Component::named(abi::comp::SPREAD_REACH);
 pub static AMBIENT_PARTICLE: Component<Text> = Component::named(abi::comp::AMBIENT_PARTICLE);
 pub static DRIP: Component<Text> = Component::named(abi::comp::DRIP);

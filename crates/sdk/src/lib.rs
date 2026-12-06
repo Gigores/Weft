@@ -6,6 +6,7 @@ pub mod ai;
 pub mod camera;
 pub mod client;
 mod component;
+pub mod resource;
 pub mod riding;
 pub mod shape;
 pub mod shapes;
@@ -33,11 +34,11 @@ mod view;
 mod world;
 
 pub use abi::{
-    BlockPos, Blocking, EmbeddedProjectile, EntitySize, Holder, ItemStack, OpenMenu, ProjectileCatch, Rect, UV_FROM_BOX, UV_NO_FACE, Vec3,
-    Who, hitbox_part, hitbox_part_id, hud_anchor, tool_tier,
+    BlockPos, Blocking, EmbeddedProjectile, EntitySize, Holder, InventorySlot, ItemMove, ItemStack, MENU_CURSOR, OpenMenu, ProjectileCatch,
+    Rect, UV_FROM_BOX, UV_NO_FACE, Vec3, Who, hitbox_part, hitbox_part_id, hud_anchor, tool_tier,
 };
 pub use camera::{CameraFrame, Shot, cameras, easing, shot};
-pub use client::{Channel, Client, DisplaySource, Hand, Packet, Payload, keys, launch_option, screens};
+pub use client::{Channel, Client, DisplaySource, Hand, Packet, Payload, SoundStream, keys, launch_option, screens};
 pub use command::{ClientCommand, Command, CommandOptions, ServerCommand};
 pub use component::*;
 pub use config::*;
@@ -131,7 +132,7 @@ macro_rules! trace { ($($t:tt)*) => { $crate::__log_macro!($crate::abi::log_leve
 /// ```
 #[macro_export]
 macro_rules! declare_mod {
-    (deps: [$($dep:literal),* $(,)?], $(after: [$($after:literal),* $(,)?],)? $(before: [$($before:literal),* $(,)?],)? init: $init:path $(,)?) => {
+    (deps: [$($dep:literal),* $(,)?], $(after: [$($after:literal),* $(,)?],)? $(before: [$($before:literal),* $(,)?],)? $(side: $side:ident,)? init: $init:path $(,)?) => {
         #[unsafe(no_mangle)]
         pub extern "C" fn weft_mod() -> *const $crate::abi::ModDecl {
             static DEPS: &[$crate::abi::Str] = &[$($crate::abi::Str::new($dep)),*];
@@ -148,6 +149,7 @@ macro_rules! declare_mod {
                 abi_version: $crate::abi::ABI_VERSION,
                 id: $crate::abi::Str::new(env!("CARGO_CRATE_NAME")),
                 version: $crate::abi::Str::new(env!("CARGO_PKG_VERSION")),
+                side: $crate::declare_mod!(@side $($side)?),
                 deps: $crate::abi::Slice::new(DEPS),
                 after: $crate::abi::Slice::new(AFTER),
                 before: $crate::abi::Slice::new(BEFORE),
@@ -156,6 +158,8 @@ macro_rules! declare_mod {
             &DECL
         }
     };
+    (@side) => { $crate::abi::ModSide::Both };
+    (@side $side:ident) => { $crate::abi::ModSide::$side };
 }
 
 #[doc(hidden)]

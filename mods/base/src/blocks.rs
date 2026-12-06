@@ -1,21 +1,23 @@
 use weft_sdk::*;
 
 use crate::items::{FLAMMABLE, FUEL};
-use crate::worldgen;
 
 pub use base_api::blocks::*;
+use base_api::tree_kind::*;
 
 /// What a cactus does to who touches it.
 pub static PRICKED: DamageCause = DamageCause::named("cactus");
 
 static TILLABLE: Tag = Tag::named("tillable");
+pub(crate) static AIR_LIKE: Tag = Tag::named("air_like");
+static NON_FULL_BLOCK: Tag = Tag::named("non_full_block");
+static GRASS_COVER: Condition = Condition::named("grass_cover");
 
 /// A log that grows into a tree of `leaves` (a cone, like a spruce, when `cone`).
 fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: bool) {
     let side = format!("log_{wood}");
     let top = format!("log_{wood}_top");
-    let b = r
-        .block(handle)
+    let b = crate::leaf_decay::support(r.block(handle))
         .sound_group("wood")
         .hardness(2.0)
         .mined_by("axe", tool_tier::HAND)
@@ -43,9 +45,8 @@ const COLORS: &[(&str, u32, u32, [u8; 3], [u8; 3])] = &[
     ("blue", 0x375BFF, 0x3C44AA, [12, 12, 0], [3, 6, 15]),
 ];
 
-fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool) {
-    let mut b = r
-        .block(handle)
+fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool, sapling: Option<(&Block, f32)>) {
+    let mut b = crate::leaf_decay::leaves(r.block(handle))
         .sound_group("grass")
         .texture(tex)
         .hardness(0.2)
@@ -66,12 +67,14 @@ fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool) {
             .item(handle.name()),
     );
     let no_shears = !Cond::tool("#tools/shears");
-    table = table.pool(
-        Pool::new()
-            .when(no_shears.clone())
-            .when(Cond::chance(0.05))
-            .item("sapling"),
-    );
+    if let Some((sapling, sapling_chance)) = sapling {
+        table = table.pool(
+            Pool::new()
+                .when(no_shears.clone())
+                .when(Cond::chance(sapling_chance))
+                .item(sapling.name()),
+        );
+    }
     if std::ptr::eq(handle, &OAK_LEAVES) {
         table.pool(
             Pool::new()
@@ -81,8 +84,16 @@ fn leaves(r: &mut Registry, handle: &'static Block, tex: &str, tint: bool) {
         );
     }
 }
-fn berry_leaves(r: &mut Registry, handle: &'static Block, texture: &'static str, texture_berried: &'static str, item: &'static Item) {
-    r.block(handle)
+fn berry_leaves(
+    r: &mut Registry,
+    handle: &'static Block,
+    texture: &'static str,
+    texture_berried: &'static str,
+    item: &'static Item,
+    sapling: &Block,
+    sapling_chance: f32,
+) {
+    crate::leaf_decay::leaves(r.block(handle))
         .sound_group("grass")
         .prop("berried", ["false", "true"])
         .hardness(0.2)
@@ -105,6 +116,12 @@ fn berry_leaves(r: &mut Registry, handle: &'static Block, texture: &'static str,
             Pool::new()
                 .when(Cond::state("berried=true"))
                 .items(item.name(), 1, 1),
+        )
+        .pool(
+            Pool::new()
+                .when(!Cond::tool("#tools/shears"))
+                .when(Cond::chance(sapling_chance))
+                .item(sapling.name()),
         );
 }
 
@@ -159,11 +176,36 @@ pub fn register(r: &mut Registry) {
             "base:acacia_planks",
         ],
     );
-    r.stairs("#has_shapes").tab(&crate::tabs::BUILDING);
-    r.slabs("#has_shapes").tab(&crate::tabs::BUILDING);
-    r.vertical_slabs("#has_shapes").tab(&crate::tabs::BUILDING);
-    r.beams("#has_shapes").tab(&crate::tabs::BUILDING);
-    r.eighths("#has_shapes").tab(&crate::tabs::BUILDING);
+    r.stairs("#has_shapes")
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.slabs("#has_shapes")
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.vertical_slabs("#has_shapes")
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.beams("#has_shapes")
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.eighths("#has_shapes")
+        .tag(NON_FULL_BLOCK.name())
+        .tab(&crate::tabs::BUILDING);
+    r.condition(&GRASS_COVER, |ctx| {
+        let Some(w) = ctx.world() else { return false };
+        let frame = w.frame().unwrap_or(0);
+        let Some(local) = w
+            .in_space(0)
+            .and_then(|root| root.point_in(frame, ctx.pos()))
+        else {
+            return false;
+        };
+        let above = block_pos_of(local).offset(0, 1, 0);
+        w.block_loaded(above).is_some()
+            && w.parts(above)
+                .into_iter()
+                .all(|block| liquid_of(block).is_none() && (NON_FULL_BLOCK.on_block(block) || AIR_LIKE.on_block(block)))
+    });
     r.block(&STONE)
         .sound_group("stone")
         .hardness(1.5)
@@ -192,6 +234,7 @@ pub fn register(r: &mut Registry) {
         .mined_by("shovel", tool_tier::HAND)
         .tag("dirt")
         .tag("tillable")
+        .spread_result("grass_grow", GRASS.name())
         .tab(&crate::tabs::NATURAL);
     r.block(&COARSE_DIRT)
         .sound_group("gravel")
@@ -215,6 +258,8 @@ pub fn register(r: &mut Registry) {
         .tag("tillable")
         // Vanilla's pace: a minute or so under a block, many minutes to cover bare dirt.
         .spreads("#grass_spreads_to", 765.0, 9)
+        .spread_kind("grass_grow")
+        .spread_when(Cond::new("light(9.., up)") & Cond::from(&GRASS_COVER))
         .smothered_into("dirt", 68.0)
         .tab(&crate::tabs::NATURAL);
     r.block(&SNOWY_GRASS)
@@ -294,6 +339,8 @@ pub fn register(r: &mut Registry) {
         .drops("coal", 1)
         .tag("ores")
         .tag("ores/coal")
+        .texture("stone")
+        .layer("coal_ore")
         .tab(&crate::tabs::NATURAL);
     r.block(&IRON_ORE)
         .sound_group("stone")
@@ -302,6 +349,18 @@ pub fn register(r: &mut Registry) {
         .drops("raw_iron", 1)
         .tag("ores")
         .tag("ores/iron")
+        .texture("stone")
+        .layer("iron_ore")
+        .tab(&crate::tabs::NATURAL);
+    r.block(&COPPER_ORE)
+        .sound_group("stone")
+        .hardness(3.0)
+        .mined_by("pickaxe", tool_tier::STONE)
+        .drops("raw_copper", 2)
+        .texture("stone")
+        .layer("copper_ore")
+        .tag("ores")
+        .tag("ores/copper")
         .tab(&crate::tabs::NATURAL);
     r.block(&GOLD_ORE)
         .sound_group("stone")
@@ -310,6 +369,8 @@ pub fn register(r: &mut Registry) {
         .drops("raw_gold", 1)
         .tag("ores")
         .tag("ores/gold")
+        .texture("stone")
+        .layer("gold_ore")
         .tab(&crate::tabs::NATURAL);
     r.block(&DIAMOND_ORE)
         .sound_group("stone")
@@ -318,6 +379,8 @@ pub fn register(r: &mut Registry) {
         .drops("diamond", 1)
         .tag("ores")
         .tag("ores/diamond")
+        .texture("stone")
+        .layer("diamond_ore")
         .tab(&crate::tabs::NATURAL);
 
     log(r, &OAK_LOG, "oak", false);
@@ -342,7 +405,7 @@ pub fn register(r: &mut Registry) {
         .outline([2.0, 0.0, 2.0], [14.0, 16.0, 14.0])
         .tag("hollow_log")
         .tab(&crate::tabs::NATURAL);
-    r.block(&BUSH_STEM)
+    crate::leaf_decay::support(r.block(&BUSH_STEM))
         .sound_group("grass")
         .hardness(0.2)
         .cutout()
@@ -366,14 +429,14 @@ pub fn register(r: &mut Registry) {
     for tag in ["#materials/wood", "#planks", "#wood", "#logs"] {
         r.set(tag, &SOUND_ABSORPTION, 0.90);
     }
-    leaves(r, &OAK_LEAVES, "leaves_oak", true);
-    leaves(r, &BIRCH_LEAVES, "leaves_birch", true);
-    leaves(r, &SPRUCE_LEAVES, "leaves_spruce", true);
-    leaves(r, &PALM_LEAVES, "leaves_palm", true);
-    leaves(r, &BUSH_LEAVES, "raspberry_leaves", false);
-    leaves(r, &ACACIA_LEAVES, "leaves_acacia", true);
-    berry_leaves(r, &RASPBERRY_LEAVES, "raspberry_leaves", "raspberry_leaves_berried", &crate::items::RASPBERRY);
-    berry_leaves(r, &SNOWBERRY_LEAVES, "raspberry_leaves", "snowberry_leaves_berried", &crate::items::SNOWBERRY);
+    leaves(r, &OAK_LEAVES, "leaves_oak", true, Some((&SAPLING, 0.05)));
+    leaves(r, &BIRCH_LEAVES, "leaves_birch", true, Some((&BIRCH_SAPLING, 0.05)));
+    leaves(r, &SPRUCE_LEAVES, "leaves_spruce", true, Some((&SPRUCE_SAPLING, 0.05)));
+    leaves(r, &PALM_LEAVES, "leaves_palm", true, None);
+    leaves(r, &BUSH_LEAVES, "raspberry_leaves", false, Some((&BUSH_SAPLING, 0.1)));
+    leaves(r, &ACACIA_LEAVES, "leaves_acacia", true, None);
+    berry_leaves(r, &RASPBERRY_LEAVES, "raspberry_leaves", "raspberry_leaves_berried", &crate::items::RASPBERRY, &RASPBERRY_SAPLING, 0.1);
+    berry_leaves(r, &SNOWBERRY_LEAVES, "raspberry_leaves", "snowberry_leaves_berried", &crate::items::SNOWBERRY, &SNOWBERRY_SAPLING, 0.1);
     // Vanilla numbers: water steps every 5 ticks and reaches 7 blocks, lava every 30 and 3.
     // Players swim in water; what they wear may add more (`SWIMS_IN` on an item).
     r.edit(&PLAYER).set_text(&SWIMS_IN, "#water");
@@ -388,6 +451,7 @@ pub fn register(r: &mut Registry) {
         })
         .renewable(2)
         .fog(0x050533, -8.0, 96.0)
+        .persistent_overlay("", 0.1)
         .environment(
             Environment::new("water_acoustics")
                 .priority(-700)
@@ -406,7 +470,7 @@ pub fn register(r: &mut Registry) {
         .slope_find(2)
         .heat(1300)
         .fog(0x991A00, 0.25, 1.0)
-        .no_overlay()
+        .persistent_overlay("", 0.1)
         .bucket(Item::generated("lava_bucket".into()), &crate::items::BUCKET, &crate::tabs::TOOLS);
     r.liquid_reaction("#cools_into_stone", "#water")
         .source_turns_into("obsidian")
@@ -567,14 +631,38 @@ pub fn register(r: &mut Registry) {
         .tint_kind(&tints::GRASS)
         .not_solid()
         .tab(&crate::tabs::NATURAL);
-    r.block(&SAPLING)
-        .sound_group("grass")
-        .texture("sapling_oak")
-        .plant()
-        .needs_below("#plant_soil")
-        .grows(470.0, 9)
-        .on_grow(|e| worldgen::grow_tree(e.world(), e.pos().to_array()))
-        .tab(&crate::tabs::NATURAL);
+
+    for (sapling, texture, tree_kind, shape) in [
+        (&SAPLING, "sapling_oak", "oak", ""),
+        (&BIRCH_SAPLING, "sapling_birch", "birch", ""),
+        (&SPRUCE_SAPLING, "sapling_spruce", "spruce", "cone"),
+    ] {
+        r.block(sapling)
+            .sound_group("grass")
+            .texture(texture)
+            .plant()
+            .needs_below("#plant_soil")
+            .grows(470.0, 9)
+            .on_grow(move |e| {
+                base_api::tree_kind::grow_tree(e.world(), e.pos().to_array(), sapling, TreeKind::kind("base", tree_kind).shape(shape))
+            })
+            .tab(&crate::tabs::NATURAL);
+    }
+    for (sapling, texture, bush_kind, has_berries) in [
+        (&BUSH_SAPLING, "sapling_bush", "bush", false),
+        (&RASPBERRY_SAPLING, "sapling_raspberry", "raspberry", true),
+        (&SNOWBERRY_SAPLING, "sapling_snowberry", "snowberry", true),
+    ] {
+        r.block(sapling)
+            .sound_group("grass")
+            .texture(texture)
+            .plant()
+            .needs_below("#plant_soil")
+            .grows(470.0, 9)
+            .on_grow(move |e| base_api::tree_kind::grow_bush(e.world(), e.pos().to_array(), sapling, bush_kind, has_berries))
+            .tab(&crate::tabs::NATURAL);
+    }
+
     r.block(&SUGAR_CANE)
         .sound_group("grass")
         .texture("reeds")
@@ -713,12 +801,12 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::BUILDING);
     r.block(&STONE_BRICKS)
         .sound_group("stone")
-        .west("stonebrick_side_1")
-        .east("stonebrick_side_4")
-        .bottom("stonebrick_bottom")
-        .top("stonebrick_top")
-        .north("stonebrick_side_3")
-        .south("stonebrick_side_2")
+        // .west("stonebrick_side_1")
+        // .east("stonebrick_side_4")
+        // .bottom("stonebrick_bottom")
+        // .top("stonebrick_top")
+        // .north("stonebrick_side_3")
+        // .south("stonebrick_side_2")
         .hardness(1.5)
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING);
@@ -727,6 +815,12 @@ pub fn register(r: &mut Registry) {
         .hardness(5.0)
         .mined_by("pickaxe", tool_tier::STONE)
         .tag("ore_blocks/iron")
+        .tab(&crate::tabs::BUILDING);
+    r.block(&COPPER_BLOCK)
+        .sound_group("stone")
+        .hardness(3.0)
+        .mined_by("pickaxe", tool_tier::STONE)
+        .tag("ore_blocks/copper")
         .tab(&crate::tabs::BUILDING);
     r.block(&GOLD_BLOCK)
         .sound_group("stone")
@@ -926,11 +1020,13 @@ pub fn register(r: &mut Registry) {
 fn till_soil(u: &mut ItemUse) -> bool {
     let w = u.world();
     let Some((pos, _)) = u.target_block() else { return false };
-    if TILLABLE.on_block(w.block(pos)) {
-        w.set_block(pos, FARMLAND.id());
-        return true;
+    if w.block(pos.above()) == 0 || !TILLABLE.on_block(w.block(pos)) || !w.set_block(pos, FARMLAND.id()) {
+        return false;
     }
-    false
+    if !w.creative(u.entity()) {
+        u.set_stack(u.stack().add_wear(1));
+    }
+    true
 }
 
 pub use weft_sdk::shapes::{TORCH_FACINGS, stick_faces, torch_state};

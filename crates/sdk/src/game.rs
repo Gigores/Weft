@@ -2,7 +2,7 @@ use crate::abi::{self, Holder, ItemStack, Slice, Str};
 use crate::abi::{BlockPos, Vec3};
 use crate::component::{Component, Storage, Value};
 use crate::content::{
-    Block, Declaration, EntityCategory, EntityKind, EquipmentSlot, GizmoGroup, HudElement, Menu, Pending, RecipeKind, TintKind, WordSet,
+    Declaration, EntityCategory, EntityKind, EquipmentSlot, GizmoGroup, HudElement, Menu, Pending, RecipeKind, TintKind, WordSet,
 };
 use crate::ui::{Ui, ui_cb};
 use crate::{Id, Registry, WithComponents, World, callback, comps, host, qualify};
@@ -443,8 +443,10 @@ impl World {
         let n = unsafe { (host().player_count)(self.raw()) };
         (0..n).map(move |i| unsafe { (host().player_at)(self.raw(), i) })
     }
-    /// The inventory of an entity, a block (`[x, y, z]`, through its block entity) or a held
+    /// The inventory of an entity, a block (`[x, y, z]`) or a held
     /// stack (`Holder::held(player, slot)`, a backpack).
+    /// Dropped item entities expose their stack in slot 0. Items can be moved out of that slot
+    /// through the ordinary inventory transfer API, and an emptied drop disappears.
     pub fn inventory(&self, h: impl Into<Holder>) -> Inventory {
         Inventory { world: *self, holder: h.into() }
     }
@@ -457,11 +459,28 @@ impl World {
         let pos = pos.into();
         self.spawn_with(&ITEM, pos, &Spawn::new().stack(stack))
     }
-    /// Entity attached to the block at `pos` (furnace, chest), 0 if none.
-    pub fn block_entity(&self, pos: impl Into<BlockPos>) -> u64 {
+    /// The stable instance ID of the block part at this position, or zero without instance data.
+    pub fn block_instance(&self, pos: impl Into<BlockPos>) -> u64 {
         let pos = pos.into();
-        unsafe { (host().block_entity)(self.raw(), &pos) }
+        unsafe { (host().block_instance)(self.raw(), &pos) }
     }
+
+    /// The cell of an instance in this world context's frame.
+    pub fn block_location(&self, id: u64) -> Option<BlockPos> {
+        let mut pos = BlockPos::ZERO;
+        (unsafe { (host().block_location)(self.raw(), id, &mut pos) } != 0).then_some(pos)
+    }
+    /// The current state of this instance, including which part of a compound cell it owns.
+    pub fn block_instance_state(&self, id: u64) -> Option<u32> {
+        let state = unsafe { (host().block_instance_state)(self.raw(), id, u32::MAX) };
+        (state != u32::MAX).then_some(state)
+    }
+
+    /// Changes the state of this particular block. The new state must belong to the same block kind.
+    pub fn set_block_instance_state(&self, id: u64, state: u32) -> bool {
+        state != u32::MAX && unsafe { (host().block_instance_state)(self.raw(), id, state) != u32::MAX }
+    }
+
     /// Opens a menu (a handle, or its id) on a holder: an entity, a block, a held stack, or
     /// `Holder::NONE` for menus without one. False (and a logged reason) when the holder isn't
     /// there or holds no items.
@@ -630,6 +649,17 @@ pub struct Inventory {
 }
 
 impl Inventory {
+    /// A slot address for `World::move_items`, in this inventory's frame.
+    pub fn slot(&self, index: u32) -> crate::InventorySlot {
+        crate::InventorySlot { holder: self.holder, frame: self.world.frame().unwrap_or(0), slot: index }
+    }
+
+    /// Moves as many items as fit from `from`, merging before using empty slots.
+    /// Returns the number moved. Both inventories must be in this callback's region.
+    pub fn move_in_from(&self, from: crate::InventorySlot) -> u32 {
+        unsafe { (host().inventory_move_into)(self.world.raw(), from, &self.holder) }
+    }
+
     /// Slots, 0 when the holder has no inventory.
     pub fn len(&self) -> u32 {
         unsafe { (host().inventory_len)(self.world.raw(), &self.holder) }
@@ -700,6 +730,13 @@ impl SlotGroup<'_> {
     pub fn rows(&self) -> u32 {
         self.len.div_ceil(self.cols.max(1))
     }
+    /// Address a physical slot in an inventory group for `World::move_items`.
+    pub fn inventory_slot(&self, i: u32) -> Option<crate::InventorySlot> {
+        match self.of {
+            GroupIn::Inventory(inv) if i < self.len => Some(inv.slot(self.start + i)),
+            _ => None,
+        }
+    }
     pub fn get(&self, i: u32) -> ItemStack {
         if i >= self.len {
             return ItemStack::EMPTY;
@@ -746,8 +783,17 @@ impl Drop for PlayerInventoryBuilder<'_> {
     }
 }
 
+/// The first recipe matching this grid, including its shape and orientation.
+pub fn recipe_grid(kind: &RecipeKind, grid: &[ItemStack], width: u32, height: u32) -> Option<RecipeView> {
+    let number = unsafe { (host().recipe_match)(Str::new(kind.name()), abi::Slice::new(grid), width, height) };
+    number
+        .checked_sub(1)
+        .map(|index| RecipeView::at(kind.name(), index))
+}
+
+/// The main output of the first recipe matching this grid, or an empty stack.
 pub fn recipe_grid_output(kind: &RecipeKind, grid: &[ItemStack], width: u32, height: u32) -> ItemStack {
-    unsafe { (host().recipe_match)(Str::new(kind.name()), grid.as_ptr(), width, height) }
+    recipe_grid(kind, grid, width, height).map_or(ItemStack::EMPTY, |r| r.output_at(0).0)
 }
 
 /// Output and time of a processing recipe (smelting) for `input`.
@@ -1071,7 +1117,7 @@ impl EntityBuilder<'_> {
         self.set(&comps::entity::CARRY_HEIGHT, blocks)
     }
     /// Where the light it gives comes from: blocks from its feet, +Z ahead, turned with it (a
-    /// lantern on its head). Its middle when not said, a block entity's block.
+    /// lantern on its head). Defaults to the middle of the entity.
     pub fn light_at(self, x: f32, y: f32, z: f32) -> Self {
         self.set(&comps::entity::LIGHT_AT, [x, y, z])
     }
@@ -1234,11 +1280,42 @@ impl EntityBuilder<'_> {
     pub fn on_tick(self, f: impl Fn(&EntityTick) + Send + Sync + 'static) -> Self {
         self.set(&comps::entity::ON_TICK, tick_cb(f))
     }
-    /// Behavior from goals and what sets it off (`ai::Goals`), run every tick; replaces `on_tick`.
-    pub fn goals(self, goals: crate::ai::Goals) -> Self {
-        let hurt = goals.reactions.clone();
-        self.on_hurt(move |w, h| crate::ai::Goals::hurt(&hurt, w, h))
-            .on_tick(move |t| goals.tick(t))
+    /// Adds named sensors and actions. A rule with the same name replaces its previous definition.
+    pub fn brain(mut self, brain: crate::ai::Brain) -> Self {
+        for rule in brain.rules {
+            let name = crate::qualify(crate::mod_id(), &rule.name);
+            let key = format!("{}{name}", abi::brain::RULE);
+            let settings = format!("{}{name}", abi::brain::SETTINGS);
+            self.e
+                .ops
+                .push(crate::Pending::value(&key, "callback", abi::data::bytes_of(&rule.callback)));
+            self.e.ops.push(crate::Pending::value(
+                &settings,
+                crate::component::schema_of::<abi::BrainSettings>(),
+                abi::data::bytes_of(&rule.settings),
+            ));
+        }
+        if brain.anger {
+            self = self.attach(&crate::ai::ANGER).attach(&crate::ai::LAST_HURT);
+        }
+        if brain.fear {
+            self = self.attach(&crate::ai::FEAR).attach(&crate::ai::LAST_HURT);
+        }
+        self
+    }
+
+    /// Removes a registered rule from this kind, including its observers and actions.
+    pub fn without_brain_rule(mut self, name: &str) -> Self {
+        let name = crate::full_name(name);
+        let key = format!("{}{name}", abi::brain::RULE);
+        self.e
+            .ops
+            .push(crate::Pending::value(&key, "callback", Vec::new()).as_op(abi::value_op::UNSET, ""));
+        let key = format!("{}{name}", abi::brain::SETTINGS);
+        self.e
+            .ops
+            .push(crate::Pending::value(&key, "bytes", Vec::new()).as_op(abi::value_op::UNSET, ""));
+        self
     }
     /// One of these was hurt: `actions::HURT` for this kind, after the damage, with the other
     /// events at the end of the tick. Changing the damage is `r.modify(&chain::DAMAGE, ..)`,
@@ -1351,12 +1428,23 @@ impl MenuCtx {
     pub fn player(&self) -> u64 {
         self.args.player
     }
+
+    /// The stack the player is carrying in this menu.
+    pub fn cursor_stack(&self) -> ItemStack {
+        unsafe { (host().menu_get)(self.args.menu, abi::MENU_CURSOR) }
+    }
+
+    /// Replaces the carried stack from a server-side menu callback.
+    pub fn set_cursor_stack(&self, stack: ItemStack) {
+        unsafe { (host().menu_set)(self.args.menu, abi::MENU_CURSOR, stack) };
+    }
+
     /// In `on_take` of a crafting grid's result (`Slots::crafting`), how many runs of its recipe
     /// that was (a shift-click crafts all that fit at once); 1 otherwise.
     pub fn times(&self) -> u32 {
         self.args.times.max(1)
     }
-    /// What the menu was opened on (a block entity, a mob, a pouch in a slot); `None` for
+    /// What the menu was opened on (a block, a mob, a pouch in a slot); `None` for
     /// the player's own and a crafting table's.
     pub fn owner(&self) -> Option<Holder> {
         (self.args.owner.kind != abi::holder::NONE).then_some(self.args.owner)
@@ -1419,7 +1507,7 @@ impl Slots {
         self.0.owner = abi::slot_owner::MENU;
         self
     }
-    /// The inventory of what the menu opened on: a block entity's (`.entity(|e| e.inventory(n))`), an
+    /// The inventory of what the menu opened on: a block's (`.inventory(n)`), an
     /// entity's, a storage's.
     pub fn holder(mut self) -> Self {
         self.0.owner = abi::slot_owner::HOLDER;
@@ -1703,19 +1791,6 @@ impl Registry {
             self.edit(&PLAYER)
                 .set_text(&comps::entity::INVENTORY_MENU, menu.name()),
         );
-    }
-
-    /// Gives `block` a block entity of a kind of its own, named like the block
-    /// (`BlockBuilder::entity`), registered as `mode` says (`entry_mode`).
-    pub(crate) fn block_entity(&mut self, block: &Block, mode: u32, f: impl for<'r> FnOnce(EntityBuilder<'r>) -> EntityBuilder<'r>) {
-        let kind = EntityKind::generated(block.name().to_string());
-        let mut b = self.entity(kind);
-        b.e.mode = mode;
-        drop(f(b
-            .no_egg()
-            .tag(abi::comp::entity::NO_GRAVITY)
-            .invulnerable()
-            .set_text(&comps::entity::BLOCK, block.name())));
     }
 
     /// An inventory of `slots` a holder can keep besides its own (`Storage`).
@@ -2119,7 +2194,7 @@ impl DeclarationBuilder<'_> {
     }
 }
 
-/// One recipe of a kind, found by `recipe_find` (or shown by a kind's `layout`).
+/// One recipe of a kind, found by `recipe_find` or `recipe_grid`, or shown by a kind's `layout`.
 pub struct RecipeView {
     kind: String,
     index: u32,
@@ -2141,6 +2216,10 @@ pub fn recipes_for<'a>(kind: &'a RecipeKind, stacks: &'a [ItemStack]) -> impl It
 }
 
 impl RecipeView {
+    pub(crate) fn at(kind: &str, index: u32) -> Self {
+        Self { kind: kind.to_owned(), index }
+    }
+
     fn info(&self) -> abi::RecipeInfo {
         let mut out = abi::RecipeInfo::default();
         unsafe { (host().recipe_info)(Str::new(&self.kind), self.index, &mut out) };
@@ -2153,12 +2232,14 @@ impl RecipeView {
     /// Its results with their chances; a liquid's is its item by the millibucket.
     pub fn outputs(&self) -> Vec<(ItemStack, f32)> {
         (0..self.info().outputs)
-            .map(|i| {
-                let (mut s, mut chance) = (ItemStack::EMPTY, 1.0);
-                unsafe { (host().recipe_output)(Str::new(&self.kind), self.index, i, &mut s, &mut chance) };
-                (s, chance)
-            })
+            .map(|i| self.output_at(i))
             .collect()
+    }
+
+    fn output_at(&self, index: u32) -> (ItemStack, f32) {
+        let (mut stack, mut chance) = (ItemStack::EMPTY, 1.0);
+        unsafe { (host().recipe_output)(Str::new(&self.kind), self.index, index, &mut stack, &mut chance) };
+        (stack, chance)
     }
     /// What else one run of it gives this time, its pools rolled.
     pub fn roll(&self, w: &crate::World) -> Vec<ItemStack> {
@@ -2176,6 +2257,25 @@ impl RecipeView {
     pub fn consume(&self, stacks: &mut [ItemStack]) -> bool {
         unsafe { (host().recipe_consume)(Str::new(&self.kind), self.index, stacks.as_mut_ptr(), stacks.len() as u32) != 0 }
     }
+}
+
+pub use abi::recipe_query;
+
+/// Recipes taking or making this item, selected by `recipe_query` flags.
+pub fn recipes_related(item: u32, flags: u32) -> Vec<RecipeView> {
+    unsafe extern "C" fn append(data: *mut std::ffi::c_void, kind: Str, index: u32) {
+        unsafe { &mut *data.cast::<Vec<RecipeView>>() }.push(RecipeView::at(unsafe { kind.as_str() }, index));
+    }
+    let mut recipes = Vec::<RecipeView>::new();
+    unsafe { (host().recipe_related)(item, flags, Some(append), (&mut recipes as *mut Vec<RecipeView>).cast()) };
+    recipes.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.index.cmp(&b.index)));
+    recipes
+}
+
+/// Whether any registered recipe takes or makes this item, including hidden recipes.
+pub fn item_has_recipe(item: u32) -> bool {
+    use recipe_query as q;
+    unsafe { (host().recipe_related)(item, q::INPUT | q::OUTPUT | q::INCLUDE_HIDDEN, None, std::ptr::null_mut()) != 0 }
 }
 
 /// An entity category being registered (`Registry::entity_category`).

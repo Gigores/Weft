@@ -235,6 +235,8 @@ pub struct TextNode {
     pub last: Option<(String, Vec<Arg>)>,
     pub layout: TextLayout,
     pub wrap: bool,
+    /// Fit the whole layout inside the assigned rectangle.
+    pub fit: bool,
     /// Fixed-width glyphs, so changing numbers do not move the text after them.
     pub mono: bool,
     pub scale: f32,
@@ -266,6 +268,10 @@ pub enum Kind {
     Image {
         texture: String,
         color: u32,
+    },
+    ImageRegion {
+        texture: String,
+        uv: [f32; 4],
     },
     Item {
         bind: ItemBind,
@@ -323,6 +329,7 @@ pub struct Node {
     pub scrollbar: Option<Scrollbar>,
     /// Opens the recipes of the open menu when clicked (`ui.recipe_arrow`).
     pub recipes: bool,
+    pub hidden: bool,
 }
 
 /// A recipe arrow's size in GUI pixels, wherever one is drawn.
@@ -552,6 +559,7 @@ impl Ui {
             clip: None,
             scrollbar: None,
             recipes: false,
+            hidden: false,
         };
         Ui {
             nodes: vec![root],
@@ -673,6 +681,7 @@ impl Ui {
             clip: None,
             scrollbar: None,
             recipes: false,
+            hidden: false,
         });
         let parent = *self.stack.last().unwrap();
         self.nodes[parent].children.push(id);
@@ -732,6 +741,7 @@ impl Ui {
                 last: None,
                 layout: TextLayout::default(),
                 wrap: true,
+                fit: false,
                 mono: false,
                 scale: 1.0,
                 color: None,
@@ -751,6 +761,7 @@ impl Ui {
                 last: None,
                 layout: TextLayout::default(),
                 wrap: true,
+                fit: false,
                 mono: false,
                 scale: 1.0,
                 color: None,
@@ -911,7 +922,7 @@ impl Ui {
         let unit = self.text_unit;
         if let Kind::Text(t) = &mut self.nodes[id].kind {
             // Final fit: wrap to the box we actually got, or shrink if wrapping is off.
-            if t.layout.width * t.scale * unit > inner.w + 0.5 {
+            if !t.fit && t.layout.width * t.scale * unit > inner.w + 0.5 {
                 if t.wrap {
                     t.layout =
                         text::layout_with(&t.spans, font, Some(inner.w / (t.scale * unit)), t.line.unwrap_or(font.line_height), t.mono);
@@ -1067,14 +1078,18 @@ impl Ui {
     pub fn hit(&self, p: Vec2) -> Option<NodeId> {
         fn walk(ui: &Ui, id: NodeId, p: Vec2, in_button: bool, best: &mut Option<NodeId>) {
             let n = &ui.nodes[id];
-            if (!n.rect.contains(p) || n.clip.is_some_and(|c| !c.contains(p))) && id != 0 {
+            if n.hidden || (!n.rect.contains(p) || n.clip.is_some_and(|c| !c.contains(p))) && id != 0 {
                 return;
             }
             let button = matches!(n.kind, Kind::Button { .. });
-            let interactive =
-                matches!(n.kind, Kind::Input { .. } | Kind::Slider(crate::ui::slider::Slider { enabled: true, .. }) | Kind::Custom { .. })
-                    || n.tooltip.is_some()
-                    || matches!(&n.kind, Kind::Text(t) if !t.layout.links.is_empty());
+            let interactive = matches!(
+                n.kind,
+                Kind::Input { .. }
+                    | Kind::Slider(crate::ui::slider::Slider { enabled: true, .. })
+                    | Kind::Custom { .. }
+                    | Kind::Item { .. }
+            ) || n.tooltip.is_some()
+                || matches!(&n.kind, Kind::Text(t) if !t.layout.links.is_empty());
             // What a button contains (labels, icons) is part of the button, but for another button.
             if (button || interactive && !in_button) && id != 0 {
                 *best = Some(id);

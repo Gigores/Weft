@@ -322,8 +322,13 @@ pub mod shape {
     }
 
     pub fn mountains(height: f64, width: f64) -> Expr {
-        let r = || Expr::ridge(salt::MOUNTAINS, width);
-        r() * r() * Expr::blocks(height) + (Expr::fbm(salt::HILLS, 60.0, 4) * Expr::blocks(height)).idiv(Expr::int(7))
+        let scale = (width * 45.0 / 200.0).max(32.0);
+        Expr(vec![
+            step(ek::X, 0),
+            step(ek::Z, 0),
+            step(ek::CONST, q4(height)),
+            Step { salt: salt::MOUNTAINS, b: q12(0.22), c: q12(0.5), ..step(ek::ERODE, q4(scale)) },
+        ])
     }
 
     pub fn plateaus(height: f64, size: f64, step: f64) -> Expr {

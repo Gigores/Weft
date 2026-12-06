@@ -17,9 +17,24 @@ macro_rules! shared {
 }
 
 shared! {
+    atmosphere_flags {
+        RAIN_MEDIA = 1,
+        DENSE_CLOUD_CELLS = 2,
+    }
     rain_cover {
         CELL = 4,
         CUBES = 16,
+    }
+    model_shadow {
+        SKIP = 1 << 31,
+    }
+    sun_shadow {
+        NEAR_SIZE = 1024,
+        FAR_SIZE = 512,
+        NEAR_HALF = 32,
+        FAR_HALF = 256,
+        NEAR_DEPTH = 136,
+        FAR_DEPTH = 900,
     }
     /// Block face record, four words. Word 0: x, y, z in the cube (4 bits each), direction,
     /// corner AO (2 bits per corner), tint kind. Word 1: texture, biome. Words 2 and 3: corner
@@ -42,7 +57,7 @@ shared! {
         LIGHT_MASK = 15,
         CORNER_SHIFT = 16,
     }
-    /// Free-form quad record, eight words: four corners (10 bits per axis, 1/16 block from -2),
+    /// Free-form quad record, eight words: four corners (10 bits per axis, 1/32 block from -2),
     /// texture and biome (like a face's word 1), uv (5 bits each, 1/16) and tint kind with
     /// `FLAT`, corner light (like a face's). Twelve free bits hold 1/8ths of those uv units, for
     /// an unwrap on a big texture: 8 of each word's top, the rest beside the tint. A shader
@@ -50,8 +65,10 @@ shared! {
     quad {
         POS_MASK = 1023,
         POS_BITS = 10,
-        /// Added to a corner in 1/16 block: corners reach 2 blocks outside the cube.
-        POS_OFFSET = 32,
+        /// Number of position units in one block.
+        POS_SCALE = 32,
+        /// Bias to allow coordinates down to two blocks outside the cube.
+        POS_OFFSET = 64,
         UV_MASK = 31,
         UV_BITS = 5,
         UV_FINE_BITS = 3,
@@ -114,6 +131,7 @@ shared! {
     lod_draw {
         SCALE_SHIFT = 16,
         SCALE_MASK = 31,
+        COVERED_SHIFT = 21,
         FADE_MASK = 65535,
         /// Largest tile stored in block units before horizontal scaling is needed.
         PACKED_LEVEL = 5,
@@ -131,6 +149,9 @@ shared! {
         TEXEL = 4,
         FILLED = 5,
         QUAD = 6,
+        GIZMO_TRIANGLE = 7,
+        SIGN_GLYPH = 8,
+        SIGN_IMAGE = 9,
     }
     /// `Quad::layer` of a texture animated as a strip: the frame, the next and how many there are.
     ui_strip {
@@ -222,6 +243,9 @@ pub mod terrain {
             SIDE = 32 + 2 * 2,
             SAMPLES = 36 * 36,
             WORDS = 4,
+            GROUP_SIDE = 8,
+            /// Full signed floor height and interpolated cave ground between dispatches.
+            SCRATCH_WORDS = 2,
             CAVE_REACH = 48,
             CAVE_DEPTH_MASK = 127,
             CAVE_OPEN_FLOOR = 128,
@@ -257,6 +281,7 @@ pub mod terrain {
             RAMP = weft_abi::expr::RAMP,
             NOISE = weft_abi::expr::NOISE,
             SITE = weft_abi::expr::SITE,
+            ERODE = weft_abi::expr::ERODE,
         }
     }
 
@@ -348,11 +373,11 @@ pub fn corner_light(channels: [u32; 4]) -> u32 {
 /// A quad corner (`quad`), in blocks from the cube's corner.
 #[inline]
 pub fn quad_pos(p: [f32; 3]) -> u32 {
-    let e = |v: f32| ((v * 16.0).round() as i32 + quad::POS_OFFSET as i32).clamp(0, quad::POS_MASK as i32) as u32;
+    let e = |v: f32| ((v * quad::POS_SCALE as f32).round() as i32 + quad::POS_OFFSET as i32).clamp(0, quad::POS_MASK as i32) as u32;
     e(p[0]) | e(p[1]) << quad::POS_BITS | e(p[2]) << (2 * quad::POS_BITS)
 }
 
-/// Where the middle of a quad is, in 1/32 block from the cube's corner, whatever else is on its
+/// Where the middle of a quad is, in half position units from the cube's corner, whatever else is on its
 /// corners' words.
 pub fn quad_middle(q: &[u32; 8]) -> [i32; 3] {
     let at = |w: u32, axis: u32| ((w >> (axis * quad::POS_BITS)) & quad::POS_MASK) as i32 - quad::POS_OFFSET as i32;
@@ -484,7 +509,7 @@ fn records() -> String {
         "}\n",
         "fn quad_pos(w: u32) -> vec3<f32> {\n",
         "    let p = vec3<u32>(w, w >> QUAD_POS_BITS, w >> (2u * QUAD_POS_BITS)) & vec3(QUAD_POS_MASK);\n",
-        "    return (vec3<f32>(p) - f32(QUAD_POS_OFFSET)) / 16.0;\n",
+        "    return (vec3<f32>(p) - f32(QUAD_POS_OFFSET)) / f32(QUAD_POS_SCALE);\n",
         "}\n",
         "// u0, v0, u1, v1, in whole 1/16ths of a texture.\n",
         "fn quad_uv(w: u32) -> vec4<f32> {\n",
@@ -629,7 +654,7 @@ gpu_struct! {
         /// dimension without sky light). For shader packs' shadows; follows the day, whatever
         /// bodies mods put in the sky.
         pub sun: [f32; 4],
-        /// x solar sky-light multiplier, yz cloud fog start/end in blocks, w local rain mist.
+        /// x solar sky-light multiplier, yz cloud fog start/end in blocks, w reserved.
         pub environment: [f32; 4],
         /// The cloud layer visible this frame, with zero opacity when absent.
         pub cloud: GpuSky,
@@ -647,6 +672,15 @@ gpu_struct! {
         pub lightning_start: [[f32; 4]; 3],
         /// Channel ends relative to the camera, with w set for ground strikes.
         pub lightning_end: [[f32; 4]; 3],
+        /// Camera-relative orthographic transform toward the sun.
+        pub sun_view: [[f32; 4]; 4],
+        /// A coarser map for the terrain around the detailed shadow map.
+        pub sun_far_view: [[f32; 4]; 4],
+        /// Fractional camera position on the world grid, and the shadow strength (0 disables it).
+        pub sun_grid: [f32; 4],
+        /// The other coarse map and the fraction of it to blend into the first.
+        pub sun_far_other_view: [[f32; 4]; 4],
+        pub sun_far_blend: [f32; 4],
     }
 }
 
@@ -736,8 +770,8 @@ gpu_struct! {
         /// 1: something worn, drawn on the kind's worn geometry instead of its skin's (read when
         /// queued).
         pub worn: u32,
-        // Whole 16 bytes: WGSL rounds the array stride up to them.
-        pub pad1: u32,
+        /// Additional roles hidden from the first-person camera, or MODEL_SHADOW_SKIP.
+        pub shadow_roles: u32,
     }
 }
 
@@ -1039,6 +1073,7 @@ bindings! {
         CLOUD_CELLS "cloud_cells": "array<u32>",
         RAIN_DEPTH "rain_depth": "array<vec2<u32>>",
         RAIN_COVER "rain_cover": "array<i32>",
+        SUN_DEPTH "sun_depth": "array<f32>",
     }
     // `item_boxes`: item models in their own space, kept between frames
     // (`EntityRenderer::item_model`); an item instance is a box in `boxes` whose rows place
@@ -1055,6 +1090,7 @@ bindings! {
         CUBOIDS "cuboids": "array<Cuboid>",
         CORNERS "corners": "array<Corner>",
         BONES "bones": "array<Bone>",
+        SUN_DEPTH "sun_depth": "array<f32>",
     }
     particle "particle.wgsl" {
         PARTICLES "particles": "array<Particle>",
@@ -1176,11 +1212,14 @@ pub fn prelude(shader: &str, common: &str) -> String {
     }
     s.push_str(common);
     s.push('\n');
-    if matches!(shader, "sky.wgsl" | "world.wgsl") {
+    let has_cloud_cache = matches!(shader, "sky.wgsl" | "world.wgsl");
+    s.push_str(&format!("const HAS_CLOUD_CACHE: bool = {has_cloud_cache};\n"));
+    if has_cloud_cache {
         s.push_str(include_str!("../assets/shaders/atmosphere-cache.wgsl"));
     } else {
         s.push_str(
-            "fn cloud_cache_value(view: Scene, cell: vec2<i32>, band: i32) -> u32 { return 0xffffffffu; }
+            "fn cloud_packed_cell(view: Scene, cell: vec2<i32>, band: i32) -> u32 { return 0xffffffffu; }
+             fn cloud_cache_value(view: Scene, cell: vec2<i32>, band: i32) -> u32 { return 0xffffffffu; }
              fn rain_exposed(view: Scene, rel: vec3<f32>) -> bool { return true; }\n",
         );
     }
@@ -1255,7 +1294,7 @@ mod quad_uv_tests {
     fn quad_middle_ignores_the_uv_on_the_corners() {
         let word = |p: [f32; 3]| quad_pos(p) | 3 << quad::UV_FINE_LOW_SHIFT;
         let (a, c) = (word([1.0, 2.0, -1.0]), word([2.0, 2.0, 0.0]));
-        assert_eq!(quad_middle(&[a, 0, c, 0, 0, 0, 0, 0]), [48, 64, -16]);
+        assert_eq!(quad_middle(&[a, 0, c, 0, 0, 0, 0, 0]), [96, 128, -32]);
     }
 }
 
@@ -1275,8 +1314,8 @@ mod tests {
         assert_eq!((f[0] >> face::TINT_SHIFT) & tint::MASK, 7);
         assert_eq!(f[1] & face::TEX_MASK, 1234);
         assert_eq!(corner_light([200, 3, 15, 16]), 15 | 3 << 4 | 15 << 8 | 15 << 12);
-        let q = quad_pos([-2.0, 0.5, 61.9375]);
-        assert_eq!([q & quad::POS_MASK, (q >> quad::POS_BITS) & quad::POS_MASK, q >> (2 * quad::POS_BITS)], [0, 40, 1023]);
+        let q = quad_pos([-2.0, 0.5 / 16.0, 29.96875]);
+        assert_eq!([q & quad::POS_MASK, (q >> quad::POS_BITS) & quad::POS_MASK, q >> (2 * quad::POS_BITS)], [0, 65, 1023]);
         let l = lod_record(4, [1023, -300, 5], [1024, 7, 1], 9, 3, 2, 9, [15, 4, 13]);
         assert_eq!(lod_cover_pattern(&l), None);
         let mut cover = l;

@@ -18,6 +18,12 @@ impl World {
         std::ptr::from_ref(&self.raw).cast_mut()
     }
 
+    /// Moves exact counts between slots in this callback's region, all or none.
+    /// All takes use the original stacks. This lets a batch split, merge or swap them.
+    pub fn move_items(&self, moves: &[crate::ItemMove<crate::InventorySlot>]) -> bool {
+        unsafe { (host().inventory_move)(self.raw(), abi::Slice::new(moves)) != 0 }
+    }
+
     pub fn block(&self, pos: impl Into<BlockPos>) -> u32 {
         self.block_loaded(pos.into()).unwrap_or(0)
     }
@@ -404,6 +410,13 @@ pub struct BlockInfo {
     pub liquid: Option<u32>,
     /// The item that places it.
     pub item: Option<u32>,
+    /// The menu opened by the block's built-in interaction.
+    pub menu: Option<u32>,
+    pub inventory_slots: u32,
+    /// Whether a falling rule is defined for this state.
+    pub falls: bool,
+    /// Faces with an outgoing adhesion rule, which may restrict the attached blocks.
+    pub adhesive_faces: crate::Facings,
 }
 
 impl BlockInfo {
@@ -440,6 +453,10 @@ pub fn block_info(state: u32) -> Option<BlockInfo> {
         textures: d.textures.map(|t| unsafe { t.as_str() }),
         liquid: some(d.liquid),
         item: some(d.item),
+        menu: some(d.menu),
+        inventory_slots: d.inventory_slots,
+        falls: d.falls != 0,
+        adhesive_faces: crate::Facings(d.adhesive_faces),
     })
 }
 
@@ -488,7 +505,7 @@ pub fn item_name(item: u32) -> &'static str {
 /// How cubes kept loaded go on with no player near (`World::keep_loaded`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Loading {
-    /// Block entities, systems, scheduled ticks and redstone; mobs stand still and
+    /// Interactive blocks, systems, scheduled ticks and redstone; mobs stand still and
     /// nothing grows.
     BlockEntities,
     /// All of it, as near a player.
@@ -497,7 +514,7 @@ pub enum Loading {
 
 impl World {
     /// Keeps the cubes from block `from` to `to` loaded for `ticks` more under ticket `key` (a
-    /// block entity's id, say): call again before it runs out to keep them, with other blocks
+    /// block instance ID, for example). Call again before it runs out, with other blocks
     /// to move it. Kept across restarts. False when a mod refused (`question::FORCE_LOAD`); one
     /// past `core:max_forced_cubes` in all is dropped.
     pub fn keep_loaded(&self, key: u64, from: impl Into<BlockPos>, to: impl Into<BlockPos>, loading: Loading, ticks: u32) -> bool {

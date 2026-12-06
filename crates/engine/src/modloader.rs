@@ -423,6 +423,7 @@ pub fn load(
     off_file: &Path,
     also_off: &[String],
     core_assets: &Path,
+    dedicated: bool,
 ) -> Result<Vec<LoadedMod>, String> {
     let start = Instant::now();
     let mut wanted: Vec<String> = std::fs::read_to_string(off_file)
@@ -455,6 +456,7 @@ pub fn load(
             log::warn!("mod {name} is off: {reason}");
             errors.insert(name.clone(), reason);
             off.push(ModMeta {
+                side: abi::ModSide::Both,
                 revision: 0,
                 id: name.clone(),
                 version: String::new(),
@@ -500,6 +502,9 @@ pub fn load(
             rejected(format!("the library declares mod {id}; its folder or zip must use that name"), &mut off, &mut errors);
             continue;
         }
+        if dedicated && decl.side == abi::ModSide::Client {
+            continue;
+        }
         let mut revision = DefaultHasher::new();
         let versioned = if source.is_file() { &source } else { &lib_path };
         if let Ok(file) = std::fs::metadata(versioned) {
@@ -540,6 +545,7 @@ pub fn load(
             log::warn!("mod {} is off, as it needs one that is", m.id);
         }
         off.push(ModMeta {
+            side: m.decl.side,
             revision: 0,
             id: m.id.clone(),
             version: unsafe { m.decl.version.as_str() }.to_string(),
@@ -577,6 +583,7 @@ pub fn load(
                     .collect()
             };
             ModMeta {
+                side: m.decl.side,
                 revision: m.revision,
                 id: m.id.clone(),
                 version: m.decl.version.as_str().to_string(),
@@ -591,8 +598,12 @@ pub fn load(
         .collect();
     for m in &metas {
         for d in &m.deps {
-            if !metas.iter().any(|o| &o.id == d) {
-                return Err(format!("mod {} requires missing mod {d}", m.id));
+            let dep = metas
+                .iter()
+                .find(|o| &o.id == d)
+                .ok_or_else(|| format!("mod {} requires missing mod {d}", m.id))?;
+            if dep.side != abi::ModSide::Both && dep.side != m.side {
+                return Err(format!("mod {} cannot require {d}: their sides differ", m.id));
             }
         }
     }
@@ -610,6 +621,10 @@ pub fn load(
             let r = unsafe { (m.decl.init)(&crate::host::HOST, ModId(i as u32), &mut reg as *mut _ as *mut abi::Registrar) };
             if r != 0 {
                 reg.errors.push("init panicked".into());
+            }
+            if !reg.game.allowed_on(m.decl.side) {
+                reg.errors
+                    .push(format!("{:?}-only mod registered shared content or an API for the other side", m.decl.side));
             }
             log::debug!("{} registered in {:.1} ms", m.id, t.elapsed().as_secs_f64() * 1000.0);
             reg
@@ -635,6 +650,14 @@ pub fn load(
     }
     content::set(content);
     Ok(mods)
+}
+
+pub(crate) fn after_init(run_dir: &Path, dedicated: bool) {
+    let run_dir = run_dir.to_string_lossy();
+    for &(owner, callback) in &content::content().game.after_init {
+        let mut args = abi::AfterInitArgs { run_dir: abi::Str::new(&run_dir), dedicated: u32::from(dedicated) };
+        crate::host::invoke(owner, callback, &mut args);
+    }
 }
 
 #[cfg(test)]
@@ -674,6 +697,7 @@ mod tests {
         ]
         .into_iter()
         .map(|(id, deps)| ModMeta {
+            side: abi::ModSide::Both,
             revision: 0,
             id: id.to_string(),
             version: String::new(),

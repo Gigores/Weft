@@ -417,6 +417,7 @@ pub fn engine_configs(keys: &[(String, String)]) -> Vec<RawEntry> {
         number("core:lod_distance", ck::INT, if phone { 32.0 } else { 256.0 }, 0.0, 1_048_576.0, 16.0).tag("config.logarithmic"),
         // Quality maps to a target cell size of 24 / quality render pixels.
         number("core:lod_detail", ck::FLOAT, if phone { 2.0 } else { 4.0 }, 1.0, 4.0, 0.5),
+        number("core:sun_shadows", ck::BOOL, if phone { 0.0 } else { 1.0 }, 0.0, 1.0, 0.0),
         // Blocks clouds float above where their dimension puts them.
         number("core:cloud_height", ck::INT, 0.0, 0.0, 512.0, 16.0),
         number("core:cloud_distance", ck::INT, if phone { 2048.0 } else { 6144.0 }, 0.0, 32768.0, 16.0).tag("config.logarithmic"),
@@ -458,6 +459,7 @@ pub fn engine_configs(keys: &[(String, String)]) -> Vec<RawEntry> {
         string("core:resource_packs", ""),
         string("core:shader_pack", ""),
         number("core:mob_spawning", ck::BOOL, 1.0, 0.0, 1.0, 0.0).set(c::SCOPE, scope::WORLD),
+        rule("core:mob_spawn_limit", ck::INT, 0.0, 0.0, 1_000_000.0),
         number("core:simulation_distance", ck::INT, 8.0, 2.0, 64.0, 1.0).set(c::SCOPE, scope::WORLD),
         // Most cubes mods' tickets keep loaded with no player near (`Host::force_load`).
         number("core:max_forced_cubes", ck::INT, 4096.0, 0.0, 1048576.0, 1.0).set(c::SCOPE, scope::WORLD),
@@ -486,15 +488,15 @@ pub fn engine_configs(keys: &[(String, String)]) -> Vec<RawEntry> {
     // The settings pages, in the order they show.
     let pages: [(&str, &[&str]); 6] = [
         // What anyone changes now and then; the rest is a page away.
-        ("core:settings", &["fov", "view_distance"]),
+        ("core:settings", &["fov", "view_distance", "gui_scale"]),
         (
             "core:video",
             &[
-                "gui_scale",
                 "render_scale",
                 "brightness",
                 "lod_distance",
                 "lod_detail",
+                "sun_shadows",
                 "cloud_height",
                 "cloud_distance",
                 "cloud_impostor_distance",
@@ -502,6 +504,7 @@ pub fn engine_configs(keys: &[(String, String)]) -> Vec<RawEntry> {
                 "fps_limit",
                 "fullscreen",
                 "renderer",
+                "terrain_gpu",
             ],
         ),
         ("core:controls", &["sensitivity", "invert_y", "auto_jump"]),
@@ -551,7 +554,9 @@ fn number(name: &str, kind: u32, default: f64, min: f64, max: f64, step: f64) ->
 }
 
 fn string(name: &str, default: &str) -> RawEntry {
-    number(name, ck::TEXT, 0.0, 0.0, 0.0, 0.0).set(weft_abi::comp::config::TEXT, default.to_string())
+    number(name, ck::TEXT, 0.0, 0.0, 0.0, 0.0)
+        .set(weft_abi::comp::config::TEXT, default.to_string())
+        .tag(weft_abi::comp::config::HIDDEN)
 }
 
 /// A setting from its entry. The engine's defaults stand as written; a mod's are made to fit.

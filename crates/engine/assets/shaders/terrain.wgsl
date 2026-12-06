@@ -310,6 +310,346 @@ fn site(s: u32, x: i32, z: i32, spacing: i32, chance: i32, radius: i32) -> i32 {
     return nearest;
 }
 
+
+const TAU_Q: i32 = 25736;
+const QUARTER: i32 = 6434;
+const GAUSS_END: i32 = 9216;
+const SIN_Q: array<i32, 257> = array<i32, 257>(
+    0, 25, 50, 75, 101, 126, 151, 176, 201, 226, 251, 276,
+    301, 326, 351, 376, 401, 426, 451, 476, 501, 526, 551, 576,
+    601, 626, 651, 675, 700, 725, 750, 774, 799, 824, 848, 873,
+    897, 922, 946, 971, 995, 1020, 1044, 1068, 1092, 1117, 1141, 1165,
+    1189, 1213, 1237, 1261, 1285, 1309, 1332, 1356, 1380, 1404, 1427, 1451,
+    1474, 1498, 1521, 1544, 1567, 1591, 1614, 1637, 1660, 1683, 1706, 1729,
+    1751, 1774, 1797, 1819, 1842, 1864, 1886, 1909, 1931, 1953, 1975, 1997,
+    2019, 2041, 2062, 2084, 2106, 2127, 2149, 2170, 2191, 2213, 2234, 2255,
+    2276, 2296, 2317, 2338, 2359, 2379, 2399, 2420, 2440, 2460, 2480, 2500,
+    2520, 2540, 2559, 2579, 2598, 2618, 2637, 2656, 2675, 2694, 2713, 2732,
+    2751, 2769, 2788, 2806, 2824, 2843, 2861, 2878, 2896, 2914, 2932, 2949,
+    2967, 2984, 3001, 3018, 3035, 3052, 3068, 3085, 3102, 3118, 3134, 3150,
+    3166, 3182, 3198, 3214, 3229, 3244, 3260, 3275, 3290, 3305, 3320, 3334,
+    3349, 3363, 3378, 3392, 3406, 3420, 3433, 3447, 3461, 3474, 3487, 3500,
+    3513, 3526, 3539, 3551, 3564, 3576, 3588, 3600, 3612, 3624, 3636, 3647,
+    3659, 3670, 3681, 3692, 3703, 3713, 3724, 3734, 3745, 3755, 3765, 3775,
+    3784, 3794, 3803, 3812, 3822, 3831, 3839, 3848, 3857, 3865, 3873, 3881,
+    3889, 3897, 3905, 3912, 3920, 3927, 3934, 3941, 3948, 3954, 3961, 3967,
+    3973, 3979, 3985, 3991, 3996, 4002, 4007, 4012, 4017, 4022, 4027, 4031,
+    4036, 4040, 4044, 4048, 4052, 4055, 4059, 4062, 4065, 4068, 4071, 4074,
+    4076, 4079, 4081, 4083, 4085, 4087, 4088, 4090, 4091, 4092, 4093, 4094,
+    4095, 4095, 4096, 4096, 4096,
+);
+const GAUSS_Q: array<i32, 65> = array<i32, 65>(
+    4050, 3772, 3513, 3272, 3046, 2836, 2641, 2458, 2288, 2130, 1982, 1844,
+    1716, 1597, 1485, 1381, 1284, 1194, 1110, 1031, 958, 890, 827, 767,
+    712, 661, 613, 568, 526, 488, 451, 418, 386, 357, 330, 304,
+    280, 258, 238, 218, 200, 184, 168, 154, 140, 128, 116, 105,
+    95, 85, 76, 68, 60, 53, 46, 40, 34, 29, 24, 19,
+    15, 11, 7, 3, 0,
+);
+
+fn isqrt(n: u32) -> u32 {
+    var bit = 1u << 30u;
+    var rest = n;
+    var root = 0u;
+    while (bit > rest) {
+        bit >>= 2u;
+    }
+    while (bit != 0u) {
+        let trial = root + bit;
+        if (rest >= trial) {
+            rest -= trial;
+            root = (root >> 1u) + bit;
+        } else {
+            root >>= 1u;
+        }
+        bit >>= 2u;
+    }
+    return root;
+}
+
+fn sin_quarter(r: i32) -> i32 {
+    let pos = r * 256;
+    let idx = pos / QUARTER;
+    if (idx >= 256) {
+        return SIN_Q[256];
+    }
+    let frac = pos - idx * QUARTER;
+    return SIN_Q[idx] + (SIN_Q[idx + 1] - SIN_Q[idx]) * frac / QUARTER;
+}
+
+fn sin_cos(angle: i32) -> vec2<i32> {
+    var a = angle % TAU_Q;
+    if (a < 0) {
+        a += TAU_Q;
+    }
+    let quad = a / QUARTER;
+    let r = a - quad * QUARTER;
+    let s = sin_quarter(r);
+    let c = sin_quarter(QUARTER - r);
+    if (quad == 0) { return vec2<i32>(s, c); }
+    if (quad == 1) { return vec2<i32>(c, -s); }
+    if (quad == 2) { return vec2<i32>(-s, -c); }
+    return vec2<i32>(-c, s);
+}
+
+fn gauss_weight(d2: i32) -> i32 {
+    if (d2 <= 0) {
+        return GAUSS_Q[0];
+    }
+    if (d2 >= GAUSS_END) {
+        return 0;
+    }
+    let pos = d2 * 64;
+    let idx = pos / GAUSS_END;
+    let frac = pos - idx * GAUSS_END;
+    return GAUSS_Q[idx] + (GAUSS_Q[idx + 1] - GAUSS_Q[idx]) * frac / GAUSS_END;
+}
+
+fn unit(x0: i32, z0: i32) -> vec2<i32> {
+    var x = x0;
+    var z = z0;
+    let big = max(abs(x), abs(z));
+    if (big == 0) {
+        return vec2<i32>(0, 0);
+    }
+    if (big > 16384) {
+        let s = big / 16384 + 1;
+        x /= s;
+        z /= s;
+    }
+    let len = i32(isqrt(u32(x * x + z * z)));
+    if (len < 8) {
+        return vec2<i32>(0, 0);
+    }
+    return vec2<i32>((x * ONE) / len, (z * ONE) / len);
+}
+
+const COL_RELIEF: i32 = 2401;
+const PEAK_FACE: i32 = 3773;
+const SUMMIT_ISOLATION: i32 = 139;
+const FACE_RUN: i32 = 80;
+
+fn range_shape(s: u32, x: i32, z: i32, width: i32) -> i32 {
+    let d = min(abs(fbm(s, x, z, width, 2u)) * 3, ONE);
+    let d2 = d * d >> 12u;
+    let d3 = d2 * d >> 12u;
+    let crest = clamp(ONE - 3 * d2 + 2 * d3, 0, ONE);
+    let along = fbm(s + 1u, x, z, max(width * SUMMIT_ISOLATION / FACE_RUN, 1), 2u);
+    let span = clamp(along + ONE, 0, ONE * 2) / 2;
+    let col = ONE * COL_RELIEF / PEAK_FACE;
+    let factor = col + (ONE - col) * span / ONE;
+    return (crest * factor) >> 12u;
+}
+
+fn ease_out(t: i32) -> i32 {
+    let v = ONE - clamp(t, 0, ONE);
+    return ONE - (v * v >> 12u);
+}
+
+fn smooth_start(t0: i32, s: i32) -> i32 {
+    let t = max(t0, 0);
+    if (s <= 0) {
+        return min(t, ONE);
+    }
+    if (t >= s) {
+        return min(t - s / 2, ONE);
+    }
+    return (t * t / s) >> 1u;
+}
+
+fn pow_inv_3_2(t: i32) -> i32 {
+    let u = ONE - clamp(t, 0, ONE);
+    let root = i32(isqrt(u32(u) * u32(ONE)));
+    return ONE - (u * root >> 12u);
+}
+
+fn stripes(jitter: u32, x: i32, z: i32, cell: i32, dx: i32, dz: i32) -> vec2<i32> {
+    if ((dx == 0 && dz == 0) || cell < 16) {
+        return vec2<i32>(0, 0);
+    }
+    let cxv = div_floor(x, cell);
+    let czv = div_floor(z, cell);
+    let px = cxv.y * ONE / cell;
+    let pz = czv.y * ONE / cell;
+    var pc = 0;
+    var ps = 0;
+    var ws = 0;
+    for (var j = -1; j <= 2; j++) {
+        for (var i = -1; i <= 2; i++) {
+            let h = hash(jitter, cxv.x + i, 0, czv.x + j);
+            let rx = i32(h & 4095u) - 2048;
+            let rz = i32((h >> 12u) & 4095u) - 2048;
+            let vx = px - i * ONE - rx;
+            let vz = pz - j * ONE - rz;
+            let d2 = (vx * vx >> 12u) + (vz * vz >> 12u);
+            let w = gauss_weight(d2);
+            if (w == 0) {
+                continue;
+            }
+            let across = (vx * -dz + vz * dx) >> 12u;
+            let sc = sin_cos((across * 7 / 10) * TAU_Q / ONE + QUARTER);
+            pc += sc.y * w >> 12u;
+            ps += sc.x * w >> 12u;
+            ws += w;
+        }
+    }
+    if (ws == 0) {
+        return vec2<i32>(0, 0);
+    }
+    var ic = clamp(pc * ONE / ws, -8192, 8192);
+    var isn = clamp(ps * ONE / ws, -8192, 8192);
+    let mag = i32(isqrt(u32(ic * ic + isn * isn)));
+    if (mag >= 8) {
+        let scaled = min(mag * 2, ONE);
+        ic = ic * scaled / mag;
+        isn = isn * scaled / mag;
+    }
+    return vec2<i32>(ic, isn);
+}
+
+fn column_height(s: u32, x: i32, z: i32, height: i32, width: i32) -> i32 {
+    return range_shape(s, x, z, width) * height >> 12u;
+}
+
+fn hillside(s: u32, x: i32, z: i32, height: i32, width: i32, base: i32, step: i32) -> vec3<i32> {
+    let px = column_height(s, x + step, z, height, width);
+    let nx = column_height(s, x - step, z, height, width);
+    let pz = column_height(s, x, z + step, height, width);
+    let nz = column_height(s, x, z - step, height, width);
+    let sx = (px - nx) * ONE / (step * 2);
+    let sz = (pz - nz) * ONE / (step * 2);
+    var drop = 0;
+    var dx = 0;
+    var dz = 0;
+    if (base - px > drop) { drop = base - px; dx = -step; dz = 0; }
+    if (base - nx > drop) { drop = base - nx; dx = step; dz = 0; }
+    if (base - pz > drop) { drop = base - pz; dx = 0; dz = -step; }
+    if (base - nz > drop) { drop = base - nz; dx = 0; dz = step; }
+    let sided = min(max(drop, 0) * ONE / step, 8 * ONE);
+    let central = i32(isqrt(u32(min(abs(sx), 8 * ONE)) * u32(min(abs(sx), 8 * ONE)) + u32(min(abs(sz), 8 * ONE)) * u32(min(abs(sz), 8 * ONE))));
+    var up = unit(sx, sz);
+    if (central < sided / 2) {
+        up = unit(dx, dz);
+    }
+    return vec3<i32>(up.x, up.y, max(central, sided));
+}
+
+fn eroded(s: u32, x: i32, z: i32, height0: i32, scale0: i32, gain0: i32, gully0: i32) -> i32 {
+    let height = clamp(height0, 0, 4096 * 16);
+    let scale = clamp(scale0, 1, 65536);
+    let width = clamp(scale * 200 / 45, 64, (1 << 20) - 1);
+    if (height == 0) {
+        return 0;
+    }
+    let base = column_height(s, x, z, height, width);
+    let slope = hillside(s, x, z, height, width, base, 4 * 16);
+    var gx = slope.x * 7 / 10;
+    var gz = slope.y * 7 / 10;
+    let slope_len = slope.z;
+    var fade = clamp((base - height / 2) * ONE / max(height * 3 / 10, 1), -ONE, ONE);
+    var mask = ease_out(smooth_start(slope_len, 2048));
+    let gain = clamp(gain0, 0, ONE * 4);
+    let gully = clamp(gully0, 0, ONE * 4);
+    var cell = max(scale * 7 / 10, 4 * 16);
+    var strength = (scale * gain) >> 12u;
+    var round_mul = 1;
+    var delta = 0;
+    var magnitude = 0;
+    for (var octave = 0; octave < 5; octave++) {
+        let dir = unit(gx, gz);
+        let g = stripes(s, x, z, cell, dir.x, dir.y);
+        let faded = (fade * (ONE - mask) + ((g.x * gully) >> 12u) * mask) >> 12u;
+        delta += faded * strength >> 12u;
+        magnitude += strength;
+        fade = faded;
+        let sgn = select(select(0, -1, g.y < 0), 1, g.y > 0);
+        gx += (dir.y * sgn * 2830) >> 12u;
+        gz += (-dir.x * sgn * 2830) >> 12u;
+        let rounding = clamp(g.x + ONE / 2, 0, ONE) * round_mul / 10;
+        let new_mask = ease_out(smooth_start(abs(g.y) * 5 / 4, rounding * 5 / 4));
+        mask = pow_inv_3_2(mask) * new_mask >> 12u;
+        cell /= 2;
+        strength /= 2;
+        round_mul *= 2;
+        if (cell < 2 * 16) {
+            break;
+        }
+    }
+    delta -= magnitude * 65 / 100;
+    let shore = min(8 * 16, base);
+    return max(max(base + delta, shore), 0);
+}
+
+const LAT_CAP: u32 = 8u;
+var<workgroup> lat_n: u32;
+var<workgroup> lat_x0: i32;
+var<workgroup> lat_z0: i32;
+var<workgroup> lat_seed: array<u32, 8>;
+var<workgroup> lat_height: array<i32, 8>;
+var<workgroup> lat_scale: array<i32, 8>;
+var<workgroup> lat_gain: array<i32, 8>;
+var<workgroup> lat_gully: array<i32, 8>;
+var<workgroup> lat_h: array<i32, 200>;
+
+fn lat_begin(lane: u32, ox: i32, oz: i32) {
+    let step = 4 * 16;
+    if (lane == 0u) {
+        lat_x0 = ox * 16;
+        lat_z0 = oz * 16;
+        let nf = u32(desc[D_FEATURES]);
+        let fo = u32(desc[D_FEAT_OFF]);
+        var n = 0u;
+        for (var i = 0u; i < nf && n < LAT_CAP; i++) {
+            let f = fo + i * WORDS_FEATURE;
+            let at = u32(desc[f]);
+            if (u32(desc[f + 1u]) != 4u) {
+                continue;
+            }
+            let s2 = at + WORDS_STEP * 2u;
+            let s3 = at + WORDS_STEP * 3u;
+            if (u32(desc[at]) != EXPR_X || u32(desc[at + WORDS_STEP]) != EXPR_Z || u32(desc[s2]) != EXPR_CONST || u32(desc[s3]) != EXPR_ERODE) {
+                continue;
+            }
+            lat_seed[n] = bitcast<u32>(desc[s3 + 1u]);
+            lat_height[n] = desc[s2 + 2u];
+            lat_scale[n] = desc[s3 + 2u];
+            lat_gain[n] = desc[s3 + 3u];
+            lat_gully[n] = desc[s3 + 4u];
+            n += 1u;
+        }
+        lat_n = n;
+    }
+    workgroupBarrier();
+    for (var k = lane; k < lat_n * 25u; k += 256u) {
+        let h = k / 25u;
+        let i = k % 25u;
+        lat_h[k] = eroded(lat_seed[h], lat_x0 + i32(i % 5u) * step, lat_z0 + i32(i / 5u) * step, lat_height[h], lat_scale[h], lat_gain[h], lat_gully[h]);
+    }
+    workgroupBarrier();
+}
+
+fn erode(s: u32, x: i32, z: i32, height0: i32, scale0: i32, gain0: i32, gully0: i32) -> i32 {
+    let step = 4 * 16;
+    let dx = div_floor(x, step);
+    let dz = div_floor(z, step);
+    if (lat_n > 0u) {
+        let ix = (dx.x * step - lat_x0) / step;
+        let iz = (dz.x * step - lat_z0) / step;
+        if (ix >= 0 && iz >= 0 && ix < 4 && iz < 4) {
+            for (var h = 0u; h < lat_n; h++) {
+                if (lat_seed[h] != s || lat_height[h] != height0 || lat_scale[h] != scale0 || lat_gain[h] != gain0 || lat_gully[h] != gully0) {
+                    continue;
+                }
+                let i00 = h * 25u + u32(iz) * 5u + u32(ix);
+                let a = lat_h[i00] * (step - dx.y) + lat_h[i00 + 1u] * dx.y;
+                let b = lat_h[i00 + 5u] * (step - dx.y) + lat_h[i00 + 6u] * dx.y;
+                return (a * (step - dz.y) + b * dz.y) / (step * step);
+            }
+        }
+    }
+    return eroded(s, x, z, height0, scale0, gain0, gully0);
+}
+
 // The expression of `len` steps from word `at` at (x, z), as `server::terrain::Expr::eval`;
 // `fv` holds the fields computed so far.
 fn eval(at: u32, len: u32, x: i32, z: i32, fv: ptr<function, array<i32, LIMIT_FIELDS>>) -> i32 {
@@ -339,6 +679,10 @@ fn eval(at: u32, len: u32, x: i32, z: i32, fv: ptr<function, array<i32, LIMIT_FI
             case EXPR_SITE: {
                 sp -= 2u;
                 v = site(bitcast<u32>(desc[m + 1u]), st[sp], st[sp + 1u], desc[m + 2u], desc[m + 3u], desc[m + 4u]);
+            }
+            case EXPR_ERODE: {
+                sp -= 3u;
+                v = erode(bitcast<u32>(desc[m + 1u]), st[sp], st[sp + 1u], st[sp + 2u], desc[m + 2u], desc[m + 3u], desc[m + 4u]);
             }
             default: {
                 sp -= 2u;
@@ -643,6 +987,7 @@ fn generate(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_inde
         atomicStore(&max_h, -2147483647 - 1);
     }
     workgroupBarrier();
+    lat_begin(t, ox, oz);
     let c = column(ox + i32(t % 16u), oz + i32(t / 16u));
     col_h[t] = c.height;
     col_biome[t] = c.biome;
@@ -697,144 +1042,151 @@ fn generate(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_inde
     }
 }
 
-var<workgroup> lod_floor: array<i32, LOD_SAMPLES>;
-var<workgroup> lod_ground: array<i32, LOD_SAMPLES>;
-var<workgroup> lod_passes: u32;
+// Different workgroups build different parts of a detailed tile. A dispatch boundary
+// makes the full heightfield available to columns which trace a neighboring cave lip.
+var<workgroup> lod_corners: array<i32, (LOD_GROUP_SIDE + 1u) * (LOD_GROUP_SIDE + 1u)>;
 
-@compute @workgroup_size(256)
-fn lod(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) t: u32) {
-    let tile = wg.x;
-    if tile >= params.cubes {
-        return;
-    }
+fn lod_scratch(tile: u32, k: u32) -> u32 {
+    return params.cubes * LOD_SAMPLES * LOD_WORDS + (tile * LOD_SAMPLES + k) * LOD_SCRATCH_WORDS;
+}
+
+fn lod_height(scratch: u32, k: u32) -> i32 {
+    return bitcast<i32>(outp[scratch + k * LOD_SCRATCH_WORDS]);
+}
+
+@compute @workgroup_size(LOD_GROUP_SIDE, LOD_GROUP_SIDE)
+fn lod(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) lane: u32,
+       @builtin(global_invocation_id) id: vec3<u32>) {
+    let tile = wg.z;
     let job = tile * 4u;
-    let ox = jobs[job];
-    let oz = jobs[job + 1u];
     let s = 1 << u32(jobs[job + 2u]);
+    let origin = vec2(jobs[job], jobs[job + 1u]);
+    let first = origin + (vec2<i32>(wg.xy * LOD_GROUP_SIDE) - i32(LOD_BORDER)) * s + s / 2;
+    let grid = first >> vec2(2u);
+    let offset = first & vec2(3);
+    let span = ((offset + i32(LOD_GROUP_SIDE - 1u) * min(s, 4)) >> vec2(2u)) + 2;
+    let caves = desc[D_HAS_CAVES] != 0;
+    // At strides of eight or more each sample already lies on a cave-grid corner.
+    if caves && s < 8 {
+        for (var n = lane; n < u32(span.x * span.y); n += LOD_GROUP_SIDE * LOD_GROUP_SIDE) {
+            let at = (grid + vec2(i32(n) % span.x, i32(n) / span.x)) * 4;
+            lod_corners[n] = column(at.x, at.y).height;
+        }
+    }
+    workgroupBarrier();
+    if any(id.xy >= vec2(LOD_SIDE)) { return; }
+    let k = id.y * LOD_SIDE + id.x;
+    let at = origin + (vec2<i32>(id.xy) - i32(LOD_BORDER)) * s + s / 2;
+    let bx = at.x;
+    let bz = at.y;
     let nr = u32(desc[D_RULES]);
     let stone = desc[D_STONE];
-    let caves = desc[D_HAS_CAVES] != 0;
-    if t == 0u {
-        lod_passes = select(1u, 2u, caves && s <= i32(LOD_CAVE_REACH));
+    var top = stone;
+    var under = stone;
+    var soil = 0u;
+    var over = 0u;
+    var open_floor = 0u;
+    let c = column(bx, bz);
+    var y = c.height;
+    let biome = c.biome;
+    var ice = -1;
+    let ri = u32(c.rule);
+    if ri < nr {
+        let r = u32(desc[D_RULE_OFF]) + ri * WORDS_RULE;
+        let bare = desc[r + 13u] != 0 && c.height > desc[r + 14u];
+        if !bare {
+            if desc[r + 5u] >= 0 {
+                top = desc[r + 5u];
+            }
+            if desc[r + 10u] >= 0 && c.height < desc[r + 11u] {
+                top = desc[r + 10u];
+            }
+            if desc[r + 6u] >= 0 && desc[r + 7u] > 0 {
+                under = desc[r + 6u];
+                soil = u32(min(desc[r + 7u], 65535));
+            }
+        }
+        ice = desc[r + 12u];
     }
-    let passes = workgroupUniformLoad(&lod_passes);
-    // First the heightfield, then the caves exposed by a neighboring lower surface.
-    // Both passes share the lattice walk so the driver only compiles it once.
-    for (var phase = 0u; phase < passes; phase += 1u) {
-        let heightfield = phase == 0u;
-        for (var k = t; k < LOD_SAMPLES; k += 256u) {
-            let i = k % LOD_SIDE;
-            let j = k / LOD_SIDE;
-            let bx = ox + (i32(i) - i32(LOD_BORDER)) * s + s / 2;
-            let bz = oz + (i32(j) - i32(LOD_BORDER)) * s + s / 2;
-            let o = (tile * LOD_SAMPLES + k) * LOD_WORDS;
-            var top = stone;
-            var under = stone;
-            var soil = 0u;
-            var biome = 0;
-            var y = 0;
-            var over = 0u;
-            var ground = 0;
-            var lo = 0;
-            var scan = false;
-            var open_floor = 0u;
-            if heightfield {
-                let c = column(bx, bz);
-                y = c.height;
-                biome = c.biome;
-                var ice = -1;
-                let ri = u32(c.rule);
-                if ri < nr {
-                    let r = u32(desc[D_RULE_OFF]) + ri * WORDS_RULE;
-                    let bare = desc[r + 13u] != 0 && c.height > desc[r + 14u];
-                    if !bare {
-                        if desc[r + 5u] >= 0 {
-                            top = desc[r + 5u];
-                        }
-                        if desc[r + 10u] >= 0 && c.height < desc[r + 11u] {
-                            top = desc[r + 10u];
-                        }
-                        if desc[r + 6u] >= 0 && desc[r + 7u] > 0 {
-                            under = desc[r + 6u];
-                            soil = u32(min(desc[r + 7u], 65535));
-                        }
-                    }
-                    ice = desc[r + 12u];
-                }
-                if desc[D_HAS_SEA] != 0 && y < desc[D_SEA] {
-                    var surface = desc[D_WATER];
-                    if ice >= 0 {
-                        surface = ice;
-                    }
-                    over = (u32(desc[D_SEA]) & 65535u) | (u32(surface) << 16u);
-                }
-                scan = caves && (desc[D_HAS_SEA] == 0 || y > desc[D_SEA]);
-                if scan {
-                    let gx = div_floor(bx, 4).x * 4;
-                    let gz = div_floor(bz, 4).x * 4;
-                    let fx = bx - gx;
-                    let fz = bz - gz;
-                    let c00 = column(gx, gz).height;
-                    let c10 = column(gx + 4, gz).height;
-                    let c01 = column(gx, gz + 4).height;
-                    let c11 = column(gx + 4, gz + 4).height;
-                    ground = (c00 * (4 - fx) + c10 * fx) * (4 - fz) + (c01 * (4 - fx) + c11 * fx) * fz;
-                    // Follow an open shaft below the usual shell depth at block resolution.
-                    lo = y - i32(LOD_CAVE_REACH) * select(1, 2, s == 1);
-                }
-            } else {
-                y = lod_floor[k];
-                if outp[o + 2u] != 0u || (desc[D_HAS_SEA] != 0 && y <= desc[D_SEA])
-                    || i == 0u || i + 1u == LOD_SIDE || j == 0u || j + 1u == LOD_SIDE {
-                    continue;
-                }
-                let low_x = min(lod_floor[k - 1u], lod_floor[k + 1u]);
-                let low_z = min(lod_floor[k - LOD_SIDE], lod_floor[k + LOD_SIDE]);
-                var lip = min(low_x, low_z);
-                if s == 1 {
-                    // Follow the opening into adjacent roofed columns, where the nearest
-                    // surface is the roof rather than the floor visible through the mouth.
-                    let at = vec2<i32>(i32(i), i32(j));
-                    let limit = vec2<i32>(i32(LOD_SIDE) - 1);
-                    let lip_reach = 6;
-                    for (var d = -lip_reach; d <= lip_reach; d += 1) {
-                        let x = clamp(at.x + d, 0, limit.x);
-                        let z = clamp(at.y + d, 0, limit.y);
-                        lip = min(lip, min(lod_floor[j * LOD_SIDE + u32(x)], lod_floor[u32(z) * LOD_SIDE + i]));
-                    }
-                }
-                lo = max(y - i32(LOD_CAVE_REACH), lip);
-                scan = y - lo >= 4;
-                ground = lod_ground[k];
-            }
-            if scan {
-                let depth = select(lo, y - 2 * i32(LOD_CAVE_REACH), s == 1);
-                let gap = lod_cave(bx, bz, ground, y - select(1, 0, heightfield), lo, depth, heightfield);
-                if heightfield && gap.x < y {
-                    open_floor = select(LOD_CAVE_OPEN_FLOOR, 0u, gap.z != 0);
-                    over = u32(y - gap.x);
-                    y = gap.x;
-                    top = stone;
-                    under = stone;
-                    soil = 0u;
-                } else if !heightfield && gap.x < gap.y {
-                    outp[o + 3u] |= u32(y - gap.x) | (u32(y - gap.y) << LOD_CAVE_ROOF_SHIFT)
-                        | select(LOD_CAVE_OPEN_FLOOR, 0u, gap.z != 0);
-                }
-            }
-            if heightfield {
-                outp[o] = (u32(y) & 65535u) | (u32(top) << 16u);
-                outp[o + 1u] = (u32(biome) & 65535u) | (u32(under) << 16u);
-                outp[o + 2u] = over;
-                outp[o + 3u] = (soil << LOD_SOIL_DEPTH_SHIFT) | open_floor;
-                if passes > 1u {
-                    lod_floor[k] = y;
-                    lod_ground[k] = ground;
-                }
-            }
+    if desc[D_HAS_SEA] != 0 && y < desc[D_SEA] {
+        var surface = desc[D_WATER];
+        if ice >= 0 {
+            surface = ice;
         }
-        if phase + 1u < passes {
-            workgroupBarrier();
+        over = (u32(desc[D_SEA]) & 65535u) | (u32(surface) << 16u);
+    }
+    var ground = y * 16;
+    if caves && (desc[D_HAS_SEA] == 0 || y > desc[D_SEA]) {
+        if s < 8 {
+            let cell = (offset + vec2<i32>(id.xy % vec2(LOD_GROUP_SIDE)) * s) >> vec2(2u);
+            let n = u32(cell.y * span.x + cell.x);
+            let fx = bx & 3;
+            let fz = bz & 3;
+            let row = u32(span.x);
+            ground = (lod_corners[n] * (4 - fx) + lod_corners[n + 1u] * fx) * (4 - fz)
+                + (lod_corners[n + row] * (4 - fx) + lod_corners[n + row + 1u] * fx) * fz;
         }
+        let lo = y - i32(LOD_CAVE_REACH) * select(1, 2, s == 1);
+        let gap = lod_cave(bx, bz, ground, y, lo, lo, true);
+        if gap.x < y {
+            open_floor = select(LOD_CAVE_OPEN_FLOOR, 0u, gap.z != 0);
+            over = u32(y - gap.x);
+            y = gap.x;
+            top = stone;
+            under = stone;
+            soil = 0u;
+        }
+    }
+    let o = (tile * LOD_SAMPLES + k) * LOD_WORDS;
+    outp[o] = (u32(y) & 65535u) | (u32(top) << 16u);
+    outp[o + 1u] = (u32(biome) & 65535u) | (u32(under) << 16u);
+    outp[o + 2u] = over;
+    outp[o + 3u] = (soil << LOD_SOIL_DEPTH_SHIFT) | open_floor;
+    if caves && s <= i32(LOD_CAVE_REACH) {
+        let scratch = lod_scratch(tile, k);
+        outp[scratch] = bitcast<u32>(y);
+        outp[scratch + 1u] = bitcast<u32>(ground);
+    }
+}
+
+@compute @workgroup_size(LOD_GROUP_SIDE, LOD_GROUP_SIDE)
+fn lod_openings(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x;
+    let j = id.y;
+    if i == 0u || j == 0u || i + 1u >= LOD_SIDE || j + 1u >= LOD_SIDE { return; }
+    let tile = id.z;
+    let job = tile * 4u;
+    let s = 1 << u32(jobs[job + 2u]);
+    if s > i32(LOD_CAVE_REACH) { return; }
+    let k = j * LOD_SIDE + i;
+    let o = (tile * LOD_SAMPLES + k) * LOD_WORDS;
+    let scratch = lod_scratch(tile, 0u);
+    let y = lod_height(scratch, k);
+    if outp[o + 2u] != 0u || (desc[D_HAS_SEA] != 0 && y <= desc[D_SEA]) { return; }
+    let low_x = min(lod_height(scratch, k - 1u), lod_height(scratch, k + 1u));
+    let low_z = min(lod_height(scratch, k - LOD_SIDE), lod_height(scratch, k + LOD_SIDE));
+    var lip = min(low_x, low_z);
+    if s == 1 {
+        // Follow the opening into adjacent roofed columns, where the nearest
+        // surface is the roof rather than the floor visible through the mouth.
+        let at = vec2<i32>(i32(i), i32(j));
+        let limit = vec2<i32>(i32(LOD_SIDE) - 1);
+        let lip_reach = 6;
+        for (var d = -lip_reach; d <= lip_reach; d += 1) {
+            let x = clamp(at.x + d, 0, limit.x);
+            let z = clamp(at.y + d, 0, limit.y);
+            lip = min(lip, min(lod_height(scratch, j * LOD_SIDE + u32(x)), lod_height(scratch, u32(z) * LOD_SIDE + i)));
+        }
+    }
+    let lo = max(y - i32(LOD_CAVE_REACH), lip);
+    if y - lo < 4 { return; }
+    let bx = jobs[job] + (i32(i) - i32(LOD_BORDER)) * s + s / 2;
+    let bz = jobs[job + 1u] + (i32(j) - i32(LOD_BORDER)) * s + s / 2;
+    let ground = bitcast<i32>(outp[lod_scratch(tile, k) + 1u]);
+    let depth = select(lo, y - 2 * i32(LOD_CAVE_REACH), s == 1);
+    let gap = lod_cave(bx, bz, ground, y - 1, lo, depth, false);
+    if gap.x < gap.y {
+        outp[o + 3u] |= u32(y - gap.x) | (u32(y - gap.y) << LOD_CAVE_ROOF_SHIFT)
+            | select(LOD_CAVE_OPEN_FLOOR, 0u, gap.z != 0);
     }
 }

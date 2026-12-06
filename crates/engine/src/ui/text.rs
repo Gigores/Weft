@@ -341,13 +341,20 @@ impl<'a> Ctx<'a> {
 fn subject_value(name: &str, cx: &Ctx) -> Option<f32> {
     let subject = cx.subject?;
     let c = crate::content::try_content()?;
-    let (comp, field) = match name.strip_prefix("value") {
-        Some("") => (subject.own?, None),
-        Some(f) => (subject.own?, Some(f.strip_prefix('.')?)),
-        None => match name.rsplit_once('.') {
-            Some((comp, field)) if c.components.id(comp).is_some() => (c.components.id(comp)?, Some(field)),
-            _ => (c.components.id(name)?, None),
-        },
+    let (comp, field) = if name == "value" {
+        (subject.own?, None)
+    } else if let Some(field) = name.strip_prefix("value.") {
+        (subject.own?, Some(field))
+    } else {
+        let id = |name: &str| {
+            c.components.id(name).or_else(|| {
+                let (namespace, path) = name.split_once('.')?;
+                c.components.id(&format!("{namespace}:{path}"))
+            })
+        };
+        name.rsplit_once('.')
+            .and_then(|(name, field)| id(name).map(|id| (id, Some(field))))
+            .or_else(|| id(name).map(|id| (id, None)))?
     };
     let schema = c.components.schemas.get(comp as usize)?;
     let bytes = crate::stack::value(subject.stack.data, comp).or_else(|| {
@@ -590,7 +597,8 @@ fn format_depth(template: &str, args: &[Arg], cx: &Ctx, out: &mut Vec<Span>, st:
             let size = parts
                 .next()
                 .and_then(|s| s.split_once('x'))
-                .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)));
+                .and_then(|(w, h)| Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?)))
+                .filter(|&(w, h)| w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0);
             if let Some((w, h)) = size.or_else(|| crate::assets::texture_size(name).map(|(w, h)| (w as f32, h as f32))) {
                 out.push(st.span(Piece::Image(image_id(name), w * FONT_PER_GUI, h * FONT_PER_GUI, [0.0, 0.0, 1.0, 1.0]), None));
             }
@@ -763,6 +771,12 @@ pub struct TextLayout {
     pub lines: u32,
     /// (link target, x0, y0, x1, y1) regions.
     pub links: Vec<(String, [f32; 4])>,
+}
+
+impl TextLayout {
+    pub fn fit(&self, width: f32, height: f32) -> f32 {
+        (width / self.width.max(1.0)).min(height / self.height.max(1.0))
+    }
 }
 
 const ICON: f32 = 16.0;

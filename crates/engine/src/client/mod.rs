@@ -15,9 +15,11 @@ pub mod particles;
 mod receive;
 pub mod sky;
 mod structure_effects;
+mod sun_shadow;
 pub mod terrain;
 pub mod terrain_gpu;
 pub mod textures;
+mod visual_clock;
 pub(crate) mod wake;
 pub mod weather;
 pub mod wires;
@@ -100,6 +102,7 @@ pub struct LocalPlayer {
 
 pub struct ClientEntity {
     pub kind: u32,
+    pub hidden_mode: bool,
     helm: Option<IVec3>,
     /// What it rides and in which seat: it is drawn there.
     pub vehicle: Option<(u64, u8)>,
@@ -348,6 +351,7 @@ impl ClientEntity {
     pub fn new(kind: u32, pos: DVec3, yaw: f32, pitch: f32) -> ClientEntity {
         ClientEntity {
             kind,
+            hidden_mode: false,
             helm: None,
             pos,
             target: pos,
@@ -537,6 +541,32 @@ pub struct ClientMenu {
     pub slots: Vec<ItemStack>,
     pub cursor: ItemStack,
     pub drag_targets: Vec<crate::net::DragSlot>,
+    confirmed_slots: Vec<ItemStack>,
+    confirmed_cursor: ItemStack,
+    confirmed_targets: Vec<crate::net::DragSlot>,
+    prediction_limits: Vec<u32>,
+    pending: std::collections::VecDeque<PendingMenuAction>,
+    click_sequence: u32,
+}
+
+struct PendingMenuAction {
+    sequence: u32,
+    action: MenuAction,
+}
+
+enum MenuAction {
+    Click { slot: u32, button: u8, shift: bool },
+    Drag { slots: Vec<u32>, button: u8 },
+}
+
+impl PendingMenuAction {
+    fn message(&self, window: u32) -> ToServer {
+        let sequence = self.sequence;
+        match &self.action {
+            MenuAction::Click { slot, button, shift } => ToServer::Click { window, sequence, slot: *slot, button: *button, shift: *shift },
+            MenuAction::Drag { slots, button } => ToServer::Drag { window, sequence, slots: slots.clone(), button: *button },
+        }
+    }
 }
 
 pub struct DragPreview {
@@ -545,6 +575,160 @@ pub struct DragPreview {
 }
 
 impl ClientMenu {
+    fn new(kind: u32, window: u32, owner: u64, block: u32, name: String, slots: Vec<ItemStack>, prediction_limits: Vec<u32>) -> Self {
+        Self {
+            kind,
+            window,
+            owner,
+            block,
+            name,
+            confirmed_slots: slots.clone(),
+            slots,
+            cursor: ItemStack::EMPTY,
+            drag_targets: Vec::new(),
+            confirmed_cursor: ItemStack::EMPTY,
+            confirmed_targets: Vec::new(),
+            prediction_limits,
+            pending: Default::default(),
+            click_sequence: 0,
+        }
+    }
+
+    fn replay_clicks(&mut self) {
+        let c = content();
+        self.slots.clone_from(&self.confirmed_slots);
+        self.cursor = self.confirmed_cursor;
+        self.drag_targets.clone_from(&self.confirmed_targets);
+        let def = &c.game.menus[self.kind as usize];
+        let grid = if def.on_change.is_none() && def.on_take.is_none() && def.on_tick.is_none() {
+            crate::server::menu::grid_of(c, self.kind)
+        } else {
+            None
+        };
+        let stack = |slots: &[ItemStack], i: u32| slots.get(i as usize).copied().unwrap_or_default();
+        for pending in &self.pending {
+            if c.item_fluid.contains_key(&self.cursor.item) {
+                break;
+            }
+            let (slot, button) = match &pending.action {
+                MenuAction::Click { slot, button, shift: false } if *button <= 1 || *button == crate::server::menu::PICK_SAME => {
+                    (*slot, *button)
+                }
+                MenuAction::Drag { slots, button } => {
+                    if slots
+                        .iter()
+                        .any(|&s| self.prediction_limits.get(s as usize).copied().unwrap_or(0) == 0)
+                    {
+                        break;
+                    }
+                    self.drag_targets = self.predicted_drag_targets(c);
+                    let preview = self.drag_preview(*button, slots);
+                    self.cursor = preview.cursor;
+                    for (slot, stack) in preview.slots {
+                        self.slots[slot as usize] = stack;
+                    }
+                    if let Some(grid) = &grid {
+                        self.slots[grid.out as usize] = crate::server::menu::craft_runs(c, grid, |i| stack(&self.slots, i))
+                            .map_or(ItemStack::EMPTY, |(r, ..)| r.result());
+                    }
+                    continue;
+                }
+                _ => break,
+            };
+            let at = slot as usize;
+            let limit = self.prediction_limits.get(at).copied().unwrap_or(0);
+            if button <= 1 && slot == u32::MAX {
+                if button == 0 || self.cursor.count <= 1 {
+                    self.cursor = ItemStack::EMPTY;
+                } else {
+                    self.cursor.count -= 1;
+                }
+                continue;
+            }
+            if let Some(grid) = grid.as_ref().filter(|g| g.out == slot && button <= 1) {
+                use crate::server::menu::{craft_runs, per_run};
+                let Some((recipe, cells, _)) = craft_runs(c, grid, |i| stack(&self.slots, i)) else { continue };
+                if !recipe.extras.pools.is_empty() {
+                    break;
+                }
+                let result = recipe.result();
+                let Some(cursor) = crate::stack::take_result(self.cursor, result, result.count, c.max_stack(&result)) else { continue };
+                let ingredients: Option<Vec<_>> = cells
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, k)| {
+                        k.map(|k| {
+                            let i = grid.first as usize + i;
+                            let (left, back) = crate::registry::use_ingredient(c, self.slots[i], recipe.uses[k], per_run(recipe, k), 1);
+                            if back.is_empty() {
+                                Some((i, left))
+                            } else if left.is_empty() && c.max_stack(&back) >= back.count {
+                                Some((i, back))
+                            } else {
+                                None
+                            }
+                        })
+                    })
+                    .collect();
+                let Some(ingredients) = ingredients else { break };
+                for (i, left) in ingredients {
+                    self.slots[i] = left;
+                }
+                self.cursor = cursor;
+                self.slots[at] = craft_runs(c, grid, |i| stack(&self.slots, i)).map_or(ItemStack::EMPTY, |(r, ..)| r.result());
+                continue;
+            }
+            if limit == 0 {
+                break;
+            }
+            let current = self.slots[at];
+            let change = if button == crate::server::menu::PICK_SAME {
+                let n = crate::stack::pick_same_count(self.cursor, current, c.max_stack(&current));
+                (n > 0).then(|| {
+                    (
+                        ItemStack { count: self.cursor.count + n, ..self.cursor },
+                        if n == current.count { ItemStack::EMPTY } else { ItemStack { count: current.count - n, ..current } },
+                    )
+                })
+            } else {
+                crate::stack::cursor_click(self.cursor, current, button, c.max_stack(&self.cursor).min(limit))
+            };
+            if let Some((cursor, stack)) = change {
+                self.cursor = cursor;
+                self.slots[at] = stack;
+                if let Some(grid) = grid
+                    .as_ref()
+                    .filter(|g| (g.first..g.first + g.len).contains(&slot))
+                {
+                    self.slots[grid.out as usize] =
+                        crate::server::menu::craft_runs(c, grid, |i| self.slots.get(i as usize).copied().unwrap_or_default())
+                            .map_or(ItemStack::EMPTY, |(r, ..)| r.result());
+                }
+            }
+        }
+        if self.cursor != self.confirmed_cursor || self.slots != self.confirmed_slots {
+            self.drag_targets = self.predicted_drag_targets(c);
+        } else {
+            self.drag_targets.clone_from(&self.confirmed_targets);
+        }
+    }
+
+    fn predicted_drag_targets(&self, c: &crate::content::Content) -> Vec<crate::net::DragSlot> {
+        self.slots
+            .iter()
+            .zip(&self.prediction_limits)
+            .enumerate()
+            .map(|(slot, (stack, &limit))| {
+                let room = if self.cursor.is_empty() || c.item_fluid.contains_key(&self.cursor.item) {
+                    0
+                } else {
+                    crate::stack::room_in(*stack, self.cursor, limit.min(c.max_stack(&self.cursor)))
+                };
+                crate::net::DragSlot { slot: slot as u32, room }
+            })
+            .collect()
+    }
+
     pub fn drag_preview(&self, button: u8, slots: &[u32]) -> DragPreview {
         let room = |slot: u32| {
             let i = slot as usize;
@@ -590,6 +774,13 @@ const FRAME_TARGET: f64 = 0.016;
 const MIN_BUDGET: f64 = 0.002;
 const MAX_BUDGET: f64 = 0.005;
 
+pub(crate) struct ClientBlock {
+    pub view: crate::net::BlockView,
+    pub shown: Vec<ItemStack>,
+    animation_target: f32,
+    animation_pose: Option<f32>,
+}
+
 pub struct Client {
     conn: ClientConn,
     skin: Option<crate::net::Skin>,
@@ -625,14 +816,19 @@ pub struct Client {
     drawn_frames: FxHashSet<u64>,
     landings: FxHashMap<u64, receive::Landing>,
     start: Instant,
-    /// Ticks counted since the server last said the time (`Scene` ticks).
+    /// Ticks counted since the server last said the time.
     since_time: f64,
+    visual_clock: visual_clock::VisualClock,
     /// Ticks a second the server runs at.
     tick_rate: f64,
     /// Particle kind per block state shown around the player (`ambient`), `u32::MAX` none.
     ambient_kinds: Option<Vec<(Vec<u32>, Option<u32>)>>,
     /// The frame's `Scene`, one buffer per frame in flight.
     scene_bufs: Vec<BufferId>,
+    sun_shadow: Option<sun_shadow::SunShadow>,
+    sun_draws: CommandList,
+    sun_far_draws: CommandList,
+    sun_far_views: [Vec<(BufferId, u32)>; 2],
     pub target: Option<Hit>,
     pub target_entity: Option<u64>,
     pub selected: usize,
@@ -676,8 +872,7 @@ pub struct Client {
     /// Brightness setting, 0 moody .. 1 bright.
     pub brightness: f32,
     pub entities: FxHashMap<u64, ClientEntity>,
-    /// Block entities that show items (`registry::SHOWN`): not drawn or hit, only lit by.
-    pub showing_blocks: FxHashMap<u64, ClientEntity>,
+    pub(crate) showing_blocks: FxHashMap<u64, ClientBlock>,
     pub inventory: Vec<ItemStack>,
     pub max_health: f32,
     pub mode: GameMode,
@@ -726,6 +921,9 @@ pub struct Client {
     pub held_name: (ItemStack, Instant),
     /// Names of the players online, for completion.
     pub players: Vec<String>,
+    pub player_list: Vec<crate::net::PlayerListEntry>,
+    pub server_commands: Vec<crate::commands::CommandDef>,
+    pub player_list_revision: u64,
     /// Lines this player sent, oldest first (chat history).
     pub sent: Vec<String>,
     /// Mouse button and slots of a drag in progress in a menu.
@@ -778,6 +976,8 @@ pub struct Client {
     dead_for: Option<f32>,
     pub components: FxHashMap<u32, Vec<u8>>,
     pub menu: Option<ClientMenu>,
+    pending_menu: u32,
+    next_menu_request: u32,
     pub events: Vec<ClientEvent>,
     /// Mod channel messages waiting for their client handler.
     pub packets: Vec<(u32, Vec<u8>)>,
@@ -796,6 +996,7 @@ pub struct Client {
     /// This frame's gizmo shapes, from `collect_gizmos`.
     pub gizmo_lines: Vec<gizmo::Line>,
     pub gizmo_fills: Vec<gizmo::Fill>,
+    pub gizmo_tint: Option<u32>,
     pub gizmo_labels: Vec<gizmo::Label>,
     /// The block being broken (frame, block as in `Hit`) and how far.
     pub breaking: Option<(u64, IVec3, f32)>,
@@ -864,7 +1065,7 @@ impl Client {
     /// Builds the gizmo lines and labels for this frame; labels behind opaque blocks are left out.
     pub fn collect_gizmos(&mut self) {
         let mut g = std::mem::take(&mut self.gizmos);
-        let (lines, fills, mut labels) = g.collect(self);
+        let (lines, fills, mut labels, tint) = g.collect(self);
         self.gizmos = g;
         let c = content();
         let eye = self.render_camera().pos;
@@ -879,6 +1080,7 @@ impl Client {
             len < 24.0 && (len < 0.2 || physics::raycast(c, &opaque, eye, d / len, len - 0.1, weft_abi::ray::BLOCKS).is_none())
         });
         (self.gizmo_lines, self.gizmo_fills, self.gizmo_labels) = (lines, fills, labels);
+        self.gizmo_tint = tint;
     }
 
     /// Shows a line in the chat as if the server had sent it.
@@ -1019,9 +1221,14 @@ impl Client {
             landings: FxHashMap::default(),
             start: Instant::now(),
             since_time: 0.0,
+            visual_clock: visual_clock::VisualClock::default(),
             tick_rate: crate::world::TPS as f64,
             ambient_kinds: None,
             scene_bufs: Vec::new(),
+            sun_shadow: None,
+            sun_draws: CommandList::default(),
+            sun_far_draws: CommandList::default(),
+            sun_far_views: Default::default(),
             target: None,
             target_entity: None,
             selected: 0,
@@ -1071,6 +1278,9 @@ impl Client {
             picking: Vec::new(),
             last_click: None,
             players: Vec::new(),
+            player_list: Vec::new(),
+            server_commands: Vec::new(),
+            player_list_revision: 0,
             sent: Vec::new(),
             held_name: (ItemStack::EMPTY, Instant::now()),
             mode: GameMode::SURVIVAL,
@@ -1113,6 +1323,8 @@ impl Client {
             dead_for: None,
             components: FxHashMap::default(),
             menu: None,
+            pending_menu: 0,
+            next_menu_request: 0,
             events: Vec::new(),
             packets: Vec::new(),
             entity_components: FxHashMap::default(),
@@ -1124,6 +1336,7 @@ impl Client {
             gizmos: Default::default(),
             gizmo_lines: Vec::new(),
             gizmo_fills: Vec::new(),
+            gizmo_tint: None,
             gizmo_labels: Vec::new(),
             breaking: None,
             breaking_part: Default::default(),
@@ -1133,6 +1346,25 @@ impl Client {
 
     pub fn send(&mut self, m: ToServer) {
         self.conn.send(m);
+    }
+
+    pub fn click_menu(&mut self, slot: u32, button: u8, shift: bool) {
+        self.menu_action(MenuAction::Click { slot, button, shift });
+    }
+
+    pub fn drag_menu(&mut self, slots: Vec<u32>, button: u8) {
+        self.menu_action(MenuAction::Drag { slots, button });
+    }
+
+    fn menu_action(&mut self, action: MenuAction) {
+        let Some(menu) = &mut self.menu else { return };
+        menu.click_sequence += 1;
+        let pending = PendingMenuAction { sequence: menu.click_sequence, action };
+        if menu.window != 0 {
+            self.conn.send(pending.message(menu.window));
+        }
+        menu.pending.push_back(pending);
+        menu.replay_clicks();
     }
 
     pub fn leave(&mut self) {
@@ -1255,8 +1487,8 @@ impl Client {
         self.drag = None;
         self.sweep.clear();
         self.picking.clear();
-        if self.menu.take().is_some() {
-            self.conn.send(ToServer::CloseMenu);
+        if let Some(menu) = self.menu.take().filter(|m| m.window != 0) {
+            self.conn.send(ToServer::CloseMenu(menu.window));
         }
     }
 
@@ -1271,6 +1503,7 @@ impl Client {
             | if m.has(crate::tag_bits::camera::NO_INTERACT) { k::HANDS } else { 0 };
         let input = &*input;
         let was_joined = self.joined;
+        self.visual_clock.advance(dt);
         self.take_messages(dt);
         // The frame that receives the welcome may include time spent loading.
         let dt = if !was_joined && self.joined { 0.0 } else { dt };
@@ -1655,10 +1888,10 @@ impl Client {
                     self.player.vel += push;
                 }
                 if flying {
-                    let seen = physics::ObservedCells { cells: air_if_missing, dry: &dry };
+                    let seen = physics::ObservedCells { cells: air_if_missing, dry: &dry, bodies: &bodies };
                     step_player(&mut self.player, input, &seen, gravity, &bodies);
                 } else {
-                    let seen = physics::ObservedCells { cells: block, dry: &dry };
+                    let seen = physics::ObservedCells { cells: block, dry: &dry, bodies: &bodies };
                     step_player(&mut self.player, input, &seen, gravity, &bodies);
                 }
                 let entities = &self.entities;
@@ -2084,6 +2317,20 @@ impl Client {
         Some(p)
     }
 
+    fn preview_crafting_menu(&mut self, block: u32) -> u32 {
+        if self.menu.is_some() || self.pending_menu != 0 {
+            return 0;
+        }
+        let c = content();
+        let Some(kind) = c.block_of(block).opens else { return 0 };
+        let Some((slots, limits)) = crate::server::menu::preview(c, kind, self.player_id, &self.inventory) else { return 0 };
+        self.next_menu_request = self.next_menu_request.wrapping_add(1).max(1);
+        self.pending_menu = self.next_menu_request;
+        self.menu = Some(ClientMenu::new(kind, 0, 0, block, String::new(), slots, limits));
+        self.events.push(ClientEvent::OpenMenu);
+        self.pending_menu
+    }
+
     fn use_held(&mut self, input: &Input, dt: f64, look: DVec3, send_look: &mut LookOnce) {
         if let Some((held, _)) = &mut self.using {
             *held += dt as f32 * self.tick_rate as f32;
@@ -2100,6 +2347,7 @@ impl Client {
                 let at = self.hit_point(&hit, hit.block);
                 let look = look.as_vec3().to_array();
                 let placed = self.predict_place(&hit, at, look, sneak);
+                let menu_request = if !sneak && placed.is_none() { self.preview_crafting_menu(hit.state) } else { 0 };
                 self.conn.send(ToServer::Use {
                     pos: hit.block,
                     part: hit.part().in_cell(hit.block - hit.origin),
@@ -2110,6 +2358,7 @@ impl Client {
                     by_face: self.by_face_placement,
                     frame: hit.frame,
                     placed,
+                    menu_request,
                 });
             } else {
                 self.conn.send(ToServer::UseItem);
@@ -2520,7 +2769,15 @@ impl Client {
     }
 
     fn overlays(&self, _textures: &GameTextures) -> Vec<sky::Overlay> {
-        if !self.camera_has(crate::tag_bits::camera::EFFECTS) || self.hide_gui { Vec::new() } else { self.environment.overlays.clone() }
+        if !self.camera_has(crate::tag_bits::camera::EFFECTS) {
+            return Vec::new();
+        }
+        self.environment
+            .overlays
+            .iter()
+            .filter(|o| !self.hide_gui || o.show_without_hud)
+            .cloned()
+            .collect()
     }
 
     /// Like vanilla's block display ticks: random blocks around the player that name a particle
@@ -2552,13 +2809,20 @@ impl Client {
             let state = self.world.block(p);
             let Some((own, drip)) = kinds.get(state as usize) else { continue };
             for &kind in own {
-                // Vanilla's: over a torch, and out from the wall where it leans.
-                let wall = c
-                    .held_by(state)
-                    .map(|f| f as usize)
-                    .filter(|f| f / 2 != 1)
-                    .map(|f| crate::world::DIRS[f].as_dvec3());
-                let pos = (p.as_dvec3() + wall.map_or(DVec3::new(0.5, 0.7, 0.5), |d| DVec3::new(0.5, 0.92, 0.5) - d * 0.27)).to_array();
+                let info = &c.states[state as usize];
+                let tip = info
+                    .boxes
+                    .iter()
+                    .find(|b| b.tilt.degrees != 0.0 && b.tilt.axis[1].abs() < 0.5)
+                    .and_then(|b| mesher::box_face(b, 3))
+                    .map(|(corners, _)| {
+                        corners
+                            .into_iter()
+                            .map(|p| DVec3::from_array(p.map(f64::from)))
+                            .sum::<DVec3>()
+                            * 0.25
+                    });
+                let pos = (p.as_dvec3() + tip.map_or(DVec3::new(0.5, 0.7, 0.5), |tip| tip + DVec3::Y * 0.03)).to_array();
                 bursts.push(weft_abi::ParticleBurst {
                     kind,
                     pos: pos.into(),
@@ -2674,13 +2938,17 @@ impl Client {
         self.effect_swirls(a.entity, pos, dims, a.dt);
         // Bubbles from the eyes under a liquid that has them.
         let eye = pos + DVec3::Y * dims.eye;
-        let bubble = self.visible_liquid(eye).and_then(|l| {
-            let state = c.liquids[l as usize].first_state;
-            let id = c.components.id(weft_abi::comp::BUBBLE)?;
-            c.game
-                .catalog
-                .find(ek::PARTICLE, c.components.text(crate::components::BLOCK, state, id)?)
-        });
+        let bubble = k
+            .is(crate::tag_bits::entity::BREATH_BUBBLES)
+            .then(|| self.visible_liquid(eye))
+            .flatten()
+            .and_then(|l| {
+                let state = c.liquids[l as usize].first_state;
+                let id = c.components.id(weft_abi::comp::BUBBLE)?;
+                c.game
+                    .catalog
+                    .find(ek::PARTICLE, c.components.text(crate::components::BLOCK, state, id)?)
+            });
         if let Some(kind) = bubble.filter(|_| self.chance() < a.dt * 1.5) {
             self.particles.spawn(
                 &weft_abi::ParticleBurst {
@@ -2725,7 +2993,54 @@ impl Client {
                     crate::conditions::on_client(Some(self), id, &crate::conditions::Ask { pos: self.player.pos, ..Default::default() })
                 })
                 .collect(),
+            rain: self.look.falls,
+            biome_dist: self.biome_distances(cam.pos),
         }
+    }
+
+    fn biome_distances(&self, pos: DVec3) -> Vec<(u32, f32)> {
+        type Cache = Option<(IVec3, std::time::Instant, Vec<(u32, f32)>)>;
+        thread_local!(static CACHE: std::cell::RefCell<Cache> = const { std::cell::RefCell::new(None) });
+        let at = pos.floor().as_ivec3();
+        CACHE.with_borrow_mut(|cache| {
+            if let Some((block, when, found)) = cache
+                && *block == at
+                && when.elapsed() < std::time::Duration::from_secs(2)
+            {
+                return found.clone();
+            }
+            let found = self.sample_biomes(at);
+            *cache = Some((at, std::time::Instant::now(), found.clone()));
+            found
+        })
+    }
+
+    fn sample_biomes(&self, at: IVec3) -> Vec<(u32, f32)> {
+        const BIOME_SAMPLE_GAP: f32 = 4.0;
+        let reach = (content().game.music.iter())
+            .filter(|m| m.ambient > 0.0 && !m.biomes.is_empty())
+            .map(|m| m.biome_fade)
+            .fold(0.0, f32::max);
+        let mut found: Vec<(u32, f32)> = Vec::new();
+        let mut note = |biome: Option<u16>, distance: f32| {
+            let Some(biome) = biome.map(u32::from) else { return };
+            match found.iter_mut().find(|f| f.0 == biome) {
+                Some(f) => f.1 = f.1.min(distance),
+                None => found.push((biome, distance)),
+            }
+        };
+        note(self.world.biome_at(at), 0.0);
+        let mut ring = BIOME_SAMPLE_GAP;
+        while ring <= reach {
+            let n = ((std::f32::consts::TAU * ring / BIOME_SAMPLE_GAP).ceil() as usize).max(8);
+            for k in 0..n {
+                let angle = k as f32 / n as f32 * std::f32::consts::TAU;
+                let offset = IVec3::new((angle.cos() * ring).round() as i32, 0, (angle.sin() * ring).round() as i32);
+                note(self.world.biome_at(at + offset), ring);
+            }
+            ring += BIOME_SAMPLE_GAP;
+        }
+        found
     }
 
     pub(crate) fn play_audio(
@@ -2814,6 +3129,17 @@ impl Client {
                 self.environment.remote.insert(id, layers);
             }
         }
+        if let Some(block) = self.showing_blocks.get_mut(&id) {
+            if comp == shown {
+                block.shown = Vec::<ItemStack>::from_bytes(bytes).unwrap_or_default();
+            } else if Some(comp) == c.components.id(weft_abi::comp::block::ANIMATION_PROGRESS) {
+                block.animation_target = f32::from_bytes(bytes)
+                    .filter(|v| v.is_finite())
+                    .unwrap_or_default()
+                    .clamp(0.0, 1.0);
+            }
+            return;
+        }
         let now = self.ticks();
         let arriving = self.arriving_tick();
         let hp = (comp == health)
@@ -2826,10 +3152,7 @@ impl Client {
             self.entity_render.changed_items.insert(id);
         }
         let mine = id == self.player_id;
-        let other = self
-            .entities
-            .get_mut(&id)
-            .or(self.showing_blocks.get_mut(&id));
+        let other = self.entities.get_mut(&id);
         let Some(e) = (if mine { Some(&mut self.me) } else { other }) else { return };
         if let Some(hp) = &hp {
             // Lower health out of a lower maximum, or on joining, isn't a hit.
@@ -2944,10 +3267,7 @@ impl Client {
         let (now, light) = (self.ticks(), c.ids.light.unwrap_or(u32::MAX));
         let mut sources = Vec::new();
         let mine = (!self.mode.has(crate::tag_bits::game_mode::HIDDEN) && !self.dead).then_some((&self.player_id, &self.me));
-        let all = mine
-            .into_iter()
-            .chain(self.entities.iter())
-            .chain(&self.showing_blocks);
+        let all = mine.into_iter().chain(self.entities.iter());
         let hidden = |e: &ClientEntity| {
             e.effects.iter().any(|f| {
                 f.until > now
@@ -2962,6 +3282,23 @@ impl Client {
                 .map(Vec::as_slice);
             let pos = if *id == self.player_id { self.player.pos } else { e.pos };
             sources.push(glow::entity_glow(c, e, now, pos, e.body_yaw, stored));
+        }
+        for (&id, block) in &self.showing_blocks {
+            let own = self
+                .entity_components
+                .get(&(id, light))
+                .and_then(|b| b.as_slice().try_into().ok())
+                .unwrap_or([0; 3]);
+            let color = block
+                .shown
+                .iter()
+                .map(|s| c.stack_light(s))
+                .fold(own, glow::brightest);
+            sources.push((
+                self.frame_place(block.view.frame)
+                    .to_world(block.view.local),
+                color,
+            ));
         }
         let eye = self.player.pos;
         self.world.set_glow(c, eye, sources);
@@ -2990,6 +3327,10 @@ impl Client {
 
     /// The block looked at: the world's or a structure's, whichever the ray enters first.
     fn raycast(&self, eye: DVec3, look: DVec3, reach: f64) -> Option<Hit> {
+        self.raycast_blocks(eye, look, reach, weft_abi::ray::BLOCKS)
+    }
+
+    fn raycast_blocks(&self, eye: DVec3, look: DVec3, reach: f64, flags: u32) -> Option<Hit> {
         let world = &self.world;
         let now = self.body_tick(self.body_clock - STEP + self.accum);
         let structures: Vec<(u64, physics::Transform, &dyn physics::Blocks)> = self
@@ -3001,7 +3342,34 @@ impl Client {
                     .map(|s| (id, e.place_at(now), s as &dyn physics::Blocks))
             })
             .collect();
-        physics::pick(content(), &world::SeenCells { world, air_if_missing: false }, &structures, eye, look, reach, weft_abi::ray::BLOCKS)
+        physics::pick(content(), &world::SeenCells { world, air_if_missing: false }, &structures, eye, look, reach, flags)
+    }
+
+    pub fn player_tag_anchor(&self, id: u64) -> Option<DVec3> {
+        let e = self.entities.get(&id)?;
+        let c = content();
+        if e.hidden_mode
+            || e.dying.is_some()
+            || e.effects.iter().any(|f| {
+                f.until > self.ticks()
+                    && c.game
+                        .entity_effects
+                        .get(f.id as usize)
+                        .is_some_and(|d| d.hides)
+            })
+        {
+            return None;
+        }
+        Some(e.pos + DVec3::Y * (e.dims().height + 0.28))
+    }
+
+    pub fn player_tag_visible(&self, eye: DVec3, pos: DVec3) -> bool {
+        let delta = pos - eye;
+        let distance = delta.length();
+        distance > 0.1
+            && self
+                .raycast_blocks(eye, delta / distance, distance, weft_abi::ray::BLOCKS | weft_abi::ray::SOLID)
+                .is_none()
     }
 
     /// Server tick (fractional) bodies are shown at when the client clock reads `clock`.
@@ -3152,6 +3520,16 @@ impl Client {
         for b in self.scene_bufs.drain(..) {
             gpu.destroy_buffer(b);
         }
+        for (buffer, _) in self
+            .sun_far_views
+            .iter_mut()
+            .flat_map(|buffers| buffers.drain(..))
+        {
+            gpu.destroy_buffer(buffer);
+        }
+        if let Some(shadow) = self.sun_shadow.take() {
+            shadow.destroy(gpu);
+        }
         self.render.destroy(gpu);
         self.entity_render.destroy(gpu);
         self.particles.destroy(gpu);
@@ -3164,7 +3542,7 @@ impl Client {
 
     /// Simulation daylight used by conditions and prediction, independent of perception overrides.
     pub fn daylight(&self) -> f32 {
-        content().dims[self.world.dim as usize].daylight(self.world.time) * (1.0 - self.look.darkness)
+        content().dims[self.world.dim as usize].daylight_at(self.smooth_time()) * (1.0 - self.look.darkness)
     }
 
     /// Blend the weather at the camera and play its ambient sound.
@@ -3208,8 +3586,7 @@ impl Client {
 
     /// Game ticks now, with the fraction of the current one.
     fn smooth_time(&self) -> f64 {
-        let fraction = if self.since_time < crate::world::TPS as f64 { self.accum.clamp(0.0, STEP) * self.tick_rate } else { 0.0 };
-        self.world.time as f64 + self.since_time + fraction
+        self.visual_clock.time
     }
 
     /// The frame as every world pass sees it (`gpu_layout::Scene`).
@@ -3240,7 +3617,7 @@ impl Client {
             fog_color: self.fog_color(),
             params: [fog_start, fog_end, environment.daylight, crate::shaders::time()],
             light: [environment.ambient, self.brightness, ticks, environment.night_vision],
-            environment: [environment.sunlight, environment.cloud_fog_start, environment.cloud_fog_end, self.environment.rain_mist],
+            environment: [environment.sunlight, environment.cloud_fog_start, environment.cloud_fog_end, 0.0],
             sun: self.sun(),
             cloud: Default::default(),
             atmosphere_extent: [0; 4],
@@ -3250,19 +3627,25 @@ impl Client {
             rain_cover: [0.0; 4],
             lightning_start,
             lightning_end,
+            sun_view: [[0.0; 4]; 4],
+            sun_far_view: [[0.0; 4]; 4],
+            sun_grid: [0.0; 4],
+            sun_far_other_view: [[0.0; 4]; 4],
+            sun_far_blend: [0.0; 4],
         }
     }
 
-    /// Toward the sun: it rises in +x, is highest at noon and leans a little south so that
-    /// shadows are never straight down.
+    /// Toward the glowing body that lights the sky, including its configured orbit.
     fn sun(&self) -> [f32; 4] {
-        let d = &content().dims[self.world.dim as usize];
-        if !d.sky_light {
-            return [0.0, 1.0, 0.0, 0.0];
+        let time = self.smooth_time();
+        if let Some((direction, opacity)) = sky::sun_vector(self.world.dim as usize, time, &self.environment.sky) {
+            let values = &self.environment.values;
+            return direction
+                .extend(direction.y.max(0.0) * values.sunlight * values.sky_opacity * opacity)
+                .to_array();
         }
-        let a = d.day_turn(self.world.time as f64) * std::f64::consts::TAU;
-        let v = Vec3::new(a.cos() as f32, a.sin() as f32, 0.35).normalize();
-        [v.x, v.y, v.z, v.y.max(0.0) * self.environment.values.sunlight]
+        let a = content().dims[self.world.dim as usize].day_turn(time) * std::f64::consts::TAU;
+        [a.cos() as f32, a.sin() as f32, 0.0, 0.0]
     }
 
     /// `list` goes in the world's pass, `early` before it.
@@ -3277,6 +3660,7 @@ impl Client {
         early: &mut CommandList,
         frame: &FrameInfo,
         textures: &GameTextures,
+        signs: &[crate::gpu_layout::GpuBox],
         animate_lod: bool,
     ) -> bool {
         self.entity_render.local = self.player_id;
@@ -3305,6 +3689,66 @@ impl Client {
             );
         }
         let mut scene = self.scene(&cam, frame);
+        let cached = self.render.cache_sun;
+        if self
+            .sun_shadow
+            .as_ref()
+            .is_some_and(|shadow| shadow.cached != cached)
+        {
+            self.sun_shadow.take().unwrap().destroy(gpu);
+        }
+        let mut far_blend = 0.0;
+        let views = (self.has_world()
+            && self.render.casts_sun_shadows()
+            && (self.render.uses_sun_depth || self.entity_render.uses_sun_depth)
+            && content()
+                .game
+                .catalog
+                .ids(ek::CONFIG)
+                .get("core:sun_shadows")
+                .is_some_and(|&id| crate::config::get(id) != 0.0))
+        .then(|| sun_shadow::SunView::direction(scene.sun))
+        .flatten()
+        .map(|direction| {
+            let mut far_directions = [direction; 2];
+            if cached {
+                let step = sun_shadow::FAR_SUN_TICKS;
+                let interval = self.smooth_time() / step;
+                let start = interval.floor();
+                let key_directions = [start * step, (start + 1.0) * step].map(|time| {
+                    sky::sun_vector(self.world.dim as usize, time, &self.environment.sky)
+                        .map(|(toward, _)| toward)
+                        .filter(|&toward| toward.y > 0.0 && toward.dot(direction) > 0.999)
+                        .unwrap_or(direction)
+                });
+                // The shared endpoint stays in the same slot when advancing an interval.
+                let flip = start as u64 & 1 != 0;
+                far_directions = if flip { [key_directions[1], key_directions[0]] } else { key_directions };
+                far_blend = if flip { 1.0 - interval.fract() } else { interval.fract() };
+            }
+            self.sun_shadow
+                .get_or_insert_with(|| sun_shadow::SunShadow::new(gpu, cached))
+                .views(cam.pos, scene.sun, direction, far_directions)
+        });
+        let sun = views.map(|(near, _)| near);
+        let far_sun = views.and_then(|(_, far)| far);
+        let depth = sun.map(|view| {
+            scene.sun_view = view.matrix.to_cols_array_2d();
+            scene.sun_grid = view.grid;
+            if let Some([a, b]) = far_sun {
+                scene.sun_far_view = a.matrix.to_cols_array_2d();
+                if a.direction != b.direction {
+                    scene.sun_far_other_view = b.matrix.to_cols_array_2d();
+                    scene.sun_far_blend[0] = far_blend as f32;
+                }
+            }
+            self.sun_shadow.as_ref().unwrap().depth
+        });
+        let near_reuse = sun.is_some_and(|view| cached && self.render.sun_cacheable(view.range))
+            && self.entities.is_empty()
+            && (self.dead || self.mode.has(crate::tag_bits::game_mode::NO_INTERACT));
+        let near_update =
+            sun.filter(|&view| !near_reuse || !self.render.sun_cache_valid(0) || self.sun_shadow.as_ref().unwrap().needs_map(view, 0));
         while self.scene_bufs.len() < gpu.frames_in_flight() {
             self.scene_bufs.push(gpu.create_buffer(
                 size_of::<Scene>() as u64,
@@ -3335,7 +3779,40 @@ impl Client {
             })
             .collect();
         self.render
-            .draw(gpu, list, early, frame, &cam, scene_buf, &frames, &lights, &dry);
+            .draw(gpu, list, early, frame, &cam, scene_buf, &self.lod, &frames, &lights, &dry, depth);
+        self.sun_draws.clear();
+        if let Some(view) = near_update {
+            self.render
+                .draw_sun(gpu, &mut self.sun_draws, frame.slot, cam.pos, view, &frames, None);
+        }
+        if let Some(views) = far_sun {
+            let shadows = self.sun_shadow.as_mut().unwrap();
+            for (slot, view) in views.into_iter().enumerate() {
+                if slot == 1 && views[0].direction == view.direction {
+                    continue;
+                }
+                let map = slot + 1;
+                let reusable = self.render.sun_cacheable(view.range);
+                if reusable && self.render.sun_cache_valid(map) && !shadows.needs_map(view, map) {
+                    continue;
+                }
+                let far_scene = crate::gpu_layout::frame_buffer(
+                    gpu,
+                    &mut self.sun_far_views[slot],
+                    frame.slot,
+                    1,
+                    size_of::<Scene>() as u64,
+                    weft_render::usage::STORAGE,
+                    "far sun view",
+                );
+                let caster = Scene { sun_view: view.matrix.to_cols_array_2d(), ..scene };
+                gpu.mapped(far_scene)[..size_of::<Scene>()].copy_from_slice(bytemuck::bytes_of(&caster));
+                self.sun_far_draws.clear();
+                self.render
+                    .draw_sun(gpu, &mut self.sun_far_draws, frame.slot, cam.pos, view, &[], Some((map, far_scene)));
+                shadows.record(gpu, early, &mut self.sun_far_draws, view, map, reusable);
+            }
+        }
         let lit: Vec<u32> = frames
             .iter()
             .map(|(id, _)| {
@@ -3407,7 +3884,9 @@ impl Client {
             bob: self.hand_bob(),
             body: self.first_person_model,
         });
-        let me = (alive && (self.camera_has(crate::tag_bits::camera::BODY) || hand.is_some())).then_some(&self.me);
+        let has_body = self.camera_has(crate::tag_bits::camera::BODY);
+        let own_shadow = alive && sun.is_some() && self.camera_has(crate::tag_bits::camera::HAND);
+        let me = (alive && (has_body || hand.is_some() || own_shadow)).then_some(&self.me);
         let world = &self.world;
         let light = |p: IVec3| world.light_shown(p);
         let mut hand_late = std::mem::take(&mut self.hand_late);
@@ -3421,6 +3900,11 @@ impl Client {
             self.breaking
                 .map(|(f, pos, progress)| entity_render::Crack { pos, progress, place: self.frame_place(f), part: self.breaking_part }),
         );
+        let body_tick = self.anim_tick();
+        let target = self
+            .target
+            .filter(|_| !self.hide_gui)
+            .map(|h| (h, self.frame_place(h.frame)));
         self.entity_render.draw(
             gpu,
             list,
@@ -3428,6 +3912,8 @@ impl Client {
             &cam,
             self.ticks(),
             &self.entities,
+            &mut self.showing_blocks,
+            body_tick,
             me,
             hand,
             textures,
@@ -3435,17 +3921,25 @@ impl Client {
             &|p: IVec3| self.world.biome_at(p),
             &scene,
             scene_buf,
-            self.target
-                .filter(|_| !self.hide_gui)
-                .map(|h| (h, self.frame_place(h.frame))),
+            target,
             self.placement_preview
                 .filter(|(frame, _, _)| self.target.is_some_and(|hit| hit.frame == *frame))
                 .map(|(_, p, part)| (p, part)),
             &cracks,
             &self.gizmo_lines,
             &self.gizmo_fills,
+            signs,
             &mut hand_late,
+            sun.zip(depth)
+                .map(|(view, depth)| (view, depth, &mut self.sun_draws)),
+            own_shadow && !has_body,
         );
+        if let Some(view) = near_update {
+            self.sun_shadow
+                .as_mut()
+                .unwrap()
+                .record(gpu, early, &mut self.sun_draws, view, 0, near_reuse);
+        }
         self.particles.draw(list, &mut late, scene_buf);
         self.weather_render
             .draw(gpu, &mut late, frame, &cam, scene_buf, &self.world, weather, weather_ticks, self.frame_dt);
@@ -3610,6 +4104,7 @@ fn step_player(p: &mut LocalPlayer, input: &Input, block: &impl physics::Cells, 
         careful: sneak,
         sprint: swimming,
         swim_look: swimming.then(|| (p.pitch as f64).sin()),
+        swim_velocity: None,
     };
     let frame = physics::Frame { half_width: hw, height, gravity: g, moves: p.moves };
     let w = physics::walk(c, block, bodies, 0, &mut p.pos, &mut p.vel, p.on_ground, &ctl, &frame);

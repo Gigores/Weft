@@ -11,11 +11,13 @@ mod commands;
 mod doors;
 mod effects;
 mod items;
+mod leaf_decay;
 mod mobs;
 mod music_player;
 mod player;
 mod recipes;
 mod redstone;
+mod signs;
 mod sounds;
 mod storage;
 mod target_info;
@@ -46,6 +48,12 @@ fn init(r: &mut Registry) {
         r.creative_tab(tab, icon);
     }
     blocks::register(r);
+    {
+        use base_api::resources::*;
+        use weft_sdk::resource::{LIQUID_CONDUIT, LITRE, register};
+        register(r, &WATER, &LIQUID_CONDUIT, &WATER_TANK, LITRE);
+        register(r, &LAVA, &LIQUID_CONDUIT, &LAVA_TANK, LITRE);
+    }
     commands::register(r);
     items::register(r);
     player::register(r);
@@ -65,6 +73,7 @@ fn init(r: &mut Registry) {
     music_player::register(r);
     woodcutter::register(r);
     storage::register(r);
+    signs::register(r);
     target_info::register(r);
     // Its terrain is described in `worldgen`.
     r.dimension(&OVERWORLD)

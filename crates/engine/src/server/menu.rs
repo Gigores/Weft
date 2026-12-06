@@ -9,7 +9,7 @@ use super::dim::Dim;
 use super::holder::{self, At, Inv};
 use crate::content::Content;
 use crate::host;
-use crate::net::ToClient;
+use crate::net::DragSlot;
 use crate::registry::{GroupDef, Use};
 use crate::stack::TransferTarget;
 
@@ -50,6 +50,8 @@ pub struct OpenMenu {
     pub cursor: ItemStack,
     pub sent_slots: Vec<ItemStack>,
     pub sent_cursor: ItemStack,
+    pub click_sequence: u32,
+    pub sent_sequence: u32,
     /// The owner's menu-synced components went out once.
     pub comps_sent: bool,
 }
@@ -89,16 +91,66 @@ impl MenuCall {
 }
 
 impl OpenMenu {
+    pub fn prediction_limits(&self, player: u64) -> Vec<u32> {
+        prediction_limits(&self.slots, player)
+    }
+
     /// The entity it opened on (holding the stack it opened on), 0 for none.
     pub fn owner(&self) -> u64 {
         match self.on.map(|inv| inv.at) {
-            Some(At::Entity(id) | At::Stack { entity: id, .. }) => id,
+            Some(At::Entity(id) | At::Block(id) | At::Stack { entity: id, .. }) => id,
             None => 0,
         }
     }
 }
 
+fn prediction_limits(slots: &[SlotRef], player: u64) -> Vec<u32> {
+    let mut counts = rustc_hash::FxHashMap::default();
+    for slot in slots {
+        *counts
+            .entry((slot.owner.backing(player), slot.index))
+            .or_insert(0) += 1;
+    }
+    slots
+        .iter()
+        .map(|slot| {
+            if slot.flags & (sf::LOCKED | sf::INPUT | sf::OUTPUT | sf::TRASH | sf::LIQUID | sf::OFF_HAND) != 0
+                || matches!(slot.owner, Owner::On(Inv { at: At::Stack { .. }, .. }))
+                || counts[&(slot.owner.backing(player), slot.index)] != 1
+            {
+                return 0;
+            }
+            slot.group.prediction_limit()
+        })
+        .collect()
+}
+
+pub(crate) fn preview(c: &'static Content, kind: u32, player: u64, inventory: &[ItemStack]) -> Option<(Vec<ItemStack>, Vec<u32>)> {
+    grid_of(c, kind)?;
+    let bindings = slot_bindings(c, kind, None, player, 0, inventory.len() as u32, None);
+    if bindings
+        .iter()
+        .any(|slot| matches!(slot.owner, Owner::On(_)))
+    {
+        return None;
+    }
+    let slots = bindings
+        .iter()
+        .map(|slot| match slot.owner {
+            Owner::Player => inventory
+                .get(slot.index as usize)
+                .copied()
+                .unwrap_or_default(),
+            _ => ItemStack::EMPTY,
+        })
+        .collect();
+    Some((slots, prediction_limits(&bindings, player)))
+}
+
 fn get(m: &OpenMenu, dim: &Dim, player: u64, slot: u32) -> ItemStack {
+    if slot == abi::MENU_CURSOR {
+        return m.cursor;
+    }
     let Some(r) = m.slots.get(slot as usize) else { return ItemStack::EMPTY };
     let c = crate::content::content();
     match r.owner {
@@ -110,8 +162,13 @@ fn get(m: &OpenMenu, dim: &Dim, player: u64, slot: u32) -> ItemStack {
 }
 
 fn set(m: &mut OpenMenu, dim: &mut Dim, player: u64, slot: u32, stack: ItemStack) {
-    let Some(r) = m.slots.get(slot as usize).copied() else { return };
     let stack = if stack.count == 0 { ItemStack::EMPTY } else { stack };
+    if slot == abi::MENU_CURSOR {
+        let c = crate::content::content();
+        m.cursor = if stack.is_empty() { ItemStack::EMPTY } else { ItemStack { count: stack.count.min(c.max_stack(&stack)), ..stack } };
+        return;
+    }
+    let Some(r) = m.slots.get(slot as usize).copied() else { return };
     match r.owner {
         Owner::Temp => {
             if let Some(s) = m.temp.get_mut(r.index as usize) {
@@ -174,16 +231,11 @@ fn call_times(
     let owner = match m.on {
         None => abi::Holder::NONE,
         Some(Inv { at: At::Entity(id), storage }) => abi::Holder { storage, ..abi::Holder::entity(id) },
+        Some(Inv { at: At::Block(id), storage }) => abi::Holder { storage, ..abi::Holder::block_id(id) },
         Some(Inv { at: At::Stack { entity, slot }, storage }) => abi::Holder { storage, ..abi::Holder::held(entity, slot) },
     };
     let mut call = MenuCall { menu: m as *mut OpenMenu, dim: dim as *mut Dim, player };
-    let frame = match m.on {
-        Some(Inv { at: At::Entity(id), .. }) => dim
-            .entities
-            .get(id)
-            .map_or(0, |entity| entity.block_frame()),
-        _ => 0,
-    };
+    let frame = dim.entities.owner_frame(m.owner());
     let mut ctx = abi::WorldCtx { region: (dim as *mut Dim).cast(), frame };
     let mut args = abi::MenuArgs { world: &mut ctx, menu: &mut call as *mut MenuCall as *mut abi::MenuCtx, player, owner, slot, times };
     host::invoke(by, cb, &mut args);
@@ -191,14 +243,25 @@ fn call_times(
 
 /// Resolves each group against the inventories shown in this menu.
 fn slots(dim: &Dim, c: &'static Content, kind: u32, on: Option<Inv>, player: u64) -> Vec<SlotRef> {
+    let holder_len = on.map_or(0, |inv| holder::len(dim, c, inv));
+    let player_len = holder::len(dim, c, Inv::own(At::Entity(player)));
+    slot_bindings(c, kind, on, player, holder_len, player_len, worn_on(dim, c, on))
+}
+
+fn slot_bindings(
+    c: &'static Content,
+    kind: u32,
+    on: Option<Inv>,
+    player: u64,
+    holder_len: u32,
+    player_len: u32,
+    worn: Option<u32>,
+) -> Vec<SlotRef> {
     use abi::slot_owner as so;
     let def = &c.game.menus[kind as usize];
     let layout = &c.game.player_layout;
     let mut out = Vec::new();
     let holder = Owner::On(on.unwrap_or(Inv::own(At::Entity(0))));
-    let holder_len = on.map_or(0, |inv| holder::len(dim, c, inv));
-    let player_len = holder::len(dim, c, Inv::own(At::Entity(player)));
-    let worn = worn_on(dim, c, on);
     let mut add = |g: &'static GroupDef| {
         let (owner, first) = match (g.owner, worn) {
             _ if g.flags & sf::TRASH != 0 => (Owner::Trash, 0),
@@ -257,6 +320,8 @@ pub fn open(dim: &mut Dim, c: &'static Content, player: u64, kind: u32, on: Opti
         cursor: ItemStack::EMPTY,
         sent_slots: Vec::new(),
         sent_cursor: ItemStack::EMPTY,
+        click_sequence: 0,
+        sent_sequence: 0,
         comps_sent: false,
     };
     changed(&mut m, dim, c, player, 0);
@@ -267,17 +332,23 @@ pub fn open(dim: &mut Dim, c: &'static Content, player: u64, kind: u32, on: Opti
 /// inventories have no place to walk away from.
 pub fn out_of_reach(m: &OpenMenu, dim: &Dim, player: u64) -> bool {
     let Some(on) = m.on else { return false };
-    let Some(owner) = dim.entities.get(m.owner()).filter(|o| !o.removed) else { return true };
+    if !dim.entities.contains_owner(m.owner()) {
+        return true;
+    }
     if let At::Stack { entity, slot } = on.at {
         let now = holder::get(dim, crate::content::content(), Inv::own(At::Entity(entity)), slot);
         return now.item != m.held_item || now.is_empty();
     }
-    if owner.anchor.is_none() || !m.on_block {
-        return false;
+    if let At::Block(id) = on.at
+        && m.on_block
+    {
+        return dim.block_position(id).is_none_or(|pos| {
+            dim.entities
+                .get(player)
+                .is_none_or(|p| p.pos.distance_squared(pos) > 8.5 * 8.5)
+        });
     }
-    dim.entities
-        .get(player)
-        .is_none_or(|p| (p.pos - owner.pos).length_squared() > 8.5 * 8.5)
+    false
 }
 
 pub fn tick(m: &mut OpenMenu, dim: &mut Dim, c: &Content, player: u64) {
@@ -312,14 +383,7 @@ pub fn close(m: OpenMenu, dim: &mut Dim, c: &'static Content, player: u64) {
 }
 
 fn fits(c: &Content, s: &SlotRef, item: u32) -> bool {
-    if s.flags & sf::LOCKED != 0 || (s.flags & sf::OFF_HAND != 0 && !crate::content::fits_one_hand(c, item)) {
-        return false;
-    }
-    // A stack holding items doesn't go into another one.
-    if matches!(s.owner, Owner::On(Inv { at: At::Stack { .. }, .. })) && holder::item_slots(c, item) > 0 {
-        return false;
-    }
-    s.group.accepts(item, c.item_fluid.contains_key(&item))
+    holder::fits(c, s.flags, matches!(s.owner, Owner::On(Inv { at: At::Stack { .. }, .. })), Some(s.group), item)
 }
 
 /// Most of `stack` slot `s` holds.
@@ -329,7 +393,96 @@ fn cap(c: &Content, s: &SlotRef, stack: &ItemStack) -> u32 {
 
 /// Whether a player may take items out of `s` by hand.
 fn takeable(s: &SlotRef) -> bool {
-    s.flags & (sf::INPUT | sf::LOCKED | sf::LIQUID) == 0
+    holder::takeable(s.flags)
+}
+
+fn live_slot(m: &OpenMenu, dim: &Dim, c: &Content, player: u64, slot: &SlotRef) -> bool {
+    let len = match slot.owner {
+        Owner::Temp => m.temp.len() as u32,
+        Owner::Player => holder::len(dim, c, Inv::own(At::Entity(player))),
+        Owner::On(inv) => holder::len(dim, c, inv),
+        Owner::Trash => 0,
+    };
+    slot.index < len
+}
+
+pub fn move_items(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, moves: &[abi::ItemMove<u32>]) -> bool {
+    let crafting_result = grid_of(c, m.kind).map(|g| g.out);
+    let mut aliases = rustc_hash::FxHashMap::default();
+    let mut outputs = Vec::new();
+    for &abi::ItemMove { from, to, count } in moves {
+        for (index, taking) in [(from, true), (to, false)] {
+            if index == abi::MENU_CURSOR {
+                continue;
+            }
+            let Some(slot) = m.slots.get(index as usize) else { return false };
+            if count == 0 || from == to {
+                continue;
+            }
+            let permitted =
+                if taking { takeable(slot) && crafting_result != Some(index) } else { slot.flags & (sf::OUTPUT | sf::LIQUID) == 0 };
+            if !permitted
+                || !live_slot(m, dim, c, player, slot)
+                || aliases
+                    .insert((slot.owner.backing(player), slot.index), index)
+                    .is_some_and(|prior| prior != index)
+            {
+                return false;
+            }
+            if taking && slot.flags & sf::OUTPUT != 0 && !outputs.contains(&index) {
+                outputs.push(index);
+            }
+        }
+    }
+    if aliases.keys().any(|&(owner, _)| match owner {
+        Owner::On(inv) => inv
+            .carrier()
+            .is_some_and(|(parent, slot)| aliases.contains_key(&(Owner::On(parent).backing(player), slot))),
+        _ => false,
+    }) {
+        return false;
+    }
+    let Some(changes) = crate::stack::plan_moves(
+        moves,
+        |i| get(m, dim, player, i),
+        |i, stack| {
+            if i == abi::MENU_CURSOR {
+                return c.max_stack(&stack);
+            }
+            let slot = &m.slots[i as usize];
+            if fits(c, slot, stack.item) { cap(c, slot, &stack) } else { 0 }
+        },
+    ) else {
+        return false;
+    };
+    apply_slot_changes(m, dim, c, player, changes, outputs);
+    true
+}
+
+fn apply_slot_changes(
+    m: &mut OpenMenu,
+    dim: &mut Dim,
+    c: &'static Content,
+    player: u64,
+    mut changes: Vec<(u32, ItemStack)>,
+    outputs: Vec<u32>,
+) {
+    if changes.is_empty() {
+        return;
+    }
+    changes.sort_unstable_by_key(|&(i, _)| i);
+    for &(i, stack) in &changes {
+        set(m, dim, player, i, stack);
+    }
+    for slot in outputs {
+        took(m, dim, c, player, slot, 1);
+    }
+    show_craft(m, dim, c, player);
+    for (i, _) in changes {
+        if i != abi::MENU_CURSOR {
+            call(m, dim, c, player, i, |d| d.on_change);
+        }
+    }
 }
 
 fn can_replace(c: &Content, s: &SlotRef, old: ItemStack, new: ItemStack) -> bool {
@@ -440,41 +593,46 @@ fn sort(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot:
     }
 }
 
-fn sort_group(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, mut slots: Vec<u32>) {
+fn sort_group(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slots: Vec<u32>) {
     let Some(&first) = slots.first() else { return };
+    if !slots
+        .iter()
+        .all(|&i| live_slot(m, dim, c, player, &m.slots[i as usize]))
+    {
+        return;
+    }
     let mut stacks: Vec<_> = slots
         .iter()
-        .map(|&i| get(m, dim, player, i))
-        .filter(|s| !s.is_empty())
+        .map(|&i| (i, get(m, dim, player, i)))
+        .filter(|(_, s)| !s.is_empty())
         .collect();
-    stacks.sort_by_key(|s| (s.item, s.data));
-    let mut packed = Vec::with_capacity(stacks.len());
-    for same in stacks.chunk_by(|a, b| (a.item, a.data) == (b.item, b.data)) {
-        let stack = same[0];
-        let limit = u64::from(cap(c, &m.slots[first as usize], &stack));
-        let mut count: u64 = same.iter().map(|s| u64::from(s.count)).sum();
-        // A mod may have lowered the limit since these stacks were stored.
-        if count.div_ceil(limit) > (slots.len() - packed.len()) as u64 {
+    stacks.sort_by_key(|(_, s)| (s.item, s.data));
+    let mut destinations = slots.into_iter();
+    let mut moves = Vec::new();
+    for same in stacks.chunk_by(|a, b| a.1.stacks_with(&b.1)) {
+        let limit = cap(c, &m.slots[first as usize], &same[0].1);
+        if limit == 0 {
             return;
         }
-        while count != 0 {
-            let n = count.min(limit);
-            packed.push(ItemStack { count: n as u32, ..stack });
-            count -= n;
+        let mut dst = 0;
+        let mut room = 0;
+        for &(src, stack) in same {
+            let mut left = stack.count;
+            while left != 0 {
+                if room == 0 {
+                    let Some(next) = destinations.next() else { return };
+                    dst = next;
+                    room = limit;
+                }
+                let count = left.min(room);
+                moves.push(abi::ItemMove::new(src, dst, count));
+                left -= count;
+                room -= count;
+            }
         }
     }
-    let mut packed = packed.into_iter();
-    slots.retain(|&i| {
-        let stack = packed.next().unwrap_or(ItemStack::EMPTY);
-        if get(m, dim, player, i) == stack {
-            return false;
-        }
-        set(m, dim, player, i, stack);
-        true
-    });
-    // Callbacks see the finished group.
-    for i in slots {
-        changed(m, dim, c, player, i);
+    if let Some(changes) = crate::stack::plan_moves(&moves, |i| get(m, dim, player, i), |i, stack| cap(c, &m.slots[i as usize], &stack)) {
+        apply_slot_changes(m, dim, c, player, changes, Vec::new());
     }
 }
 
@@ -651,11 +809,13 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
             return;
         }
         let n = if button == PICK_SAME {
-            let max = c.max_stack(&cur);
-            if output || m.cursor.is_empty() || m.cursor.item != cur.item || m.cursor.data != cur.data || m.cursor.count >= max {
+            if output {
                 return;
             }
-            let n = cur.count.min(max - m.cursor.count);
+            let n = crate::stack::pick_same_count(m.cursor, cur, c.max_stack(&cur));
+            if n == 0 {
+                return;
+            }
             m.cursor.count += n;
             n
         } else {
@@ -711,7 +871,7 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
                 }
                 return;
             }
-            if grid_of(c, m).is_some_and(|g| g.out == slot) {
+            if grid_of(c, m.kind).is_some_and(|g| g.out == slot) {
                 craft_all(m, dim, c, player, slot);
                 return;
             }
@@ -738,13 +898,8 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
         } else {
             pickup_count(button, cur.count)
         };
-        if m.cursor.is_empty() {
-            m.cursor = ItemStack { count: n, ..cur };
-        } else if m.cursor.stacks_with(&cur) && n <= max(&cur).saturating_sub(m.cursor.count) {
-            m.cursor.count += n;
-        } else {
-            return;
-        }
+        let Some(cursor) = crate::stack::take_result(m.cursor, cur, n, max(&cur)) else { return };
+        m.cursor = cursor;
         set(m, dim, player, slot, ItemStack { count: cur.count - n, ..cur });
         took(m, dim, c, player, slot, 1);
         changed(m, dim, c, player, slot);
@@ -761,7 +916,7 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
     if !fits(c, &r, m.cursor.item) {
         return;
     }
-    let mut cursor = m.cursor;
+    let cursor = m.cursor;
     let mut slot_stack = cur;
     let same = cursor.stacks_with(&slot_stack);
     if r.owner == Owner::Trash && !cursor.is_empty() && !same {
@@ -772,28 +927,7 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
     if !takeable(&r) && !slot_stack.is_empty() && (cursor.is_empty() || !same) {
         return;
     }
-    match (cursor.is_empty(), slot_stack.is_empty()) {
-        (true, true) => return,
-        (true, false) => {
-            let n = pickup_count(button, slot_stack.count);
-            cursor = ItemStack { count: n, ..slot_stack };
-            slot_stack.count -= n;
-        }
-        (false, empty) if empty || same => {
-            let n = room.saturating_sub(slot_stack.count).min(cursor.count);
-            let n = if button == 1 { n.min(1) } else { n };
-            if n == 0 {
-                return;
-            }
-            slot_stack = ItemStack { count: slot_stack.count + n, ..cursor };
-            cursor.count -= n;
-        }
-        (false, false) if cursor.count <= room => std::mem::swap(&mut cursor, &mut slot_stack),
-        _ => return,
-    }
-    if cursor.count == 0 {
-        cursor = ItemStack::EMPTY;
-    }
+    let Some((cursor, slot_stack)) = crate::stack::cursor_click(cursor, slot_stack, button, room) else { return };
     m.cursor = cursor;
     set(m, dim, player, slot, slot_stack);
     changed(m, dim, c, player, slot);
@@ -900,8 +1034,8 @@ fn changed(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, sl
 /// A result taken: from a crafting grid, `times` runs of its recipe use the grid up; then the
 /// menu's `on_take`.
 fn took(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot: u32, times: u32) {
-    if let Some(g) = grid_of(c, m).filter(|g| g.out == slot)
-        && let Some((r, cells, _)) = craft_runs(m, dim, c, player, &g)
+    if let Some(g) = grid_of(c, m.kind).filter(|g| g.out == slot)
+        && let Some((r, cells, _)) = craft_runs(c, &g, |i| get(m, dim, player, i))
     {
         use_grid(m, dim, c, player, &g, r, &cells, times);
     }
@@ -909,16 +1043,16 @@ fn took(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot:
 }
 
 /// A menu's crafting grid (`slot_flags::GRID`): its slots, columns, result slot and recipe kind.
-struct Grid {
-    first: u32,
-    len: u32,
+pub(crate) struct Grid {
+    pub first: u32,
+    pub len: u32,
     cols: u32,
-    out: u32,
+    pub out: u32,
     kind: &'static str,
 }
 
-fn grid_of(c: &'static Content, m: &OpenMenu) -> Option<Grid> {
-    let def = &c.game.menus[m.kind as usize];
+pub(crate) fn grid_of(c: &'static Content, menu: u32) -> Option<Grid> {
+    let def = &c.game.menus[menu as usize];
     let kind = def.recipes.first()?;
     let layout = &c.game.player_layout;
     let (g, first, len) = def
@@ -933,8 +1067,8 @@ fn grid_of(c: &'static Content, m: &OpenMenu) -> Option<Grid> {
 
 /// What the grid makes, in its result slot.
 fn show_craft(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64) {
-    let Some(g) = grid_of(c, m) else { return };
-    let made = craft_runs(m, dim, c, player, &g).map_or(ItemStack::EMPTY, |(r, ..)| r.result());
+    let Some(g) = grid_of(c, m.kind) else { return };
+    let made = craft_runs(c, &g, |i| get(m, dim, player, i)).map_or(ItemStack::EMPTY, |(r, ..)| r.result());
     if get(m, dim, player, g.out) != made {
         set(m, dim, player, g.out, made);
     }
@@ -942,22 +1076,18 @@ fn show_craft(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64)
 
 /// The grid's recipe, the ingredient in each of its slots, and how many runs they last: until
 /// one is used up or a tool wears out (it may break on the last).
-fn craft_runs(
-    m: &OpenMenu,
-    dim: &Dim,
+pub(crate) fn craft_runs(
     c: &'static Content,
-    player: u64,
     g: &Grid,
+    stack: impl Fn(u32) -> ItemStack,
 ) -> Option<(&'static crate::registry::Recipe, Vec<Option<usize>>, u32)> {
-    let stacks: Vec<ItemStack> = (g.first..g.first + g.len)
-        .map(|i| get(m, dim, player, i))
-        .collect();
+    let stacks: Vec<ItemStack> = (g.first..g.first + g.len).map(stack).collect();
     let ids: Vec<u32> = stacks
         .iter()
         .map(|s| if s.is_empty() { 0 } else { s.item })
         .collect();
     let mut cells = Vec::new();
-    let r = c
+    let (_, r) = c
         .game
         .match_grid(g.kind, &ids, g.cols, g.len / g.cols, &c.components, Some(&mut cells))?;
     let runs = cells
@@ -978,7 +1108,7 @@ fn craft_runs(
 }
 
 /// How many of ingredient `k` a run takes: one a cell of a pattern, else as the recipe says.
-fn per_run(r: &crate::registry::Recipe, k: usize) -> u32 {
+pub(crate) fn per_run(r: &crate::registry::Recipe, k: usize) -> u32 {
     if r.shaped.is_some() { 1 } else { r.input_counts.get(k).copied().unwrap_or(1).max(1) }
 }
 
@@ -1044,8 +1174,8 @@ fn give(dim: &mut Dim, c: &'static Content, player: u64, stack: ItemStack, mut c
 /// Shift on a crafting grid's result: as many runs as its ingredients last and their results
 /// fit in the player's inventory, all at once.
 fn craft_all(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot: u32) {
-    let Some(g) = grid_of(c, m) else { return };
-    let Some((r, cells, runs)) = craft_runs(m, dim, c, player, &g) else { return };
+    let Some(g) = grid_of(c, m.kind) else { return };
+    let Some((r, cells, runs)) = craft_runs(c, &g, |i| get(m, dim, player, i)) else { return };
     let out = r.result();
     if out.is_empty() {
         return;
@@ -1098,7 +1228,7 @@ fn drag_room(c: &Content, slot: &SlotRef, stack: ItemStack, cursor: ItemStack) -
 }
 
 /// Slots and cursor that changed since the last call.
-pub fn changes(m: &mut OpenMenu, dim: &Dim, c: &Content, player: u64) -> (Vec<(u32, ItemStack)>, Option<ToClient>) {
+pub fn changes(m: &mut OpenMenu, dim: &Dim, c: &Content, player: u64) -> (Vec<(u32, ItemStack)>, Option<(ItemStack, Vec<DragSlot>)>) {
     let n = m.slots.len();
     m.sent_slots
         .resize(n, ItemStack { count: u32::MAX, ..ItemStack::EMPTY });
@@ -1127,7 +1257,7 @@ pub fn changes(m: &mut OpenMenu, dim: &Dim, c: &Content, player: u64) -> (Vec<(u
                 crate::net::DragSlot { slot, room: drag_room(c, r, s, m.cursor) }
             })
             .collect();
-        ToClient::Cursor { stack: crate::stack::for_client(m.cursor), targets }
+        (crate::stack::for_client(m.cursor), targets)
     });
     (slots, cursor)
 }

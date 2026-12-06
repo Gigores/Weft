@@ -408,6 +408,7 @@ mod tests {
                 by_face: true,
                 frame: 0,
                 placed: Some(IVec3::new(-5, 71, 3)),
+                menu_request: 8,
             },
             ToServer::Move {
                 jumped: false,
@@ -422,8 +423,10 @@ mod tests {
                 frame: Some((7, DVec3::ONE)),
             },
             ToServer::UseItem,
-            ToServer::Click { slot: 7, button: 1, shift: true },
-            ToServer::Drag { slots: vec![3, 4, 9], button: 0 },
+            ToServer::Click { window: 2, sequence: 4, slot: 7, button: 1, shift: true },
+            ToServer::MenuMove { window: 2, moves: vec![weft_abi::ItemMove::new(0, 1, 3), weft_abi::ItemMove::new(0, 2, 7)] },
+            ToServer::Drag { window: 4, sequence: 3, slots: vec![3, 4, 9], button: 0 },
+            ToServer::CloseMenu(4),
             ToServer::Chat("/give stone 5".into()),
             ToServer::Gizmos(vec!["regions".into(), "mymod:pipes".into()]),
             ToServer::Packet { channel: 3, data: vec![1, 2, 255] },
@@ -440,8 +443,16 @@ mod tests {
     fn tags_follow_the_message_table() {
         for m in [
             ToClient::PrepareJoin { dim: 2, pos: DVec3::new(-5.5, 70.0, 3.0), seed: 7, look: [1.0, -0.5] },
-            ToClient::Welcome { player: 8, vel: DVec3::new(0.0, -12.0, 1.0), selected: 3, flying: false },
+            ToClient::Welcome {
+                player: 8,
+                vel: DVec3::new(0.0, -12.0, 1.0),
+                selected: 3,
+                flying: false,
+                commands: vec![("pvp".into(), "on | off".into(), 1)],
+            },
             ToClient::Died,
+            ToClient::MenuUpdate { window: 4, through: 7, slots: vec![(3, ItemStack::new(1, 2))], cursor: None },
+            ToClient::CloseMenu(4),
             ToClient::Skin { entity: 7, skin: crate::net::Skin { png: vec![4, 5, 6], slim: false } },
             ToClient::Show(crate::net::Shown::chat(Msg::new(
                 "chat.message",
@@ -477,9 +488,13 @@ mod tests {
             ticks: 21,
             size: 1.5,
             text: Msg::new("gizmo.value", vec![Arg::Text("r0".into())]),
+            volume: None,
         };
-        let Some(ToClient::Gizmos(back)) = decode_client(&encode_client(&ToClient::Gizmos(vec![g.clone()]))) else { panic!("not decoded") };
-        assert_eq!(back, vec![g]);
+        let mut volume = crate::net::GizmoShape::shape("mob_vision", crate::net::GizmoShape::VOLUME, g.a, g.a, g.color, g.ticks);
+        volume.volume = Some(crate::net::GizmoVolume { yaw: 0.5, pitch: -0.25, horizontal: 0.75, vertical: 0.6, near: 1.15, far: 8.0 });
+        let shapes = vec![g, volume];
+        let Some(ToClient::Gizmos(back)) = decode_client(&encode_client(&ToClient::Gizmos(shapes.clone()))) else { panic!("not decoded") };
+        assert_eq!(back, shapes);
     }
 }
 

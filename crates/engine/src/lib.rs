@@ -30,7 +30,6 @@ pub mod hud_editor;
 pub mod input;
 pub mod log;
 pub mod loot;
-pub mod minecraft;
 pub mod mod_index;
 pub mod model;
 pub mod modloader;
@@ -48,6 +47,7 @@ pub mod server;
 pub mod settings;
 pub mod shaders;
 pub mod shape;
+mod sign_text;
 pub mod stack;
 pub mod steps;
 pub mod tag_bits;
@@ -71,7 +71,7 @@ pub use winit::platform::android::activity::AndroidApp;
 /// `.geo.json` in `<dir>/<mod>/<name>.geo.json`, to go on with in Blockbench. How many.
 pub fn export_models(opts: &Options, out: &std::path::Path) -> Result<usize, String> {
     let off = modloader::off_file(&opts.run_dir, false);
-    let _mods = modloader::load(&opts.mod_dirs, &opts.cache_dir, &off, &opts.mods_off, &app::engine_assets(opts.dev))?;
+    let _mods = modloader::load(&opts.mod_dirs, &opts.cache_dir, &off, &opts.mods_off, &app::engine_assets(opts.dev), false)?;
     let mut n = 0;
     for k in content::content()
         .game

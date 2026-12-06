@@ -18,6 +18,33 @@ use crate::{ClientView, Key, Menu, Registry, Value, WithComponents, World, callb
 pub use abi::MusicSource;
 pub use abi::{ClientState, client_flags};
 
+/// A client-side PCM source. Pass the current frame callback's client to feed or control it.
+/// Close it when playback is finished. Leaving the world or changing dimension closes it too.
+#[derive(Debug)]
+pub struct SoundStream(u64);
+
+impl SoundStream {
+    /// Queues mono PCM samples in playback order. On overflow the oldest samples are dropped.
+    pub fn push(&self, client: &Client, samples: &[f32]) -> bool {
+        unsafe { (host().client_sound_stream_push)(client.raw, self.0, Slice::new(samples)) != 0 }
+    }
+
+    /// Moves a positional source with its speaker.
+    pub fn set_position(&self, client: &Client, position: Vec3) -> bool {
+        unsafe { (host().client_sound_stream_position)(client.raw, self.0, position) != 0 }
+    }
+
+    /// Applies a low-pass cutoff in Hz and linear gain in addition to world acoustics.
+    pub fn set_filter(&self, client: &Client, cutoff_hz: f32, gain: f32) -> bool {
+        unsafe { (host().client_sound_stream_filter)(client.raw, self.0, cutoff_hz, gain) != 0 }
+    }
+
+    /// Stops playback and releases the source.
+    pub fn close(self, client: &Client) -> bool {
+        unsafe { (host().client_sound_stream_close)(client.raw, self.0) != 0 }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MusicState {
     Stopped,
@@ -106,6 +133,16 @@ fn abi_str(x: &str) -> Str {
 }
 
 impl Client {
+    /// Opens a mono PCM stream in the game's mixer at 8,000 to 96,000 samples per second.
+    /// A world position adds stereo spatialization and distance effects. Requires a joined world.
+    pub fn open_sound_stream(&self, category: &crate::SoundCategory, rate: u32, position: Option<Vec3>) -> Option<SoundStream> {
+        let pos = position
+            .as_ref()
+            .map_or(std::ptr::null(), std::ptr::from_ref);
+        let id = unsafe { (host().client_sound_stream_open)(self.raw, category.id(), rate, pos) };
+        (id != 0).then_some(SoundStream(id))
+    }
+
     fn music_op(&self, source: MusicSource, op: u32, name: &str, value: f64) -> bool {
         unsafe { (host().client_music)(self.raw, source, op, Str::new(name), value) != 0 }
     }
@@ -390,6 +427,17 @@ impl Client {
         self.op(abi::client_op::RESPAWN, "", 0.0);
     }
 
+    /// Resolve a message to plain text in the current language, for export or copying.
+    /// For text in a game UI, pass the key and arguments to the UI instead.
+    pub fn translate(&self, key: &str, args: &[crate::Arg]) -> String {
+        let args = crate::ui::raw_args(args);
+        unsafe {
+            (host().client_translate)(self.raw(), Str::new(key), abi::Slice::new(&args))
+                .as_str()
+                .to_owned()
+        }
+    }
+
     fn text(&self, which: u32, index: u32) -> String {
         unsafe {
             (host().client_text)(self.raw, which, index)
@@ -458,6 +506,19 @@ impl Client {
     pub fn menu(&self) -> Option<abi::OpenMenu> {
         let mut out = abi::OpenMenu::default();
         (unsafe { (host().client_menu)(self.raw, &mut out) } != 0).then_some(out)
+    }
+
+    /// Named group in the open menu. `start + index` is the menu slot number.
+    pub fn menu_group(&self, name: &str) -> Option<abi::SlotGroup> {
+        let mut out = abi::SlotGroup::default();
+        (unsafe { (host().client_menu_group)(self.raw, abi_str(name), &mut out) } != 0).then_some(out)
+    }
+
+    /// Requests an atomic batch in this window. True means sent. The server validates exact
+    /// counts, backing slots and filters, then syncs the changed stacks normally.
+    /// Use [crate::MENU_CURSOR] as either endpoint to include the carried stack.
+    pub fn menu_move(&self, window: u32, moves: &[crate::ItemMove<u32>]) -> bool {
+        unsafe { (host().client_menu_move)(self.raw, window, abi::Slice::new(moves)) != 0 }
     }
 
     /// Entities the client knows, the local player left out.
@@ -682,6 +743,16 @@ fn entity_callback(f: impl Fn(&Client, &ClientEntity) + Send + Sync + 'static) -
 }
 
 impl Registry {
+    /// Once per game process, with resolved registrations and loaded settings. On a client
+    /// this is before reading resource packs. The arguments are the run directory and whether
+    /// the process is a dedicated server.
+    pub fn after_init(&mut self, f: impl Fn(&std::path::Path, bool) + Send + Sync + 'static) {
+        let cb = callback(move |a: &mut abi::AfterInitArgs| {
+            f(std::path::Path::new(unsafe { a.run_dir.as_str() }), a.dedicated != 0);
+        });
+        unsafe { (host().reg_after_init)(self.raw, cb) }
+    }
+
     /// Every frame on the client, before input is handled.
     pub fn client_frame(&mut self, f: impl Fn(&Client) + Send + Sync + 'static) {
         let cb = callback(move |a: &mut abi::ClientFrameArgs| f(&Client::from_raw(a.client)));
@@ -879,9 +950,12 @@ pub mod screens {
     pub static SOUND: Menu = Menu::named("core:sound");
     pub static HUD_EDITOR: Menu = Menu::named("core:hud_editor");
     pub static DEBUG_OPTIONS: Menu = Menu::named("core:debug_options");
-    /// Every menu's screen, for `Registry::screen_part`: its place `side` is beside any menu,
-    /// `corner` in the top right corner inside its panel (small icon buttons).
+    /// Parts shared by every menu. Use `left` and `side` for the panels to the left and right,
+    /// and `corner` for small buttons inside the top right of the menu.
     pub static MENUS: Menu = Menu::named("core:menus");
+    /// Parts of the built-in recipe viewer. Use `left` and `side` beside the viewer,
+    /// `buttons` in its navigation row, or `entry` below each displayed recipe.
+    pub static RECIPES: Menu = Menu::named("core:recipes");
 }
 
 /// One entity in `Registry::client_entity_frame`.

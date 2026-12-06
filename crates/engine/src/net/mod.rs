@@ -18,6 +18,19 @@ pub mod codec;
 pub mod p2p;
 pub mod screens;
 
+impl Wire for weft_abi::ItemMove<u32> {
+    fn put(&self, w: &mut codec::W) {
+        self.from.put(w);
+        self.to.put(w);
+        self.count.put(w);
+    }
+
+    fn get(r: &mut codec::R) -> Option<Self> {
+        Some(Self::new(u32::get(r)?, u32::get(r)?, u32::get(r)?))
+    }
+}
+impl codec::Item for weft_abi::ItemMove<u32> {}
+
 /// An attack press handled by the held item without an entity target.
 pub const ITEM_ATTACK: u64 = 0;
 
@@ -68,6 +81,17 @@ wire_struct! {
     /// Capacity for the held item and the first menu slot showing this inventory slot.
     #[derive(Clone)]
     pub struct DragSlot { pub slot: u32, pub room: u32 }
+}
+
+wire_struct! {
+    #[derive(Clone, PartialEq, Eq)]
+    pub struct PlayerListEntry {
+        pub entity: u64,
+        pub name: String,
+        pub operator: bool,
+        pub ping_ms: Option<u32>,
+        pub display: Option<String>,
+    }
 }
 
 wire_struct! {
@@ -288,6 +312,7 @@ wire_struct! {
         pub id: u64,
         pub kind: u32,
         pub has_space: bool,
+        pub hidden_mode: bool,
         pub pos: DVec3,
         pub yaw: f32,
         pub pitch: f32,
@@ -298,6 +323,30 @@ wire_struct! {
         pub strode: f32,
         pub stride: f32,
         pub rotation: Option<[f32; 4]>,
+    }
+}
+
+wire_struct! {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct BlockView {
+        pub id: u64,
+        pub frame: u64,
+        pub local: DVec3,
+        pub animation_state: Option<u32>,
+        pub menu_open: bool,
+    }
+}
+
+wire_struct! {
+    /// Bounds of a debug volume, in radians and blocks.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct GizmoVolume {
+        pub yaw: f32,
+        pub pitch: f32,
+        pub horizontal: f64,
+        pub vertical: f64,
+        pub near: f64,
+        pub far: f64,
     }
 }
 
@@ -315,6 +364,7 @@ wire_struct! {
         pub ticks: u32,
         pub size: f32,
         pub text: crate::ui::text::Msg,
+        pub volume: Option<GizmoVolume>,
     }
 }
 
@@ -322,13 +372,14 @@ impl GizmoShape {
     pub const ASSEMBLY: &'static str = "core:assembly_preview";
     /// Not a `gizmo_kind`: a label.
     pub const TEXT: u8 = u8::MAX;
+    pub const VOLUME: u8 = u8::MAX - 1;
 
     pub fn shape(group: &str, kind: u8, a: DVec3, b: DVec3, color: u32, ticks: u32) -> GizmoShape {
-        GizmoShape { group: group.into(), kind, a, b, color, ticks, size: 0.0, text: crate::ui::text::Msg::default() }
+        GizmoShape { group: group.into(), kind, a, b, color, ticks, size: 0.0, text: crate::ui::text::Msg::default(), volume: None }
     }
 
     pub fn text(group: &str, at: DVec3, size: f32, color: u32, ticks: u32, text: crate::ui::text::Msg) -> GizmoShape {
-        GizmoShape { group: group.into(), kind: GizmoShape::TEXT, a: at, b: at, color, ticks, size, text }
+        GizmoShape { group: group.into(), kind: GizmoShape::TEXT, a: at, b: at, color, ticks, size, text, volume: None }
     }
 }
 
@@ -348,6 +399,11 @@ wire_struct! {
     }
 }
 
+pub mod move_flags {
+    pub const SPRINTING: u8 = 1;
+    pub const HIDDEN_MODE: u8 = 2;
+}
+
 wire_struct! {
     #[derive(Clone, Copy, Debug)]
     pub struct Move {
@@ -359,7 +415,7 @@ wire_struct! {
         pub strode: f32,
         pub stride: f32,
         pub pose: crate::world::Pose,
-        pub sprinting: bool,
+        pub flags: u8,
         pub frame: u64,
         pub rotation: Option<[f32; 4]>,
     }
@@ -374,7 +430,7 @@ messages! {
         /// Where to stream and draw the world while the player is still absent.
         PrepareJoin { dim: u32, pos: DVec3, seed: u64, look: [f32; 2] },
         /// The player has entered the prepared world and can now act.
-        Welcome { player: u64, vel: DVec3, selected: u32, flying: bool },
+        Welcome { player: u64, vel: DVec3, selected: u32, flying: bool, commands: Vec<(String, String, u32)> },
         /// `edit`: sent again because blocks in it changed (shown whole, at once), not loading.
         /// `frame`: the body it is a cube of, in that body's coordinates; 0 for the world.
         Cube { dim: u32, frame: u64, pos: IVec3, cube: Arc<Cube>, edit: bool },
@@ -413,13 +469,14 @@ messages! {
         Moves { tick: u64, moves: Vec<Move> },
         /// Entities out of sight, and whether they were killed (they play the death animation).
         Despawn(Vec<(u64, bool)>),
+        BlockViews { dim: u32, changed: Vec<BlockView>, removed: Vec<u64> },
         SpaceLanded { dim: u32, frame: u64, destination: u64, cubes: Vec<IVec3> },
         /// Items picked up: (item entity, who took it). They fly to the taker before going.
         Taken(Vec<(u64, u64)>),
         /// A use (right click) did something: the arm swings, and dips if the held item was used.
         Swing { used_item: bool, off_hand: bool },
         /// Everyone online, sent when someone joins or leaves.
-        Players(Vec<String>),
+        Players(Vec<PlayerListEntry>),
         /// Own inventory: (slot, stack) for changed slots.
         Inventory(Vec<(u32, ItemStack)>),
         /// Own synced components: (component id, bytes).
@@ -454,11 +511,10 @@ messages! {
         /// change over `transition` seconds (NaN: the mode's).
         Camera { mode: u32, locked: bool, transition: f32, easing: u32 },
         /// `block`: the state it was opened on (0: none), `name`: what it belongs to is called.
-        OpenMenu { kind: u32, window: u32, slots: u32, owner: u64, block: u32, name: String },
-        MenuSlots(Vec<(u32, ItemStack)>),
-        /// The held stack and how many of it can go into each menu slot.
-        Cursor { stack: ItemStack, targets: Vec<DragSlot> },
-        CloseMenu,
+        OpenMenu { kind: u32, window: u32, slots: u32, owner: u64, block: u32, name: String, prediction_limits: Vec<u32>, request: u32 },
+        MenuRefused(u32),
+        MenuUpdate { window: u32, through: u32, slots: Vec<(u32, ItemStack)>, cursor: Option<(ItemStack, Vec<DragSlot>)> },
+        CloseMenu(u32),
         Died,
         /// Formatted by the client in its own language.
         Show(Shown),
@@ -469,7 +525,7 @@ messages! {
         /// Mod channel message (`Host::reg_packet`).
         Packet { channel: u32, data: Vec<u8> },
         /// Components of other entities: (entity, component id, bytes).
-        EntityComponents(Vec<(u64, u32, Vec<u8>)>),
+        SharedComponents(Vec<(u64, u32, Vec<u8>)>),
         Particles(Vec<weft_abi::ParticleBurst>),
         /// The server's values of `SYNCED` settings: (config id, value).
         Configs(Vec<(u32, f64)>),
@@ -525,7 +581,7 @@ messages! {
         /// placed against the clicked face. `frame` like `Break`'s; `look` in world space.
         /// `hit`: where on the block, from its corner. `placed`: the cell the client already
         /// shows the held block in, sent back as it really is whatever happens.
-        Use { pos: IVec3, part: Part, face: u8, look: [f32; 3], hit: [f32; 3], sneak: bool, by_face: bool, frame: u64, placed: Option<IVec3> },
+        Use { pos: IVec3, part: Part, face: u8, look: [f32; 3], hit: [f32; 3], sneak: bool, by_face: bool, frame: u64, placed: Option<IVec3>, menu_request: u32 },
         UseItem,
         Select(u32),
         Attack(u64),
@@ -533,7 +589,9 @@ messages! {
         Swing,
         Interact(u64),
         OpenInventory,
-        Click { slot: u32, button: u8, shift: bool },
+        Click { window: u32, sequence: u32, slot: u32, button: u8, shift: bool },
+        /// Apply one batch of exact-count moves to the menu that was open when it was made.
+        MenuMove { window: u32, moves: Vec<weft_abi::ItemMove<u32>> },
         /// Creative inventory: a full stack of this item onto the menu cursor.
         /// Click on a creative entry: 0 left (stack), 1 right (one), `menu::HOTBAR_SWAP + n` a
         /// number key (a stack into that hotbar slot).
@@ -542,8 +600,8 @@ messages! {
         /// from the inventory, or in creative make one.
         Pick { item: u32 },
         /// The cursor stack spread over these slots by dragging (button 0 evenly, 1 one each).
-        Drag { slots: Vec<u32>, button: u8 },
-        CloseMenu,
+        Drag { window: u32, sequence: u32, slots: Vec<u32>, button: u8 },
+        CloseMenu(u32),
         Drop { all: bool },
         Respawn,
         Chat(String),
@@ -562,6 +620,7 @@ messages! {
         GrabBody,
         ReleaseBody,
         TurnGrab([f32; 2]),
+        WriteSign { window: u32, lines: Vec<String> },
     }
 }
 
@@ -569,11 +628,24 @@ pub struct Conn<S, R> {
     tx: Sender<S>,
     rx: Receiver<R>,
     closed: bool,
+    transport: Option<iroh::endpoint::Connection>,
 }
 
 impl<S: Message, R> Conn<S, R> {
     pub fn new(tx: Sender<S>, rx: Receiver<R>) -> Self {
-        Conn { tx, rx, closed: false }
+        Conn { tx, rx, closed: false, transport: None }
+    }
+
+    fn with_transport(mut self, transport: iroh::endpoint::Connection) -> Self {
+        self.transport = Some(transport);
+        self
+    }
+
+    pub(crate) fn ping_ms(&self) -> Option<u32> {
+        let Some(conn) = &self.transport else { return Some(0) };
+        let paths = conn.paths();
+        let path = paths.iter().find(|p| p.is_selected())?;
+        Some(path.rtt().as_millis().min(u32::MAX as u128) as u32)
     }
 
     pub fn send(&mut self, m: S) {

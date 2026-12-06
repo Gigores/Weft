@@ -62,11 +62,20 @@ impl Client {
                 self.seed = seed;
                 self.reset_terrain(dim, fwd);
             }
-            ToClient::Welcome { player, vel, selected, flying } => {
+            ToClient::Welcome { player, vel, selected, flying, commands } => {
                 self.player_id = player;
                 self.player.vel = vel;
                 self.player.flying = flying;
                 self.selected = selected as usize;
+                self.server_commands = commands
+                    .into_iter()
+                    .filter_map(|(name, usage, level)| {
+                        let alts = crate::commands::parse_usage(&usage).ok()?;
+                        let mut cmd = crate::commands::CommandDef::new(&name, &usage, alts, None, false);
+                        cmd.level = level;
+                        Some(cmd)
+                    })
+                    .collect();
                 self.tick_accum = 0.0;
                 self.joined = true;
             }
@@ -111,7 +120,9 @@ impl Client {
             ToClient::Signals { dim, frame, changes } if dim == self.world.dim => self.wires.power_changed(frame, &changes),
             ToClient::BodyGlow { dim, cells } if dim == self.world.dim => self.world.body_glow_changed(cells),
             ToClient::Clock { dim, time, ticks, weather, rate } => {
+                let rate = rate.max(1) as f64;
                 if dim == self.world.dim {
+                    self.visual_clock.synchronize(dim, time, ticks, rate);
                     self.world.time = time;
                     self.world.ticks = ticks;
                     self.since_time = 0.0;
@@ -119,7 +130,7 @@ impl Client {
                         .ok()
                         .filter(|&id| (id as usize) < content().game.weathers.len());
                 }
-                self.tick_rate = rate.max(1) as f64;
+                self.tick_rate = rate;
             }
             ToClient::Teleport { dim, pos, frame } => self.teleported(dim, pos, frame, fwd),
             ToClient::Spawn(list) => self.spawn_entities(list),
@@ -148,6 +159,19 @@ impl Client {
                     }
                 }
             }
+            ToClient::BlockViews { dim, changed, removed } if dim == self.world.dim => {
+                for id in removed {
+                    self.showing_blocks.remove(&id);
+                    self.environment.remote.remove(&id);
+                    self.entity_components.retain(|(owner, _), _| *owner != id);
+                }
+                for view in changed {
+                    self.showing_blocks
+                        .entry(view.id)
+                        .and_modify(|block| block.view = view)
+                        .or_insert_with(|| super::ClientBlock { view, shown: Vec::new(), animation_target: 0.0, animation_pose: None });
+                }
+            }
             ToClient::Despawn(ids) => {
                 if self
                     .grabbed_body
@@ -162,7 +186,6 @@ impl Client {
                 for &(id, killed) in &ids {
                     self.environment.remote.remove(&id);
                     self.environment.static_entities.remove(&id);
-                    self.showing_blocks.remove(&id);
                     if let Some(landing) = self.landings.get_mut(&id) {
                         landing.despawned = true;
                         continue;
@@ -192,7 +215,11 @@ impl Client {
                     }
                 }
             }
-            ToClient::Players(names) => self.players = names,
+            ToClient::Players(entries) => {
+                self.players = entries.iter().map(|p| p.name.clone()).collect();
+                self.player_list = entries;
+                self.player_list_revision = self.player_list_revision.wrapping_add(1);
+            }
             ToClient::Inventory(slots) => {
                 for (i, s) in slots {
                     if let Some(dst) = self.inventory.get_mut(i as usize) {
@@ -206,36 +233,70 @@ impl Client {
                     self.components.insert(k, v);
                 }
             }
-            ToClient::OpenMenu { kind, window, slots, owner, block, name } => {
+            ToClient::OpenMenu { kind, window, slots, owner, block, name, prediction_limits, request } => {
+                if request != 0 && request == self.pending_menu {
+                    self.pending_menu = 0;
+                    if self.menu.is_none() {
+                        self.conn.send(ToServer::CloseMenu(window));
+                        return;
+                    }
+                    if let Some(menu) = &mut self.menu
+                        && menu.window == 0
+                        && menu.kind == kind
+                        && menu.block == block
+                        && menu.slots.len() == slots as usize
+                    {
+                        menu.window = window;
+                        menu.owner = owner;
+                        menu.name = name;
+                        menu.prediction_limits = prediction_limits;
+                        for action in &menu.pending {
+                            self.conn.send(action.message(window));
+                        }
+                        return;
+                    }
+                }
                 self.drag = None;
-                self.menu = Some(ClientMenu {
-                    kind,
-                    window,
-                    owner,
-                    block,
-                    name,
-                    slots: vec![ItemStack::EMPTY; slots as usize],
-                    cursor: ItemStack::EMPTY,
-                    drag_targets: Vec::new(),
-                });
+                self.menu =
+                    Some(ClientMenu::new(kind, window, owner, block, name, vec![ItemStack::EMPTY; slots as usize], prediction_limits));
                 self.events.push(ClientEvent::OpenMenu);
             }
-            ToClient::MenuSlots(list) => {
-                if let Some(m) = &mut self.menu {
-                    for (i, s) in list {
-                        if let Some(dst) = m.slots.get_mut(i as usize) {
-                            *dst = s;
-                        }
+            ToClient::MenuRefused(request) => {
+                if request == self.pending_menu {
+                    self.pending_menu = 0;
+                    if self.menu.as_ref().is_some_and(|menu| menu.window == 0) {
+                        self.menu = None;
+                        self.events.push(ClientEvent::CloseMenu);
                     }
                 }
             }
-            ToClient::Cursor { stack, targets } => {
-                if let Some(m) = &mut self.menu {
-                    m.cursor = stack;
-                    m.drag_targets = targets;
+            ToClient::MenuUpdate { window, through, slots, cursor } => {
+                if let Some(m) = &mut self.menu
+                    && m.window == window
+                {
+                    for (i, s) in slots {
+                        if let Some(dst) = m.confirmed_slots.get_mut(i as usize) {
+                            *dst = s;
+                        }
+                    }
+                    if let Some((stack, targets)) = cursor {
+                        m.confirmed_cursor = stack;
+                        m.confirmed_targets = targets;
+                    }
+                    while m
+                        .pending
+                        .front()
+                        .is_some_and(|click| click.sequence <= through)
+                    {
+                        m.pending.pop_front();
+                    }
+                    m.replay_clicks();
                 }
             }
-            ToClient::CloseMenu => {
+            ToClient::CloseMenu(window) => {
+                if self.menu.as_ref().is_none_or(|menu| menu.window != window) {
+                    return;
+                }
                 self.menu = None;
                 self.drag = None;
                 self.sweep.clear();
@@ -298,10 +359,12 @@ impl Client {
             ToClient::CommandReply { id, lines } => {
                 self.command_replies.insert(id, lines);
             }
-            ToClient::Disconnect(reason) => self.disconnected = Some(reason),
+            ToClient::Disconnect(reason) => {
+                self.disconnected.get_or_insert(reason);
+            }
             ToClient::Gizmos(shapes) => self.gizmos.receive(shapes),
             ToClient::Packet { channel, data } => self.packets.push((channel, data)),
-            ToClient::EntityComponents(list) => {
+            ToClient::SharedComponents(list) => {
                 for (id, comp, bytes) in list {
                     self.engine_field(id, comp, &bytes);
                     self.entity_components.insert((id, comp), bytes);
@@ -313,7 +376,10 @@ impl Client {
                     crate::config::put_from_server(id, v);
                 }
             }
-            ToClient::Skin { entity, skin } => self.entity_render.skin_pending.push((entity, skin)),
+            ToClient::Skin { entity, skin } => {
+                self.entity_render.skin_pending.push((entity, skin));
+                self.player_list_revision = self.player_list_revision.wrapping_add(1);
+            }
             ToClient::Avatar { entity, avatar } => self
                 .entity_render
                 .avatar_pending
@@ -390,9 +456,9 @@ impl Client {
             {
                 self.environment.static_entities.insert(e.id);
             }
-            let to = if content().game.is_block_entity(e.kind) { &mut self.showing_blocks } else { &mut self.entities };
             self.entity_render.changed_items.insert(e.id);
             let mut shown = ClientEntity::new(e.kind, e.pos, e.yaw, e.pitch);
+            shown.hidden_mode = e.hidden_mode;
             if e.has_space {
                 self.landings.remove(&e.id);
                 self.render.remove_frame(e.id);
@@ -401,7 +467,7 @@ impl Client {
             shown.target_rotation = entity_rotation(e.rotation);
             (shown.born, shown.body_yaw, shown.body_target) = (e.born as f64, e.body_yaw, e.body_yaw);
             (shown.walk, shown.walk_target, shown.swing, shown.swing_target) = (e.strode, e.strode, e.stride, e.stride);
-            to.insert(e.id, shown);
+            self.entities.insert(e.id, shown);
         }
     }
 
@@ -424,8 +490,10 @@ impl Client {
                 .steers
                 .then_some(id)
         });
-        for crate::net::Move { id, pos, yaw, pitch, body_yaw, strode, stride, pose, sprinting, frame, rotation } in list.iter().copied() {
+        use crate::net::move_flags;
+        for crate::net::Move { id, pos, yaw, pitch, body_yaw, strode, stride, pose, flags, frame, rotation } in list.iter().copied() {
             if let Some(e) = self.entities.get_mut(&id) {
+                e.hidden_mode = flags & move_flags::HIDDEN_MODE != 0;
                 (e.body_target, e.walk_target, e.swing_target) = (body_yaw, strode, stride);
                 let crouching = pose == Pose::CROUCH;
                 if crouching != e.crouch_at.2 {
@@ -434,7 +502,7 @@ impl Client {
                 if Some(id) == driving {
                     continue;
                 }
-                (e.pose, e.sprinting) = (pose, sprinting);
+                (e.pose, e.sprinting) = (pose, flags & move_flags::SPRINTING != 0);
                 let was = e.target;
                 let rot = entity_rotation(rotation);
                 let was_rotation = std::mem::replace(&mut e.target_rotation, rot);

@@ -123,7 +123,7 @@ pub fn named(name: &str) -> Option<Box<dyn Screen>> {
         "core:mod_settings" => Box::new(ModSettings),
         "core:worlds" => Box::new(crate::saves::WorldSelect::default()),
         "core:create_world" => Box::new(crate::saves::CreateWorld::new()),
-        "core:chat" => Box::new(crate::game_screens::Chat::new("")),
+        "core:chat" => Box::new(crate::game_screens::Chat::new("", None)),
         "core:death" => Box::new(crate::game_screens::Death),
         "core:multiplayer" => Box::new(crate::net::screens::Multiplayer::default()),
         "core:resource_packs" => Box::new(crate::packs::ResourcePacks::default()),
@@ -358,12 +358,16 @@ pub fn back_button(ui: &mut Ui, cx: &BuildCx, key: &str, args: &[Arg], width: f3
 
 /// The X that closes a screen as Escape does, its picture `side` GUI pixels.
 pub fn close_button(ui: &mut Ui, side: f32) {
+    close_button_with(ui, side, |c| c.requests.push(Request::Close));
+}
+
+pub(crate) fn close_button_with(ui: &mut Ui, side: f32, action: impl Fn(&mut Ctx) + 'static) {
     ui.has_close = true;
     let style = Style::default()
         .size(side + 2.0, side + 2.0)
         .pad(1.0)
         .center();
-    let b = ui.button("button", style, Rc::new(|c: &mut Ctx| c.requests.push(Request::Close)), |ui| {
+    let b = ui.button("button", style, Rc::new(action), |ui| {
         ui.add(Kind::Image { texture: "core:gui/close".into(), color: 0xFFFFFFFF }, Style::default().size(side, side));
     });
     ui.set_id(b, "screen_close");
@@ -588,15 +592,17 @@ pub enum Shown {
     World,
 }
 
-/// Whether a setting shows on that screen. Text settings have their own screens (keys, packs,
-/// profile), and a mod's rules are with the world's.
+/// Whether a setting shows on that screen. A mod's rules are with the world's.
 pub(crate) fn on_config_screen(d: &crate::config::ConfigDef, shown: &Shown) -> bool {
-    use weft_abi::{config_kind as ck, config_scope as scope};
+    use weft_abi::config_scope as scope;
+    if d.flags & crate::tag_bits::config::HIDDEN != 0 {
+        return false;
+    }
     let Some((owner, _)) = d.name.split_once(':') else { return false };
     match shown {
         Shown::Page(p) => d.page == *p,
-        Shown::Mod(ns) => owner == ns && d.page.is_empty() && d.kind != ck::TEXT && d.scope != scope::WORLD,
-        Shown::World => d.scope == scope::WORLD && d.kind != ck::TEXT,
+        Shown::Mod(ns) => owner == ns && d.page.is_empty() && d.scope != scope::WORLD,
+        Shown::World => d.scope == scope::WORLD,
     }
 }
 
@@ -610,13 +616,13 @@ fn settings_links(cx: &BuildCx) -> Vec<(&'static str, &'static str)> {
         ("settings.video", "core:video"),
         ("settings.controls", "core:controls"),
         ("settings.sound", "core:sound"),
-        ("settings.chat", "core:chat_settings"),
+        ("settings.hud", "core:hud_editor"),
         ("settings.accessibility", "core:accessibility"),
         ("settings.language", "core:language"),
         ("settings.resource_packs", "core:resource_packs"),
         ("settings.shader_packs", "core:shader_packs"),
         ("settings.mods", "core:mod_settings"),
-        ("settings.hud", "core:hud_editor"),
+        ("settings.chat", "core:chat_settings"),
     ];
     if cx
         .client
@@ -672,6 +678,19 @@ fn config_row(ui: &mut Ui, cx: &BuildCx, id: u32, d: &crate::config::ConfigDef, 
         }
     };
     let row = match d.kind {
+        ck::TEXT => ui.container(Style::default().gap(2.0).stretch(), |ui| {
+            label(ui, cx, &key, &[], "default");
+            let value = crate::config::text(id);
+            if locked {
+                ui.text(text::plain(&value), "dim");
+            } else {
+                let mut field = Kind::input(&value, usize::MAX);
+                if let Kind::Input { on_change, .. } = &mut field {
+                    *on_change = Some(Rc::new(move |_: &mut Ctx, v: &str| crate::config::set_text(id, v)));
+                }
+                ui.add(field, Style::default().h(20.0).stretch());
+            }
+        }),
         ck::BOOL | ck::CHOICE => {
             let (key2, d2, show) = (key.clone(), d.clone(), show.clone());
             let (kind, count) = (d.kind, d.choices.len().max(1) as f64);
@@ -1153,6 +1172,37 @@ pub struct Message {
     pub args: Vec<Arg>,
 }
 
+impl Message {
+    pub fn join_error(reason: String) -> Self {
+        if let Some(versions) = reason.strip_prefix("version mismatch: ")
+            && let [server, client, server_protocol, client_protocol] = versions.split('|').collect::<Vec<_>>().as_slice()
+        {
+            return Self {
+                title: "multiplayer.version_mismatch".into(),
+                args: [server, client, server_protocol, client_protocol]
+                    .map(|s| Arg::Text((*s).into()))
+                    .into(),
+            };
+        }
+        if let Some(protocols) = reason.strip_prefix("protocol mismatch: server ")
+            && let Some((server, client)) = protocols.split_once(", client ")
+        {
+            return Self { title: "multiplayer.protocol_mismatch".into(), args: vec![Arg::Text(server.into()), Arg::Text(client.into())] };
+        }
+        Self { title: "multiplayer.disconnected".into(), args: vec![Arg::Text(reason)] }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn disconnect_distinguishes_incompatible_versions() {
+    let msg = Message::join_error("version mismatch: 26.11.8|26.11.7|29|28".into());
+    assert_eq!(msg.title, "multiplayer.version_mismatch");
+    assert_eq!(msg.args, ["26.11.8", "26.11.7", "29", "28"].map(|s| Arg::Text(s.into())));
+    assert_eq!(Message::join_error("protocol mismatch: server 29, client 28".into()).title, "multiplayer.protocol_mismatch");
+    assert_eq!(Message::join_error("connection lost".into()).title, "multiplayer.disconnected");
+}
+
 /// Loading without a saved preview, including a cold shader compilation.
 pub enum LoadingWorld {
     Compiling,
@@ -1195,13 +1245,7 @@ impl Screen for Message {
         ui.root_style(Style::default().stretch());
         ui.panel(if cx.in_game { "overlay" } else { "background" }, Style::default().grow().center().pad(12.0).gap(10.0), |ui| {
             label(ui, cx, &title, &args, "title");
-            let in_game = cx.in_game;
-            back_button(ui, cx, "menu.back", &[], 200.0, move |c| {
-                c.requests.push(Request::Close);
-                if !in_game {
-                    open(c, "core:title");
-                }
-            });
+            back_button(ui, cx, "menu.back", &[], 200.0, |c| c.requests.push(Request::Close));
         });
     }
 }

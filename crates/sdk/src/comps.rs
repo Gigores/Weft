@@ -4,6 +4,8 @@
 
 pub static BLOCKS_ATTACKS: crate::Component<crate::Blocking> = crate::Component::named(crate::abi::comp::BLOCKS_ATTACKS);
 pub static DISABLE_BLOCKING: crate::Component<f32> = crate::Component::named(crate::abi::comp::DISABLE_BLOCKING);
+/// Target position in a placed block's animation clip, from 0 to 1.
+pub static BLOCK_ANIMATION_PROGRESS: crate::Component<f32> = crate::Component::named(crate::abi::comp::block::ANIMATION_PROGRESS);
 pub static CATCH_PROJECTILES: crate::Component<crate::ProjectileCatch> = crate::Component::named(crate::abi::comp::CATCH_PROJECTILES);
 pub static EMBEDDED_PROJECTILES: crate::Component<Vec<crate::EmbeddedProjectile>> =
     crate::Component::named(crate::abi::comp::EMBEDDED_PROJECTILES);
@@ -143,6 +145,14 @@ pub mod music {
     pub static TRACKS: Component<Vec<String>, Music> = Component::named(m::TRACKS);
     pub static DIMENSION: Component<Text, Music> = Component::named(m::DIMENSION);
     pub static WHEN: Component<Vec<String>, Music> = Component::named(m::WHEN);
+    pub static AMBIENT: Component<f32, Music> = Component::named(m::AMBIENT);
+    pub static CATEGORY: Component<Text, Music> = Component::named(m::CATEGORY);
+    pub static BIOME: Component<Vec<String>, Music> = Component::named(m::BIOME);
+    pub static BIOME_FADE: Component<f32, Music> = Component::named(m::BIOME_FADE);
+    pub static RAIN: Component<[f32; 2], Music> = Component::named(m::RAIN);
+    pub static SPOT: Component<Vec<String>, Music> = Component::named(m::SPOT);
+    pub static SPOT_EVERY: Component<[f32; 2], Music> = Component::named(m::SPOT_EVERY);
+    pub static SPOT_DISTANCE: Component<[f32; 2], Music> = Component::named(m::SPOT_DISTANCE);
 }
 
 /// What a camera mode is made of: a tag per flag (`abi::comp::camera::FLAGS`) and these.
@@ -215,7 +225,10 @@ pub mod attribute {
 pub mod creative_tab {
     use crate::kind::CreativeTab;
     use crate::{Component, Text};
+    /// The item rendered as the tab's icon.
     pub static ICON: Component<Text, CreativeTab> = Component::named(crate::abi::comp::CREATIVE_TAB_ICON);
+    /// A named texture that takes precedence over the item icon.
+    pub static ICON_TEXTURE: Component<Text, CreativeTab> = Component::named(crate::abi::comp::CREATIVE_TAB_ICON_TEXTURE);
 }
 
 /// A tint kind's color where no biome gives one.
@@ -516,6 +529,7 @@ pub mod biome {
     pub static DEEP_BELOW: Component<i32, Biome> = Component::named(b::DEEP_BELOW);
     pub static BARE_ABOVE: Component<i32, Biome> = Component::named(b::BARE_ABOVE);
     pub static ICE: Component<Text, Biome> = Component::named(b::ICE);
+    pub static EROSION: Component<[f64; 4], Biome> = Component::named(b::EROSION);
     pub static TINTS: Component<Vec<abi::BiomeTint>, Biome> = Component::named(b::TINTS);
 }
 
@@ -586,6 +600,7 @@ pub mod block {
     pub static OUTLINE: Component<Vec<[f32; 6]>, Block> = Component::named(b::OUTLINE);
     pub static SIGNAL: Component<abi::SignalDesc, Block> = Component::named(b::SIGNAL);
     pub static LIQUID_WALLS: Component<u8, Block> = Component::named(b::LIQUID_WALLS);
+    pub static ADHESION: Component<Vec<abi::Adhesion>, Block> = Component::named(b::ADHESION);
     pub static PIECES: Component<Vec<abi::Piece>, Block> = Component::named(b::PIECES);
     pub static RULES: Component<Vec<abi::BlockRule>, Block> = Component::named(b::RULES);
     pub static HAZARDS: Component<Vec<abi::Hazard>, Block> = Component::named(b::HAZARDS);
@@ -610,7 +625,6 @@ pub mod entity {
     pub static BONE_MODELS: Component<Vec<abi::BoneModel>, Entity> = Component::named(e::BONE_MODELS);
     pub static CATEGORY: Component<Text, Entity> = Component::named(e::CATEGORY);
     pub static TEMPLATE: Component<Text, Entity> = Component::named(e::TEMPLATE);
-    pub static BLOCK: Component<Text, Entity> = Component::named(e::BLOCK);
     pub static SEATS: Component<Vec<abi::Seat>, Entity> = Component::named(e::SEATS);
     pub static PROJECTILE: Component<abi::Projectile, Entity> = Component::named(e::PROJECTILE);
     pub static HITBOXES: Component<abi::Hitboxes, Entity> = Component::named(e::HITBOXES);

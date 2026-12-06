@@ -11,6 +11,48 @@ use parking_lot::RwLock;
 use rustc_hash::FxHashMap;
 use weft_abi::ItemStack;
 
+/// Move, split or swap an ordinary slot and the cursor.
+pub(crate) fn cursor_click(mut cursor: ItemStack, mut slot: ItemStack, button: u8, capacity: u32) -> Option<(ItemStack, ItemStack)> {
+    match (cursor.is_empty(), slot.is_empty()) {
+        (true, true) => return None,
+        (true, false) => {
+            let count = if button == 1 { slot.count.div_ceil(2) } else { slot.count };
+            cursor = ItemStack { count, ..slot };
+            slot.count -= count;
+        }
+        (false, empty) if empty || cursor.stacks_with(&slot) => {
+            let count = capacity.saturating_sub(slot.count).min(cursor.count);
+            let count = if button == 1 { count.min(1) } else { count };
+            if count == 0 {
+                return None;
+            }
+            slot = ItemStack { count: slot.count + count, ..cursor };
+            cursor.count -= count;
+        }
+        (false, false) if cursor.count <= capacity => std::mem::swap(&mut cursor, &mut slot),
+        _ => return None,
+    }
+    let canonical = |stack: ItemStack| if stack.is_empty() { ItemStack::EMPTY } else { stack };
+    Some((canonical(cursor), canonical(slot)))
+}
+
+pub(crate) fn pick_same_count(cursor: ItemStack, slot: ItemStack, limit: u32) -> u32 {
+    if cursor.is_empty() || slot.is_empty() || cursor.item != slot.item || cursor.data != slot.data {
+        return 0;
+    }
+    slot.count.min(limit.saturating_sub(cursor.count))
+}
+
+pub(crate) fn take_result(cursor: ItemStack, result: ItemStack, count: u32, limit: u32) -> Option<ItemStack> {
+    if cursor.is_empty() {
+        Some(ItemStack { count, ..result })
+    } else if cursor.stacks_with(&result) && count <= limit.saturating_sub(cursor.count) {
+        Some(ItemStack { count: cursor.count + count, ..cursor })
+    } else {
+        None
+    }
+}
+
 /// Components of one stack, sorted by component id.
 pub type Data = Arc<[(u32, Box<[u8]>)]>;
 
@@ -435,6 +477,62 @@ pub fn room_in(current: ItemStack, incoming: ItemStack, limit: u32) -> u32 {
     } else {
         0
     }
+}
+
+/// Plan all takes against the original contents, then place all stacks. A cycle needs no
+/// spare slot. Nothing touches an inventory until every move has been checked.
+pub fn plan_moves<K: Copy + Eq + std::hash::Hash>(
+    moves: &[weft_abi::ItemMove<K>],
+    get: impl Fn(K) -> ItemStack,
+    limit: impl Fn(K, ItemStack) -> u32,
+) -> Option<Vec<(K, ItemStack)>> {
+    #[derive(Clone, Copy)]
+    struct Change<K> {
+        key: K,
+        before: ItemStack,
+        after: ItemStack,
+    }
+    let mut ids = rustc_hash::FxHashMap::default();
+    let mut changes = Vec::<Change<K>>::new();
+    for &weft_abi::ItemMove { from, to, count } in moves {
+        if count == 0 || from == to {
+            continue;
+        }
+        let [src, _] = [from, to].map(|key| {
+            *ids.entry(key).or_insert_with(|| {
+                let i = changes.len();
+                let before = get(key);
+                changes.push(Change { key, before, after: before });
+                i
+            })
+        });
+        let source = &mut changes[src].after;
+        if source.is_empty() || source.count < count {
+            return None;
+        }
+        source.count -= count;
+        if source.count == 0 {
+            *source = ItemStack::EMPTY;
+        }
+    }
+    for &weft_abi::ItemMove { from, to, count } in moves {
+        if count == 0 || from == to {
+            continue;
+        }
+        let stack = ItemStack { count, ..changes[ids[&from]].before };
+        let Change { key, after, .. } = &mut changes[ids[&to]];
+        if room_in(*after, stack, limit(*key, stack)) < stack.count {
+            return None;
+        }
+        *after = if after.is_empty() { stack } else { ItemStack { count: after.count + stack.count, ..stack } };
+    }
+    Some(
+        changes
+            .into_iter()
+            .filter(|v| v.before != v.after)
+            .map(|v| (v.key, v.after))
+            .collect(),
+    )
 }
 
 /// Eligible slots and how much of the cursor stack to offer each one.

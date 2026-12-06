@@ -14,7 +14,7 @@ struct VOut {
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VOut {
-    return box_vertex(boxes[vi / 36u], vi % 36u);
+    return box_vertex(boxes[vi / 36u], vi % 36u, false);
 }
 
 fn item_box(vi: u32, ii: u32) -> Box {
@@ -33,22 +33,28 @@ fn item_box(vi: u32, ii: u32) -> Box {
 
 @vertex
 fn vs_item(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
-    return box_vertex(item_box(vi, ii), vi % 36u);
+    return box_vertex(item_box(vi, ii), vi % 36u, false);
 }
 
 // `v`: the vertex within the box, 6 per face.
-fn box_vertex(b: Box, v: u32) -> VOut {
+fn box_vertex(b: Box, v: u32, shadow: bool) -> VOut {
+    if b.ids.y == BOX_MODE_GIZMO_TRIANGLE {
+        let world = b.rows[min(v, 2u)].xyz;
+        return VOut(scene.view_proj * vec4(world, 1.0), vec2(0.0),
+            vec4(b.color.rgb, 1.0), b.ids.z, BOX_MODE_FILLED, 0.0, 0xffffffffu, b.color.rgb);
+    }
     let face = v / 6u;
     let c = TRI[v % 6u];
     var p = CORNERS[face * 4u + c];
+    let sign_text = b.ids.y == BOX_MODE_SIGN_GLYPH || b.ids.y == BOX_MODE_SIGN_IMAGE;
     // One face of a block's box, as the world mesher makes it: the rows place a unit square.
-    if b.ids.y == BOX_MODE_QUAD {
+    if b.ids.y == BOX_MODE_QUAD || sign_text {
         p = vec3(UVS[c].x, 1.0 - UVS[c].y, 0.0);
     }
     let local = vec4(p, 1.0);
     let world = vec3(dot(b.rows[0], local), dot(b.rows[1], local), dot(b.rows[2], local));
     var out: VOut;
-    out.clip = scene.view_proj * vec4(world, 1.0);
+    out.clip = select(scene.view_proj * vec4(world, 1.0), scene.sun_view * vec4(world, 1.0), shadow);
     out.dist = length(world);
     let uv = UVS[c];
     out.mode = b.ids.y;
@@ -79,15 +85,17 @@ fn box_vertex(b: Box, v: u32) -> VOut {
             out.glow = glow_map[out.layer];
         }
         out.uv = uv;
-    } else if b.ids.y == BOX_MODE_QUAD {
+    } else if b.ids.y == BOX_MODE_QUAD || sign_text {
         // A box is 6 faces to draw; this is one.
         if face != 0u {
             out.clip = vec4(0.0, 0.0, 0.0, 1.0);
         }
-        out.mode = BOX_MODE_FACES;
         out.layer = b.ids.z;
-        if out.layer < arrayLength(&glow_map) {
-            out.glow = glow_map[out.layer];
+        if !sign_text {
+            out.mode = BOX_MODE_FACES;
+            if out.layer < arrayLength(&glow_map) {
+                out.glow = glow_map[out.layer];
+            }
         }
         out.uv = mix(b.uvo.xy, b.uvo.zw, UVS[c]);
     }
@@ -104,7 +112,7 @@ fn box_vertex(b: Box, v: u32) -> VOut {
         lit = min(vec3(1.0), lit + lightning_ground(scene, world, light.x));
     }
     // Gamma-space shading applied in linear space, as in the world shader.
-    let shade = select(SHADE[face], b.dims.x, b.ids.y == BOX_MODE_QUAD);
+    let shade = select(SHADE[face], b.dims.x, b.ids.y == BOX_MODE_QUAD || sign_text);
     out.color = vec4(pow(tint * lit * shade * mix(vec3(1.0), vec3(1.0, 0.4, 0.4), hurt), vec3(2.2)), 1.0);
     return out;
 }
@@ -113,9 +121,31 @@ fn box_vertex(b: Box, v: u32) -> VOut {
 // player collides with comes closer than ~0.2 blocks, depth 0.3) but still sorted within itself.
 @vertex
 fn vs_hand_item(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
-    var out = box_vertex(item_box(vi, ii), vi % 36u);
+    var out = box_vertex(item_box(vi, ii), vi % 36u, false);
     out.clip.z = (0.5 + 0.5 * out.clip.z / out.clip.w) * out.clip.w;
     return out;
+}
+
+struct SunItemOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) @interpolate(flat) layer: u32,
+}
+
+@vertex
+fn vs_sun_item(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> SunItemOut {
+    if boxes[ii].ids.w != 0u {
+        return SunItemOut(vec4(0.0, 0.0, 0.0, 1.0), vec2(0.0), 0u);
+    }
+    let b = box_vertex(item_box(vi, ii), vi % 36u, true);
+    return SunItemOut(b.clip, b.uv, b.layer);
+}
+
+@fragment
+fn fs_sun_item(in: SunItemOut) {
+    if textureSampleLevel(textures[in.layer], nearest_clamp, in.uv, 0.0).a < 0.5 {
+        discard;
+    }
 }
 
 fn fog(in: VOut, rgb: vec3<f32>) -> vec3<f32> {
@@ -130,6 +160,11 @@ fn fs(in: VOut) -> @location(0) vec4<f32> {
         albedo = textureSample(textures[in.layer], nearest_mipped, in.uv);
     } else if in.mode == BOX_MODE_TEXEL {
         albedo = textureSampleLevel(textures[in.layer], nearest_mipped, in.uv, 0.0);
+    } else if in.mode == BOX_MODE_SIGN_GLYPH {
+        let ink = textureSampleLevel(textures[in.layer], nearest_clamp, in.uv, 0.0).r;
+        albedo = vec4(1.0, 1.0, 1.0, ink);
+    } else if in.mode == BOX_MODE_SIGN_IMAGE {
+        albedo = textureSampleLevel(textures[in.layer], nearest_clamp, in.uv, 0.0);
     }
     if in.mode == BOX_MODE_FLAMES {
         // Flames give their own light.

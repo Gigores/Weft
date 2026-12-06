@@ -22,6 +22,9 @@ use crate::ui::text::{self, Arg};
 use crate::ui::{Kind, Style, Ui};
 use crate::world::Cube;
 
+mod region_index;
+use region_index::RegionIndex;
+
 const REGION: i32 = 8;
 const ENTRIES: usize = (REGION * REGION * REGION) as usize;
 
@@ -427,10 +430,10 @@ impl Region {
             return Err(std::io::Error::other("region file over 4 GB until it is reopened and compacted"));
         }
         self.file.write_all(data)?;
-        self.header[i] = (end as u32, data.len() as u32);
         self.file.seek(SeekFrom::Start((i * 8) as u64))?;
         self.file.write_all(&(end as u32).to_le_bytes())?;
         self.file.write_all(&(data.len() as u32).to_le_bytes())?;
+        self.header[i] = (end as u32, data.len() as u32);
         Ok(())
     }
 }
@@ -446,6 +449,7 @@ pub struct Storage {
     /// Per dimension, the cubes saved: what differs from generation (clients generate the
     /// rest themselves).
     saved: Vec<FxHashSet<IVec3>>,
+    region_indices: Vec<RegionIndex>,
     /// What was last written for a cube this session: an unchanged one is not appended again.
     last_written: FxHashMap<(u32, IVec3), u64>,
     /// Per dimension, what distant terrain needs of the saved cubes (`lod_tops`).
@@ -473,37 +477,37 @@ impl Storage {
             .collect();
         let mut on_disk = FxHashSet::default();
         let mut saved = vec![FxHashSet::default(); dim_dirs.len()];
-        for (dim, dir) in dim_dirs.iter().enumerate() {
-            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let parts: Vec<i32> = name
-                    .strip_prefix("r.")
-                    .and_then(|n| n.strip_suffix(".bin"))
-                    .map_or(Vec::new(), |n| n.split('.').filter_map(|v| v.parse().ok()).collect());
-                if let [x, y, z] = parts[..] {
-                    let r = IVec3::new(x, y, z);
-                    on_disk.insert((dim as u32, r));
-                    // The header says which of its cubes are there.
-                    let mut raw = vec![0u8; ENTRIES * 8];
-                    if std::fs::File::open(e.path())
-                        .and_then(|mut f| f.read_exact(&mut raw))
-                        .is_ok()
-                    {
-                        for i in 0..ENTRIES {
-                            if raw[i * 8 + 4..i * 8 + 8] != [0; 4] {
-                                let i = i as i32;
-                                saved[dim].insert(r * REGION + IVec3::new(i % REGION, i / (REGION * REGION), i / REGION % REGION));
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let region_indices = dim_dirs
+            .iter()
+            .zip(&mut saved)
+            .enumerate()
+            .map(|(dim, (dir, saved))| {
+                RegionIndex::open(
+                    dir,
+                    |r| {
+                        on_disk.insert((dim as u32, r));
+                    },
+                    |pos| {
+                        saved.insert(pos);
+                    },
+                )
+            })
+            .collect();
         let lod = dim_dirs
             .iter()
             .map(|dir| crate::server::lod_tops::DimTops::read(&dir.join("lod.bin"), &mut |w| ids.runtime_id(w)))
             .collect();
-        Storage { meta, ids, regions: FxHashMap::default(), dim_dirs, on_disk, saved, last_written: FxHashMap::default(), lod }
+        Storage {
+            meta,
+            ids,
+            regions: FxHashMap::default(),
+            dim_dirs,
+            on_disk,
+            saved,
+            region_indices,
+            last_written: FxHashMap::default(),
+            lod,
+        }
     }
 
     fn region(&mut self, dim: u32, r: IVec3) -> Option<&mut Region> {
@@ -587,16 +591,20 @@ impl Storage {
             buf.hash(&mut h);
             h.finish()
         };
-        if self.last_written.insert((dim, pos), hash) == Some(hash) {
+        if self.last_written.get(&(dim, pos)) == Some(&hash) {
             return;
         }
         let packed = lz4_flex::compress_prepend_size(&buf);
         let (r, i) = region_of(pos);
-        if let Some(reg) = self.region(dim, r) {
-            if let Err(e) = reg.write(i, &packed) {
-                log::error!("saving cube {pos}: {e}");
-            }
+        let Some(reg) = self.region(dim, r) else { return };
+        if let Err(e) = reg.write(i, &packed) {
+            log::error!("saving cube {pos}: {e}");
+            self.regions.remove(&(dim, r));
+            self.region_indices[dim as usize].changed(r);
+            return;
         }
+        self.last_written.insert((dim, pos), hash);
+        self.region_indices[dim as usize].changed(r);
         self.saved[dim as usize].insert(pos);
         let seed = self.meta.seed;
         self.lod[dim as usize].saved(c, dim, seed, pos, &cube, around);
@@ -613,6 +621,9 @@ impl Storage {
         self.meta.save();
         for r in self.regions.values_mut() {
             let _ = r.file.flush();
+        }
+        for (dim, index) in self.region_indices.iter_mut().enumerate() {
+            index.flush(&self.dim_dirs[dim], |pos| self.regions.get(&(dim as u32, pos)));
         }
     }
 
@@ -652,11 +663,84 @@ impl Screen for ConfirmDelete {
                         // The screen promised it can be got back, so failing means keeping it.
                         if let Err(e) = std::fs::rename(&dir, &target) {
                             log::error!("could not move {} to the trash, it stays where it is: {e}", dir.display());
+                        } else {
+                            c.requests.push(Request::Close);
                         }
                     }
                     c.requests.push(Request::Close);
                 });
                 back_button(ui, cx, "menu.cancel", &[], 145.0, |c| c.requests.push(Request::Close));
+            });
+        });
+    }
+}
+
+struct WorldEdit {
+    world: WorldMeta,
+    cheats: Rc<std::cell::Cell<bool>>,
+}
+
+impl WorldEdit {
+    fn new(world: WorldMeta) -> Self {
+        crate::config::load_world(&world.configs);
+        Self { cheats: Rc::new(std::cell::Cell::new(world.cheats)), world }
+    }
+}
+
+impl Screen for WorldEdit {
+    fn name(&self) -> &str {
+        "core:world_edit"
+    }
+
+    fn build(&mut self, ui: &mut Ui, cx: &BuildCx) {
+        frame(ui, cx, "world.edit", |ui| {
+            label(ui, cx, "world.name", &[], "default");
+            let name = ui.add(Kind::input(&self.world.name, 32), Style::default().h(18.0).w(240.0));
+            ui.set_id(name, "name");
+            let hardcore = is_hardcore(&self.world);
+            let (cheats, shown) = (self.cheats.clone(), self.cheats.clone());
+            let toggle = bound_button(
+                ui,
+                240.0,
+                move || ("world.cheats".into(), vec![on_off(shown.get() && !hardcore)]),
+                move |_| {
+                    if !hardcore {
+                        cheats.set(!cheats.get());
+                    }
+                },
+            );
+            if let Kind::Button { enabled, .. } = &mut ui.nodes[toggle].kind {
+                *enabled = !hardcore;
+            }
+            let rules = button(ui, cx, "world.rules", &[], 240.0, |c| c.requests.push(Request::Screen("core:world_rules".into())));
+            if let Kind::Button { enabled, .. } = &mut ui.nodes[rules].kind {
+                *enabled = !hardcore;
+            }
+            let world = self.world.clone();
+            button(ui, cx, "world.delete", &[], 240.0, move |c| {
+                c.requests
+                    .push(Request::Open(Box::new(ConfirmDelete { world: world.clone() })));
+            });
+            ui.container(Style::row().gap(6.0), |ui| {
+                let (world, cheats) = (self.world.clone(), self.cheats.clone());
+                button(ui, cx, "menu.done", &[], 117.0, move |c| {
+                    if let Some(mut latest) = WorldMeta::load(&world.dir) {
+                        if let Some(name) = c.input_text("name").filter(|s| !s.trim().is_empty()) {
+                            latest.name = name.trim().replace(['\r', '\n'], " ");
+                        }
+                        if !hardcore {
+                            latest.cheats = cheats.get();
+                            let edited = crate::config::world_values();
+                            latest
+                                .configs
+                                .retain(|(name, _)| crate::config::by_name(name).is_none());
+                            latest.configs.extend(edited);
+                        }
+                        latest.save();
+                    }
+                    c.requests.push(Request::Close);
+                });
+                back_button(ui, cx, "menu.cancel", &[], 117.0, |c| c.requests.push(Request::Close));
             });
         });
     }
@@ -723,43 +807,29 @@ impl Screen for WorldSelect {
                 }
                 ui.spacer();
                 let sel = selected.and_then(|i| worlds.get(i)).cloned();
-                let play = button(ui, cx, "world.play", &[], 156.0, move |c| {
-                    if let Some(w) = &sel {
-                        enter(c, w);
+                ui.container(Style::row().gap(4.0), |ui| {
+                    let world = sel.clone();
+                    let play = button(ui, cx, "world.play", &[], 131.0, move |c| {
+                        if let Some(w) = &world {
+                            enter(c, w);
+                        }
+                    });
+                    let edit = crate::mods_screen::icon_button(ui, cx, "button", "menu_editor", "world.edit", &[], move |c| {
+                        if let Some(w) = &sel {
+                            c.requests
+                                .push(Request::Open(Box::new(WorldEdit::new(w.clone()))));
+                        }
+                    });
+                    ui.set_id(play, "play");
+                    ui.set_id(edit, "edit");
+                    ui.nodes[edit].style = Style::default().size(21.0, 20.0).center();
+                    for id in [play, edit] {
+                        if let Kind::Button { enabled, .. } = &mut ui.nodes[id].kind {
+                            *enabled = selected.is_some();
+                        }
                     }
                 });
-                if let Kind::Button { enabled, .. } = &mut ui.nodes[play].kind {
-                    *enabled = selected.is_some();
-                }
-                ui.set_id(play, "play");
                 button(ui, cx, "world.create", &[], 156.0, |c| c.requests.push(Request::Screen("core:create_world".into())));
-                let sel = selected.and_then(|i| worlds.get(i)).cloned();
-                let del = button(ui, cx, "world.delete", &[], 156.0, move |c| {
-                    if let Some(w) = &sel {
-                        c.requests
-                            .push(Request::Open(Box::new(ConfirmDelete { world: w.clone() })));
-                    }
-                });
-                if let Kind::Button { enabled, .. } = &mut ui.nodes[del].kind {
-                    *enabled = selected.is_some();
-                }
-                // The selected world's cheats, changed where it is chosen.
-                let sel = selected.and_then(|i| worlds.get(i)).cloned();
-                let on = sel.as_ref().is_some_and(|w| w.cheats);
-                let cheats = button(ui, cx, "world.cheats", &[on_off(on)], 156.0, move |c| {
-                    if let Some(mut w) = sel.clone() {
-                        w.cheats = !w.cheats;
-                        w.save();
-                        c.requests.push(Request::Rebuild);
-                    }
-                });
-                // Hardcore stays without.
-                let hardcore = selected
-                    .and_then(|i| worlds.get(i))
-                    .is_some_and(is_hardcore);
-                if let Kind::Button { enabled, .. } = &mut ui.nodes[cheats].kind {
-                    *enabled = selected.is_some() && !hardcore;
-                }
                 let dir = cx.settings.run_dir.join("saves");
                 let open = button(ui, cx, "world.folder", &[], 156.0, move |_| crate::packs::open_folder(&dir));
                 ui.set_id(open, "saves_folder");

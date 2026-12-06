@@ -52,7 +52,12 @@ pub(crate) fn placement(
     let axis = face as usize / 2;
     let positive = face % 2 == 1;
     let def = c.block_of(state);
-    let by_face = by_face && !def.grid_placement;
+    use weft_abi::PlacementMode;
+    let by_face = match def.placement_mode {
+        PlacementMode::Player => by_face,
+        PlacementMode::Grid => false,
+        PlacementMode::Face | PlacementMode::Hit => true,
+    };
     // Find the clicked unit of the supporting instance's grid, even in a covered cell.
     let shift = if by_face && !replacing { surface.shift().rem_euclid(DVec3::ONE) } else { DVec3::ZERO };
     let local = DVec3::from_array(hit.map(f64::from)) - shift;
@@ -89,7 +94,17 @@ pub(crate) fn placement(
         return Some((cell, aligned, hit));
     }
     let mut offset = shift;
-    if inner {
+    if def.placement_mode == PlacementMode::Hit {
+        let bounds = Part::aligned(state)
+            .bounds(c)
+            .reduce(|a, b| Aabb { min: a.min.min(b.min), max: a.max.max(b.max) })?;
+        let mut anchor = (bounds.min + bounds.max) * 0.5;
+        anchor[axis] = if positive { bounds.min[axis] } else { bounds.max[axis] };
+        offset += local - anchor;
+        if !inner && !replacing {
+            offset -= normal.as_dvec3();
+        }
+    } else if inner {
         let mount = Part::aligned(state)
             .bounds(c)
             .map(|b| if positive { b.min[axis] } else { b.max[axis] })
@@ -570,6 +585,17 @@ pub trait Cells {
     fn masks_liquid(&self) -> bool {
         false
     }
+
+    fn masks_liquid_at(&self, _point: DVec3) -> bool {
+        false
+    }
+
+    fn visit_spaces(&self, _area: Aabb, mut visit: impl FnMut(&dyn Cells, Transform) -> bool) -> bool
+    where
+        Self: Sized,
+    {
+        visit(self, Transform::default())
+    }
 }
 
 pub type DryVolume<'a> = (Transform, &'a [(IVec3, IVec3)]);
@@ -584,6 +610,7 @@ pub fn inside_dry_volume((place, boxes): DryVolume<'_>, point: DVec3) -> bool {
 pub struct ObservedCells<'a, C> {
     pub cells: C,
     pub dry: &'a [DryVolume<'a>],
+    pub bodies: &'a [Body<'a>],
 }
 
 impl<C: Cells> Cells for ObservedCells<'_, C> {
@@ -601,14 +628,27 @@ impl<C: Cells> Cells for ObservedCells<'_, C> {
     }
     fn liquid_block_at(&self, c: &Content, point: DVec3) -> Option<u32> {
         let state = self.cells.liquid_block_at(c, point)?;
-        let dry = self
-            .dry
-            .iter()
-            .any(|&volume| inside_dry_volume(volume, point));
-        (!dry).then_some(state)
+        (!self.masks_liquid_at(point)).then_some(state)
     }
     fn masks_liquid(&self) -> bool {
-        !self.dry.is_empty()
+        !self.dry.is_empty() || !self.bodies.is_empty()
+    }
+    fn masks_liquid_at(&self, point: DVec3) -> bool {
+        self.dry
+            .iter()
+            .any(|&volume| inside_dry_volume(volume, point))
+    }
+    fn visit_spaces(&self, area: Aabb, mut visit: impl FnMut(&dyn Cells, Transform) -> bool) -> bool {
+        if visit(self, Transform::default()) {
+            return true;
+        }
+        self.bodies
+            .iter()
+            .filter(|b| b.aabb.min.cmple(area.max).all() && b.aabb.max.cmpge(area.min).all())
+            .any(|b| {
+                b.blocks
+                    .is_some_and(|(blocks, place)| visit(&BodyCells(blocks), place))
+            })
     }
 }
 
@@ -1062,7 +1102,7 @@ pub fn push<'a>(
     (shift, crushes)
 }
 
-fn each_solid_with_state(c: &Content, block: &impl Cells, area: Aabb, mut f: impl FnMut(Aabb, u32) -> bool) -> bool {
+pub(crate) fn each_solid_with_state(c: &Content, block: &impl Cells, area: Aabb, mut f: impl FnMut(Aabb, u32) -> bool) -> bool {
     each_shape(c, block, area, |shape, state| f(shape.bounds(), state))
 }
 
@@ -1500,7 +1540,8 @@ pub fn raycast(c: &Content, block: &impl Cells, origin: DVec3, dir: DVec3, max: 
                     && s.collision
                         .iter()
                         .any(|b| (0..3).all(|i| (b[i] as f64..b[i + 3] as f64).contains(&local[i])));
-                let near = if let Some(cylinder) = s.cylinder {
+                let target = if solid && !wanted { &[] } else { s.target_outline() };
+                let near = if let Some(cylinder) = s.cylinder.filter(|_| target.is_empty()) {
                     convex::cylinder_ray(cylinder, local, dir, max)
                 } else if stuck {
                     // Entered, as it were, through the face it looks most toward.
@@ -1509,7 +1550,13 @@ pub fn raycast(c: &Content, block: &impl Cells, origin: DVec3, dir: DVec3, max: 
                         .unwrap_or(0);
                     Some((0.0, (axis * 2) as u8 + (dir[axis] < 0.0) as u8))
                 } else {
-                    let boxes = if solid && !wanted { &s.collision } else { &s.selection };
+                    let boxes = if solid && !wanted {
+                        &s.collision
+                    } else if target.is_empty() {
+                        &s.selection
+                    } else {
+                        target
+                    };
                     boxes
                         .iter()
                         .filter_map(|b| ray_box(local, dir, b, max))
@@ -1554,7 +1601,7 @@ fn ray_box(o: DVec3, d: DVec3, b: &[f32; 6], max: f64) -> Option<(f64, u8)> {
 /// Whether liquid fills the block `level` above the feet at `pos` (0 the feet, the eye height for
 /// eyes): the one question of "in water", asked at the height the caller means.
 pub fn in_liquid(c: &Content, block: &impl Cells, pos: DVec3, level: f64) -> bool {
-    block.liquid_block_at(c, pos + DVec3::Y * level).is_some()
+    liquid_state_at(c, block, pos + DVec3::Y * level).is_some()
 }
 
 /// What the cells a box of that height stands in do to it, by all that is in them: the one answer
@@ -1574,9 +1621,15 @@ pub fn body_level(height: f64) -> f64 {
 
 pub fn around(c: &Content, block: &impl Cells, pos: DVec3, height: f64, half_width: f64) -> Around {
     let area = Aabb::around(pos, half_width + 1e-4, height);
-    let lo = area.min.floor().as_ivec3();
-    let hi = area.max.floor().as_ivec3();
-    let climbing = (lo.y..=hi.y).any(|y| {
+    let climbing = block.visit_spaces(area, |cells, place| climbs(c, cells, place, area));
+    Around { in_liquid: in_liquid(c, block, pos, 0.0) || in_liquid(c, block, pos, body_level(height)), climbing }
+}
+
+fn climbs(c: &Content, block: &dyn Cells, place: Transform, area: Aabb) -> bool {
+    let local = place.box_to_local(area);
+    let lo = local.min.floor().as_ivec3();
+    let hi = local.max.floor().as_ivec3();
+    (lo.y..=hi.y).any(|y| {
         (lo.z..=hi.z).any(|z| {
             (lo.x..=hi.x).any(|x| {
                 let cell = IVec3::new(x, y, z);
@@ -1585,28 +1638,129 @@ pub fn around(c: &Content, block: &impl Cells, pos: DVec3, height: f64, half_wid
                         c.states[part.state as usize].flags & bf::CLIMBABLE != 0
                             && part
                                 .bounds(c)
-                                .any(|b| area.intersects(&Aabb { min: cell.as_dvec3() + b.min, max: cell.as_dvec3() + b.max }))
+                                .any(|b| contact_box(area, b.shifted(cell.as_dvec3()), place))
                     })
                 })
             })
         })
-    });
-    Around { in_liquid: in_liquid(c, block, pos, 0.0) || in_liquid(c, block, pos, body_level(height)), climbing }
+    })
+}
+
+pub(crate) fn contact_box(area: Aabb, local: Aabb, place: Transform) -> bool {
+    area.intersects(&place.box_to_world(local))
+        && (place.rotation() == DQuat::IDENTITY || convex_contact(Solid::Box(local), place, Solid::Box(area), DVec3::ZERO).is_some())
 }
 
 /// Which liquid a point is under, its surface considered: water in a block only fills it up to
 /// its level, unless more of the same is on top.
 pub fn liquid_at(c: &Content, block: &impl Cells, p: DVec3) -> Option<u16> {
-    let at = p.floor().as_ivec3();
-    let (liquid, surface) = surface_of(c, block, at, block.liquid_block_at(c, p)?)?;
-    (p.y <= surface).then_some(liquid)
+    find_liquid(block, p, |cells, point| local_liquid(c, cells, point)).and_then(|state| c.states[state as usize].liquid)
+}
+
+pub(crate) fn body_liquid_at(c: &Content, blocks: &dyn Blocks, place: Transform, point: DVec3) -> Option<u16> {
+    let (lo, hi) = blocks.bounds()?;
+    let local = place.to_local(point);
+    let cell = local.floor().as_ivec3();
+    if !cell.cmpge(lo).all() || !cell.cmple(hi).all() {
+        return None;
+    }
+    liquid_at(c, &BodyCells(blocks), local)
+}
+
+pub(crate) fn liquid_state_at(c: &Content, block: &impl Cells, p: DVec3) -> Option<u32> {
+    find_liquid(block, p, |cells, point| cells.liquid_block_at(c, point))
+}
+
+fn find_liquid(block: &impl Cells, p: DVec3, mut sample: impl FnMut(&dyn Cells, DVec3) -> Option<u32>) -> Option<u32> {
+    let mut found = None;
+    block.visit_spaces(Aabb { min: p, max: p }, |cells, place| {
+        found = sample(cells, place.to_local(p));
+        found.is_some()
+    });
+    found
+}
+
+fn local_liquid(c: &Content, cells: &dyn Cells, p: DVec3) -> Option<u32> {
+    let state = cells.liquid_block_at(c, p)?;
+    let (_, surface) = surface_of(c, cells, p.floor().as_ivec3(), state)?;
+    (p.y <= surface).then_some(state)
 }
 
 pub fn liquid_surface(c: &Content, block: &impl Cells, at: IVec3) -> Option<(u16, f64)> {
     surface_of(c, block, at, block.liquid(c, at)?)
 }
 
-fn surface_of(c: &Content, block: &impl Cells, at: IVec3, state: u32) -> Option<(u16, f64)> {
+pub(crate) fn liquid_walls(c: &Content, cells: &(impl Cells + ?Sized), at: IVec3) -> Option<u8> {
+    let (main, layout) = cells.cell(at)?;
+    Some(if layout.offsets.is_empty() && layout.covers.is_empty() && layout.extras.len() <= 1 {
+        std::iter::once(main)
+            .chain(layout.extras.iter().copied())
+            .fold(0, |walls, s| walls | c.liquid_walls[s as usize])
+    } else {
+        layout.covered_faces(c, main, true)
+    })
+}
+
+/// Horizontal flow follows the liquid's level gradient, including across a drop.
+pub(crate) fn liquid_current(c: &Content, cells: &impl Cells, area: Aabb) -> DVec3 {
+    let mut flow = DVec3::ZERO;
+    cells.visit_spaces(area, |cells, place| {
+        let bounds = place.box_to_local(area);
+        let lo = bounds.min.floor().as_ivec3();
+        let hi = bounds.max.ceil().as_ivec3();
+        let mut wet = false;
+        let mut current = DVec3::ZERO;
+        for y in lo.y..hi.y {
+            for z in lo.z..hi.z {
+                for x in lo.x..hi.x {
+                    let at = IVec3::new(x, y, z);
+                    let corner = at.as_dvec3();
+                    let min = bounds.min.max(corner);
+                    let max = bounds.max.min(corner + DVec3::ONE);
+                    let sample = ((min + max) * 0.5).with_y(min.y);
+                    let Some(state) = local_liquid(c, cells, sample) else { continue };
+                    wet = true;
+                    current += current_in_space(c, cells, at, state) * (max.x - min.x) * (max.z - min.z);
+                }
+            }
+        }
+        flow = place.vector_to_world(current.normalize_or_zero());
+        wet
+    });
+    flow
+}
+
+fn current_in_space(c: &Content, cells: &dyn Cells, at: IVec3, state: u32) -> DVec3 {
+    let liquid = c.states[state as usize].liquid;
+    let walls = liquid_walls(c, cells, at).unwrap_or(63);
+    let level = f64::from(c.states[state as usize].level);
+    let mut flow = DVec3::ZERO;
+    let same_liquid = |p| {
+        cells
+            .liquid(c, p)
+            .filter(|&s| c.states[s as usize].liquid == liquid)
+    };
+    for (face, &dir) in crate::world::DIRS.iter().enumerate() {
+        if dir.y != 0 || walls & (1 << face) != 0 {
+            continue;
+        }
+        let next = at + dir;
+        let next_walls = liquid_walls(c, cells, next).unwrap_or(63);
+        if next_walls & (1 << (face ^ 1)) != 0 {
+            continue;
+        }
+        if let Some(other) = same_liquid(next) {
+            flow += dir.as_dvec3() * (f64::from(c.states[other as usize].level) - level);
+        } else if next_walls & (1 << 2) == 0
+            && let Some(other) = same_liquid(next - IVec3::Y)
+        {
+            flow += dir.as_dvec3() * (8.0 + f64::from(c.states[other as usize].level) - level);
+        }
+    }
+    flow.normalize_or_zero()
+}
+
+fn surface_of(c: &Content, block: &(impl Cells + ?Sized), at: IVec3, state: u32) -> Option<(u16, f64)> {
     let st = &c.states[state as usize];
     let liquid = st.liquid?;
     let covered = block
@@ -1640,6 +1794,7 @@ pub struct Control {
     pub sprint: bool,
     /// Swimming: goes where it looks, this being the look's up component.
     pub swim_look: Option<f64>,
+    pub swim_velocity: Option<DVec3>,
     /// Never steps off an edge, and holds on to a ladder (sneaking).
     pub careful: bool,
 }
@@ -1720,8 +1875,7 @@ pub fn walk(
     let feet = pos.floor().as_ivec3();
     let started_in = around(c, block, *pos, f.height, f.half_width);
     let Around { in_liquid: liquid, climbing } = started_in;
-    let drag = block
-        .liquid_block_at(c, *pos)
+    let drag = liquid_state_at(c, block, *pos)
         .or_else(|| {
             block
                 .main(feet)
@@ -1737,7 +1891,10 @@ pub fn walk(
         }
     };
     let mut jumped = false;
-    if liquid {
+    let directed_swim = ctl.swim_velocity.filter(|_| liquid);
+    if let Some(swim) = directed_swim {
+        *vel = swim;
+    } else if liquid {
         accelerate(vel, ctl.liquid * drag);
         if ctl.swim {
             vel.y += 0.04;
@@ -1790,7 +1947,7 @@ pub fn walk(
     // static grip on a gentle slope while leaving nearly all of the slope force on ice.
     let grip = 2.5 * (1.0 - slip).powi(2);
     let move_by = |delta, step| move_box_excluding(c, block, bodies, [skip, 0], before, f.half_width, f.height, delta, step, grip);
-    let step = if on_ground { f.moves.step } else { 0.0 };
+    let step = if on_ground && directed_swim.is_none() { f.moves.step } else { 0.0 };
     let travel = *vel;
     let mut r = move_by(travel, step);
     if ctl.auto_jump > 0.0 && on_ground && !jumped && !liquid && !climbing && !ctl.careful && (r.hit[0] || r.hit[2]) {
@@ -1815,11 +1972,11 @@ pub fn walk(
         vel.x *= keep;
         vel.z *= keep;
         vel.y *= 0.8;
-        if !ctl.sprint {
+        if directed_swim.is_none() && !ctl.sprint {
             vel.y -= f.gravity / 16.0;
         }
         // Up a ledge out of the water, vanilla's little boost at a wall with room above it.
-        if r.hit[0] || r.hit[2] {
+        if directed_swim.is_none() && (r.hit[0] || r.hit[2]) {
             let at = DVec3::new(before.x + travel.x, pos.y + vel.y + 0.6, before.z + travel.z);
             let above = Aabb::around(at, f.half_width, f.height);
             if !occupied(c, block, bodies, skip, above) {

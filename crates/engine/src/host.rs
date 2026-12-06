@@ -77,9 +77,13 @@ pub static HOST: Host = Host {
     inventory_get,
     inventory_set,
     inventory_insert,
+    inventory_move,
+    inventory_move_into,
     selected_slot,
 
-    block_entity,
+    block_instance,
+    block_location,
+    block_instance_state,
     open_menu,
     menu_group,
     inventory_group,
@@ -88,12 +92,14 @@ pub static HOST: Host = Host {
     recipe_match,
     recipe_process,
     recipe_find,
+    recipe_related,
     recipe_info,
     recipe_output,
     recipe_roll,
     recipe_consume,
     item_block,
     ui_open: crate::client::modui::ui_open,
+    ui_recipe: crate::client::modui::ui_recipe,
     ui_close: crate::client::modui::ui_close,
     ui_text: crate::client::modui::ui_text,
     client_player: crate::client::modui::client_player,
@@ -118,6 +124,9 @@ pub static HOST: Host = Host {
     gizmo,
     gizmo_text,
     reg_client_frame,
+    reg_after_init,
+    reg_tooltip,
+    tooltip_edit: crate::hud::tooltip_edit,
     reg_camera_frame,
     client_pose_bone: crate::app::api::client_pose_bone,
     client_bone_position: crate::app::api::client_bone_position,
@@ -146,6 +155,12 @@ pub static HOST: Host = Host {
     client_control: crate::app::api::client_set_player,
     client_op: crate::app::api::client_command,
     client_text: crate::app::api::client_text,
+    client_translate: crate::app::api::client_translate,
+    client_sound_stream_open: crate::app::api::client_sound_stream_open,
+    client_sound_stream_push: crate::app::api::client_sound_stream_push,
+    client_sound_stream_position: crate::app::api::client_sound_stream_position,
+    client_sound_stream_filter: crate::app::api::client_sound_stream_filter,
+    client_sound_stream_close: crate::app::api::client_sound_stream_close,
     client_music: crate::app::api::client_music,
     client_music_status: crate::app::api::client_music_status,
     client_music_track: crate::app::api::client_music_track,
@@ -155,6 +170,8 @@ pub static HOST: Host = Host {
     client_light: crate::app::api::client_light,
     client_slot: crate::app::api::client_slot,
     client_menu: crate::app::api::client_menu,
+    client_menu_group: crate::app::api::client_menu_group,
+    client_menu_move: crate::app::api::client_menu_move,
     client_entities: crate::app::api::client_entities,
     client_ui_rect: crate::app::api::client_ui_rect,
     client_draw: crate::app::api::client_draw,
@@ -202,12 +219,24 @@ pub static HOST: Host = Host {
     config_text,
     config_set_text,
     action_play,
+    brain_wake,
+    brain_enable,
+    brain_install,
+    brain_status,
+    nearby,
+    sense_block,
+    block_path_clear,
+    hitbox_touches,
+    brain_observe,
+    brain_gaze,
+    entity_hands,
     action_override,
     play_sound,
     client_play_sound: crate::app::api::client_play_sound,
     biome_at,
     navigate,
     navigating,
+    navigate_with,
     block_list,
     place,
     unplace,
@@ -369,6 +398,16 @@ unsafe extern "C" fn structure_near(
 }
 
 unsafe extern "C" fn navigate(w: *mut abi::WorldCtx, id: u64, target: *const abi::Vec3, speed: f32) -> u32 {
+    unsafe { navigate_with(w, id, target, speed, std::ptr::null()) }
+}
+
+unsafe extern "C" fn navigate_with(
+    w: *mut abi::WorldCtx,
+    id: u64,
+    target: *const abi::Vec3,
+    speed: f32,
+    opts: *const abi::RouteOptions,
+) -> u32 {
     unsafe {
         let c = content();
         let d = dim(w);
@@ -380,7 +419,21 @@ unsafe extern "C" fn navigate(w: *mut abi::WorldCtx, id: u64, target: *const abi
         if let Some(e) = d.entities.get_mut(id) {
             e.jump_mul = jump_mul;
         }
-        d.navigate(id, target, speed * mul) as u32
+        let profile = opts.as_ref().and_then(|opts| {
+            let e = d.entities.get(id)?;
+            let liquids = if opts.medium == abi::navigation::SWIM {
+                let inv = d
+                    .entities
+                    .inventories
+                    .get(&id)
+                    .map_or(&[][..], Vec::as_slice);
+                crate::content::swims_in(c, e.kind, crate::content::equipped(c, e.kind, inv))
+            } else {
+                Vec::new()
+            };
+            Some(crate::server::path::Profile::new(opts, liquids))
+        });
+        d.navigate(id, target, speed * mul, profile) as u32
     }
 }
 
@@ -457,6 +510,38 @@ unsafe extern "C" fn action_play(w: *mut abi::WorldCtx, id: u64, name: Str, loop
     }
 }
 
+unsafe extern "C" fn brain_wake(w: *mut abi::WorldCtx, id: u64, rule: Str) -> u32 {
+    unsafe { dim(w).wake_brain(content(), id, rule.as_str()) as u32 }
+}
+
+unsafe extern "C" fn brain_enable(w: *mut abi::WorldCtx, id: u64, rule: Str, enable: u32) -> u32 {
+    unsafe { dim(w).enable_brain(content(), id, rule.as_str(), enable != 0) as u32 }
+}
+
+unsafe extern "C" fn brain_install(w: *mut abi::WorldCtx, id: u64, source: u32, rule: Str) -> u32 {
+    unsafe { dim(w).install_brain_rule(content(), id, source, rule.as_str()) as u32 }
+}
+
+unsafe extern "C" fn brain_status(w: *mut abi::WorldCtx, id: u64, rule: Str, out: *mut abi::BrainOffer) -> u32 {
+    unsafe {
+        let Some(offer) = dim(w).brain_status(content(), id, rule.as_str()) else { return 0 };
+        *out = offer;
+        1
+    }
+}
+
+unsafe extern "C" fn entity_hands(w: *mut abi::WorldCtx, id: u64, out: *mut [ItemStack; 2]) {
+    unsafe {
+        let entities = &dim(w).entities;
+        let c = content();
+        let off = entities
+            .get(id)
+            .zip(entities.inventories.get(&id))
+            .map_or(ItemStack::EMPTY, |(e, inv)| crate::content::in_off_hand(c, e.kind, inv));
+        *out = [entities.held(id), off];
+    }
+}
+
 unsafe extern "C" fn play_sound(w: *mut abi::WorldCtx, who: abi::Who, sound: u32, pos: *const abi::Vec3, volume: f32, pitch: f32) {
     unsafe {
         if (sound as usize) < content().game.sounds.len() {
@@ -527,6 +612,104 @@ unsafe fn dim<'a>(w: *mut abi::WorldCtx) -> &'a mut Dim {
 
 unsafe fn space_id(w: *mut abi::WorldCtx) -> u64 {
     unsafe { (*w).frame }
+}
+
+unsafe extern "C" fn nearby(
+    w: *mut abi::WorldCtx,
+    pos: *const abi::Vec3,
+    radius: f64,
+    kind: u32,
+    skip: u64,
+    out: *mut abi::Neighbor,
+    cap: usize,
+) -> usize {
+    unsafe { dim(w).nearby(space_id(w), crate::world::dvec(*pos), radius, kind, skip, std::slice::from_raw_parts_mut(out, cap)) }
+}
+
+unsafe extern "C" fn sense_block(w: *mut abi::WorldCtx, pos: *const abi::BlockPos) -> u32 {
+    unsafe { dim(w).sense_block(space_id(w), ip(pos)).unwrap_or(u32::MAX) }
+}
+
+unsafe extern "C" fn block_path_clear(w: *mut abi::WorldCtx, id: u64, target: *const abi::Vec3) -> u32 {
+    use crate::physics::{self, Aabb, Solid, Transform};
+    let (d, frame, c, target) = unsafe { (dim(w), space_id(w), content(), crate::world::dvec(*target)) };
+    let Some(entity) = d.entities.get(id) else { return 0 };
+    let pose = d.space_pose(frame);
+    let start = pose.to_local(entity.pos);
+    let extent = (target - start).abs().max_element();
+    if !target.is_finite() || extent > 1024.0 {
+        return 0;
+    }
+    let dims = entity.dims(c);
+    // Keep each swept bounds local even on long diagonals.
+    let segments = (extent / 4.0).ceil().max(1.0) as u32;
+    let delta = (target - start) / f64::from(segments);
+    let world_delta = pose.to_world(target) - entity.pos;
+    let world_delta = world_delta / f64::from(segments);
+    let to_space = Transform::default().relative_to(pose);
+    for segment in 0..segments {
+        let bounds = Solid::Box(Aabb::around(entity.pos + world_delta * f64::from(segment), dims.half_width, dims.height));
+        let mut clear = true;
+        physics::rotated_contacts(c, d.space(frame), bounds, to_space, delta, |hit| {
+            if hit.depth > 1e-6 || hit.fraction < 1.0 && hit.normal.dot(delta) < -1e-7 {
+                clear = false;
+            }
+        });
+        if !clear {
+            return 0;
+        }
+    }
+    1
+}
+
+unsafe extern "C" fn hitbox_touches(w: *mut abi::WorldCtx, entity: u64, part: u32, other: u64) -> u32 {
+    let (d, c) = (unsafe { dim(w) }, content());
+    if entity == other {
+        return 0;
+    }
+    let (Some(e), Some(other)) = (d.entities.get(entity), d.entities.get(other)) else { return 0 };
+    if !e.is_body() || !other.is_body() || !e.alive() || !other.alive() {
+        return 0;
+    }
+    let bounds = other.aabb(c);
+    if part == 0 {
+        return e.aabb(c).intersects(&bounds) as u32;
+    }
+    let Some(rig) = &c.game.entities[e.kind as usize].hitboxes else { return 0 };
+    let mut scratch = crate::hitbox::Scratch::default();
+    crate::hitbox::place(rig, &e.hit_body(c, e.pos), &mut scratch);
+    scratch
+        .parts
+        .iter()
+        .any(|placed| placed.id == part && placed.intersects(&bounds)) as u32
+}
+
+unsafe extern "C" fn brain_observe(w: *mut abi::WorldCtx, observer: u64, source: u64, component: u32, out: *mut u8, size: usize) -> u32 {
+    let d = unsafe { dim(w) };
+    if d.entities.get(source).is_none() {
+        return 0;
+    }
+    let Some(value) = d
+        .entities
+        .comps
+        .get(&(source, component))
+        .filter(|value| value.len() == size)
+    else {
+        return 0;
+    };
+    unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), out, size) };
+    d.observe_brain(observer, source, component);
+    1
+}
+
+unsafe extern "C" fn brain_gaze(
+    w: *mut abi::WorldCtx,
+    actor: u64,
+    viewer: u64,
+    options: *const abi::GazeOptions,
+    out: *mut abi::GazeState,
+) {
+    unsafe { *out = dim(w).watch_gaze(actor, viewer, *options) };
 }
 
 fn ip(p: *const abi::BlockPos) -> IVec3 {
@@ -761,10 +944,6 @@ unsafe extern "C" fn entity_spawn(w: *mut abi::WorldCtx, desc: *const abi::Spawn
         misuse("entity_spawn", || format!("no entity kind {kind}"));
         return 0;
     }
-    if c.game.is_block_entity(kind) {
-        misuse("entity_spawn", || format!("{} belongs to a block, set the block instead", c.game.entities[kind as usize].name));
-        return 0;
-    }
     let is_item = kind == c.game.item_kind;
     if !is_item && !d.stack.is_empty() {
         misuse("entity_spawn", || format!("{} carries no stack", c.game.entities[kind as usize].name));
@@ -961,7 +1140,7 @@ unsafe extern "C" fn entity_walk(w: *mut abi::WorldCtx, id: u64, dir: *const [f3
         if let Some(e) = d.entities.get_mut(id).filter(|e| !e.player) {
             // What it may not do, its keys don't do: as a hungry player's sprint key.
             let keys = if can_sprint < 1.0 { keys & !abi::walk::SPRINT } else { keys };
-            e.walk = Some(crate::server::entity::Walk { dir: *dir, speed: speed * mul, keys });
+            e.walk = Some(crate::server::entity::Walk { dir: *dir, speed: speed * mul, keys, swim_velocity: None });
             e.jump_mul = jump_mul;
             // It takes off with the key, and comes down when it may fly no more or lands.
             if keys & abi::walk::FLY != 0 || can_fly < 1.0 {
@@ -1101,6 +1280,7 @@ unsafe extern "C" fn entities_in(
 unsafe extern "C" fn component(w: *mut abi::WorldCtx, id: u64, comp: u32) -> *mut u8 {
     unsafe {
         let d = dim(w);
+        d.track_brain_write(content(), id, comp);
         // Writes are found by comparing at sync time (`Entities::find_changes`).
         d.entities
             .comps
@@ -1173,12 +1353,58 @@ unsafe extern "C" fn inventory_insert(w: *mut abi::WorldCtx, h: *const abi::Hold
     }
 }
 
+unsafe extern "C" fn inventory_move(w: *mut abi::WorldCtx, moves: abi::Slice<abi::ItemMove<abi::InventorySlot>>) -> u32 {
+    if moves.len > abi::MAX_ITEM_MOVES {
+        return 0;
+    }
+    unsafe { crate::server::holder::move_items(dim(w), content(), moves.as_slice()) as u32 }
+}
+
+unsafe extern "C" fn inventory_move_into(w: *mut abi::WorldCtx, from: abi::InventorySlot, to: *const abi::Holder) -> u32 {
+    unsafe { crate::server::holder::move_into(dim(w), content(), from, *to, space_id(w)) }
+}
+
 unsafe extern "C" fn selected_slot(w: *mut abi::WorldCtx, player: u64) -> u32 {
     unsafe { dim(w).entities.get(player).map_or(0, |e| e.selected) }
 }
 
-unsafe extern "C" fn block_entity(w: *mut abi::WorldCtx, pos: *const abi::BlockPos) -> u64 {
+unsafe extern "C" fn block_instance(w: *mut abi::WorldCtx, pos: *const abi::BlockPos) -> u64 {
     unsafe { dim(w).anchored(space_id(w), ip(pos)).unwrap_or(0) }
+}
+
+unsafe extern "C" fn block_location(w: *mut abi::WorldCtx, id: u64, out: *mut abi::BlockPos) -> u32 {
+    unsafe {
+        let Some(block) = dim(w)
+            .entities
+            .blocks
+            .get(&id)
+            .filter(|b| b.frame == space_id(w))
+        else {
+            return 0;
+        };
+        *out = block.cell.to_array().into();
+        1
+    }
+}
+
+unsafe extern "C" fn block_instance_state(w: *mut abi::WorldCtx, id: u64, state: u32) -> u32 {
+    unsafe {
+        let d = dim(w);
+        let c = content();
+        let Some((block, part)) = d.block_part(id, c) else { return u32::MAX };
+        if state == u32::MAX {
+            return part.state;
+        }
+        if c.states
+            .get(state as usize)
+            .is_some_and(|s| s.block == block.kind)
+            && d.replace_placed(block.frame, c, block.cell, part, state)
+        {
+            state
+        } else {
+            u32::MAX
+        }
+    }
 }
 
 unsafe extern "C" fn open_menu(w: *mut abi::WorldCtx, player: u64, menu: u32, h: *const abi::Holder) -> u32 {
@@ -1193,7 +1419,7 @@ unsafe extern "C" fn open_menu(w: *mut abi::WorldCtx, player: u64, menu: u32, h:
         let h = &*h;
         let on = match holder::inventory(d, space_id(w), c, h) {
             _ if h.kind == abi::holder::NONE => None,
-            Some(inv) if matches!(inv.at, At::Entity(_)) || holder::len(d, c, inv) > 0 => Some(inv),
+            Some(inv) if matches!(inv.at, At::Entity(_) | At::Block(_)) || holder::len(d, c, inv) > 0 => Some(inv),
             found => {
                 let what = match h.kind {
                     _ if h.storage != 0 && holder::resolve(d, space_id(w), h).is_some() => {
@@ -1207,7 +1433,7 @@ unsafe extern "C" fn open_menu(w: *mut abi::WorldCtx, player: u64, menu: u32, h:
                     abi::holder::BLOCK => {
                         let p = crate::world::ivec(h.pos);
                         d.get(space_id(w), p)
-                            .map_or("an unloaded block".to_string(), |s| format!("{} at {p}, which has no block entity", c.state_name(s)))
+                            .map_or("an unloaded block".to_string(), |s| format!("{} at {p}, which has no instance data", c.state_name(s)))
                     }
                     abi::holder::HELD if found.is_some() => {
                         format!("the stack in slot {} of entity {}, which holds no items", h.slot, h.entity)
@@ -1485,6 +1711,17 @@ unsafe extern "C" fn block_info(state: u32, out: *mut abi::BlockInfo) -> u32 {
             textures: s.textures.map(tex),
             liquid: s.liquid.map_or(u32::MAX, |l| l as u32),
             item,
+            menu: b.opens.unwrap_or(u32::MAX),
+            inventory_slots: c.game.block_data.get(&s.block).map_or(0, |d| d.slots),
+            falls: u8::from(
+                s.rules
+                    .iter()
+                    .any(|r| matches!(r.then, crate::content::Then::Fall)),
+            ),
+            adhesive_faces: c
+                .adhesion
+                .get(&state)
+                .map_or(0, |rules| rules.iter().fold(0, |mask, rule| mask | rule.faces)),
         };
     }
     1
@@ -1635,8 +1872,22 @@ unsafe extern "C" fn menu_group(m: *mut abi::MenuCtx, name: Str, out: *mut abi::
 unsafe extern "C" fn inventory_group(w: *mut abi::WorldCtx, h: *const abi::Holder, name: Str, out: *mut abi::SlotGroup) -> u32 {
     unsafe {
         let c = content();
+        use crate::server::holder::At;
+        if (*h).storage != 0 {
+            return 0;
+        }
         let entity = match held(w, h) {
-            Some(crate::server::holder::At::Entity(id)) if (*h).storage == 0 => id,
+            Some(At::Entity(id)) => id,
+            Some(At::Block(id)) => {
+                let found = dim(w)
+                    .block_kind(id)
+                    .and_then(|block| c.blocks[block as usize].opens)
+                    .and_then(|menu| c.game.menus[menu as usize].group(&c.game.player_layout, name.as_str()))
+                    .filter(|g| g.0.owner == abi::slot_owner::HOLDER);
+                let Some((g, _, n)) = found else { return 0 };
+                *out = abi::SlotGroup { start: g.start, len: n, cols: g.cols };
+                return 1;
+            }
             _ => return 0,
         };
         let Some(e) = dim(w).entities.get(entity) else { return 0 };
@@ -1667,22 +1918,7 @@ unsafe extern "C" fn inventory_group(w: *mut abi::WorldCtx, h: *const abi::Holde
             *out = abi::SlotGroup { start, len, cols: 1 };
             return 1;
         }
-        // A block entity's are those of the menu its block opens.
-        let found = c
-            .game
-            .block_entities
-            .iter()
-            .find(|&(_, &k)| k == e.kind)
-            .and_then(|(&b, _)| c.blocks[b as usize].opens)
-            .and_then(|m| c.game.menus[m as usize].group(layout, name.as_str()))
-            .filter(|g| g.0.owner == abi::slot_owner::HOLDER);
-        match found {
-            Some((g, _, n)) => {
-                *out = abi::SlotGroup { start: g.start, len: n, cols: g.cols };
-                1
-            }
-            None => 0,
-        }
+        0
     }
 }
 
@@ -1710,15 +1946,18 @@ unsafe extern "C" fn menu_set(m: *mut abi::MenuCtx, slot: u32, stack: ItemStack)
 
 // ---------------------------------------------------------------- lookups
 
-unsafe extern "C" fn recipe_match(kind: Str, grid: *const ItemStack, width: u32, height: u32) -> ItemStack {
+unsafe extern "C" fn recipe_match(kind: Str, grid: abi::Slice<ItemStack>, width: u32, height: u32) -> u32 {
     let kind = unsafe { kind.as_str() };
-    let cells: Vec<u32> = (0..(width * height) as usize)
-        .map(|i| unsafe { (*grid.add(i)).item })
+    let Some(count) = width.checked_mul(height) else { return 0 };
+    let Some(cells) = (unsafe { grid.as_slice() }).get(..count as usize) else { return 0 };
+    let ids: Vec<u32> = cells
+        .iter()
+        .map(|s| if s.is_empty() { 0 } else { s.item })
         .collect();
-    content()
-        .game
-        .match_grid(kind, &cells, width, height, &content().components, None)
-        .map_or(ItemStack::EMPTY, |r| r.result())
+    let c = content();
+    c.game
+        .match_grid(kind, &ids, width, height, &c.components, None)
+        .map_or(0, |(index, _)| index as u32 + 1)
 }
 
 fn recipe_at(kind: Str, recipe: u32) -> Option<&'static registry::Recipe> {
@@ -1740,6 +1979,27 @@ unsafe extern "C" fn recipe_find(kind: Str, stacks: *const ItemStack, count: u32
                 .is_some()
         })
         .map_or(0, |i| i as u32 + 1)
+}
+
+unsafe extern "C" fn recipe_related(
+    item: u32,
+    flags: u32,
+    visit: Option<unsafe extern "C" fn(*mut std::ffi::c_void, Str, u32)>,
+    data: *mut std::ffi::c_void,
+) -> u32 {
+    if item == 0 || flags & (abi::recipe_query::INPUT | abi::recipe_query::OUTPUT) == 0 {
+        return 0;
+    }
+    let c = content();
+    let mut matched = false;
+    for (kind, list) in &c.game.recipes {
+        for index in registry::recipe_indices(list, &c.components, item, flags) {
+            let Some(visit) = visit else { return 1 };
+            unsafe { visit(data, Str::new(kind), index as u32) };
+            matched = true;
+        }
+    }
+    u32::from(matched)
 }
 
 unsafe extern "C" fn recipe_info(kind: Str, recipe: u32, out: *mut abi::RecipeInfo) -> u32 {
@@ -1965,6 +2225,15 @@ unsafe extern "C" fn timer(w: *mut abi::WorldCtx, h: *const abi::Holder, ticks: 
             // A block's own tick is the same whoever set it.
             abi::holder::BLOCK if event == c.game.block_tick => d.schedule(space_id(w), ip(&h.pos), ticks),
             abi::holder::BLOCK => d.timer_at(space_id(w), ip(&h.pos), ticks, event, data),
+            abi::holder::BLOCK_ID => {
+                if let Some(block) = d.entities.blocks.get(&h.entity).copied() {
+                    if event == c.game.block_tick {
+                        d.schedule(block.frame, block.cell, ticks);
+                    } else {
+                        d.timer_at(block.frame, block.cell, ticks, event, data);
+                    }
+                }
+            }
             abi::holder::NONE => d.dim_timers.push((until, event, data.into())),
             _ => misuse("timer", || "a stack doesn't tick, so it can't hold a timer".into()),
         }
@@ -2188,7 +2457,16 @@ unsafe extern "C" fn set_entity_size(w: *mut abi::WorldCtx, id: u64, size: abi::
         let d = dim(w);
         if let Some(e) = d.entities.get_mut(id) {
             let height = size.height.max(0.0);
-            e.size = (size.width > 0.0).then_some(abi::EntitySize { width: size.width, height, eye: size.eye.clamp(0.0, height) });
+            let size = (size.width > 0.0).then_some(abi::EntitySize { width: size.width, height, eye: size.eye.clamp(0.0, height) });
+            if e.size != size
+                && let Some(nav) = &mut e.nav
+            {
+                nav.path.clear();
+                nav.end = None;
+                nav.found_for = None;
+                nav.repath = e.age;
+            }
+            e.size = size;
         }
     }
 }
@@ -2348,6 +2626,16 @@ unsafe extern "C" fn reg_client_frame(r: *mut abi::Registrar, cb: Callback) {
         let r = reg(r);
         r.game.client_frames.push((r.owner, cb));
     }
+}
+
+unsafe extern "C" fn reg_after_init(r: *mut abi::Registrar, cb: Callback) {
+    let r = unsafe { reg(r) };
+    r.game.after_init.push((r.owner, cb));
+}
+
+unsafe extern "C" fn reg_tooltip(r: *mut abi::Registrar, cb: Callback) {
+    let r = unsafe { reg(r) };
+    r.game.tooltips.push((r.owner, cb));
 }
 
 unsafe extern "C" fn reg_camera_frame(r: *mut abi::Registrar, cb: Callback) {

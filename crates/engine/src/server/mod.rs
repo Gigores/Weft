@@ -4,6 +4,7 @@
 pub(crate) mod actions;
 pub mod area;
 pub(crate) mod assembly;
+pub(crate) mod brain;
 mod builtin;
 pub(crate) mod buoyancy;
 mod controls;
@@ -12,17 +13,21 @@ pub mod energy;
 pub mod entity;
 pub(crate) mod extend;
 pub mod forced;
+mod gaze;
 mod guard;
 pub mod holder;
 mod lightning;
 mod liquid;
 mod load;
 pub mod lod_tops;
+mod mob_gizmos;
 pub mod path;
 mod player_file;
 mod projectile;
+mod sense;
 pub mod signal;
 pub mod space;
+mod spawn;
 mod sync;
 pub use builtin::COMMANDS as BUILTIN_COMMANDS;
 pub use extend::explanation;
@@ -99,6 +104,7 @@ pub struct ServerConfig {
     pub dedicated: bool,
     /// Who may join: keys, one a line. No file, anyone.
     pub whitelist: Option<std::path::PathBuf>,
+    pub player_list: std::path::PathBuf,
 }
 
 /// Which opening of a world this is (`World::session`): one more for each server started.
@@ -129,6 +135,7 @@ pub struct Player {
     announced: FxHashSet<IVec3>,
     to_send_far: Vec<IVec3>,
     known: FxHashSet<u64>,
+    known_blocks: FxHashMap<u64, (crate::net::BlockView, bool)>,
     joined: bool,
     arrival: Option<player_file::Arrival>,
     sent_cracks: Vec<crate::net::Crack>,
@@ -139,6 +146,7 @@ pub struct Player {
     menu: Option<OpenMenu>,
     controller_edit: Option<u64>,
     window: u32,
+    menu_request: u32,
     /// The frame its last move was in and where in that: walking and falls are measured there.
     last_place: (Option<u64>, DVec3),
     /// Times it died in this world, for `core:lives`.
@@ -245,7 +253,8 @@ pub struct Server {
     shared: Arc<Shared>,
     next_id: Arc<AtomicU64>,
     /// Names last sent to clients as the online list.
-    online: Vec<String>,
+    online: Vec<crate::net::PlayerListEntry>,
+    player_list_text: std::collections::HashMap<String, String>,
     /// Generated and inserted totals at the last `load` report.
     load_seen: (u64, u64),
     /// World rule values by rule id.
@@ -466,7 +475,6 @@ impl Server {
             .as_ref()
             .map_or(Vec::new(), |s| s.meta.forced.clone());
         let mut server = Server {
-            cfg,
             dims,
             players: Vec::new(),
             identities,
@@ -480,6 +488,17 @@ impl Server {
             shared,
             next_id,
             online: Vec::new(),
+            player_list_text: std::fs::read(&cfg.player_list)
+                .ok()
+                .and_then(|bytes| match serde_json::from_slice(&bytes) {
+                    Ok(text) => Some(text),
+                    Err(e) => {
+                        log::warn!("{}: {e}", cfg.player_list.display());
+                        None
+                    }
+                })
+                .unwrap_or_default(),
+            cfg,
             tick_rate: TPS,
             frozen: false,
             steps: 0,
@@ -551,6 +570,7 @@ impl Server {
                 announced: FxHashSet::default(),
                 to_send_far: Vec::new(),
                 known: FxHashSet::default(),
+                known_blocks: FxHashMap::default(),
                 joined: false,
                 arrival: None,
                 sent_rate: 0,
@@ -559,6 +579,7 @@ impl Server {
                 menu: None,
                 controller_edit: None,
                 window: 0,
+                menu_request: 0,
                 last_place: (None, DVec3::ZERO),
                 deaths: 0,
 
@@ -622,10 +643,39 @@ impl Server {
             d.tick_weather(c, t);
         }
         if runs {
+            let tick_rate = self.tick_rate;
+            let spawning = !c.game.spawns.is_empty() && crate::config::get(c.game.mob_spawning) != 0.0;
+            let cap = crate::config::get(c.game.mob_spawn_limit) as u64;
+            let budget = (spawning && cap != 0 && self.dims.iter().any(|d| d.time.is_multiple_of(40))).then(|| {
+                let count = self
+                    .dims
+                    .iter()
+                    .flat_map(|d| &d.regions)
+                    .flat_map(|r| &r.entities.list)
+                    .filter(|e| !e.player && e.is_body() && e.alive() && !c.game.entities[e.kind as usize].category_name.is_empty())
+                    .count() as u64;
+                AtomicU64::new(cap.saturating_sub(count))
+            });
+            let players: Vec<_> = self
+                .dims
+                .iter()
+                .map(|d| {
+                    (spawning && d.time.is_multiple_of(40) && c.dims[d.id as usize].editable).then(|| {
+                        spawn::Players::new(
+                            d.regions
+                                .iter()
+                                .flat_map(|r| &r.entities.list)
+                                .filter(|e| e.player && !e.removed && e.alive())
+                                .map(|e| e.pos),
+                        )
+                    })
+                })
+                .collect();
             self.dims
                 .par_iter_mut()
-                .flat_map(|d| d.regions.par_iter_mut())
-                .for_each(|r| r.tick(c));
+                .zip(players.par_iter())
+                .flat_map(|(d, players)| d.regions.par_iter_mut().map(move |r| (r, players.as_ref())))
+                .for_each(|(r, players)| r.tick(c, tick_rate, players, budget.as_ref()));
             self.tick_lightning(c);
         }
         lap(2, &self.shared);
@@ -652,7 +702,7 @@ impl Server {
             {
                 if let Some(m) = p.menu.take() {
                     menu::close(m, r, c, p.entity);
-                    p.conn.send(ToClient::CloseMenu);
+                    p.conn.send(ToClient::CloseMenu(p.window));
                 }
             }
             if let Some(m) = &mut p.menu {
@@ -664,25 +714,34 @@ impl Server {
         lap(3, &self.shared);
         self.sync_players(c);
         lap(4, &self.shared);
-        self.players.retain(|p| {
-            if p.conn.is_closed() {
-                self.identities.write().remove(&p.entity);
-                false
-            } else {
-                true
+        if self.tick % 20 == 0 || self.online.len() != self.players.iter().filter(|p| p.joined).count() {
+            let online: Vec<_> = self
+                .players
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| p.joined)
+                .map(|(i, p)| {
+                    let display = self
+                        .player_list_text
+                        .get(&p.identity.key)
+                        .or_else(|| self.player_list_text.get(&p.identity.name))
+                        .or_else(|| self.player_list_text.get("*"))
+                        .map(|s| s.replace("{name}", &crate::ui::text::escape(&p.identity.name)));
+                    crate::net::PlayerListEntry {
+                        entity: p.entity,
+                        name: p.identity.name.clone(),
+                        operator: self.permission_of(i) > abi::permission::EVERYONE,
+                        ping_ms: p.conn.ping_ms(),
+                        display,
+                    }
+                })
+                .collect();
+            if online != self.online {
+                for p in self.players.iter_mut().filter(|p| p.joined) {
+                    p.conn.send(ToClient::Players(online.clone()));
+                }
+                self.online = online;
             }
-        });
-        let online: Vec<String> = self
-            .players
-            .iter()
-            .filter(|p| p.joined)
-            .map(|p| p.identity.name.clone())
-            .collect();
-        if online != self.online {
-            for p in self.players.iter_mut().filter(|p| p.joined) {
-                p.conn.send(ToClient::Players(online.clone()));
-            }
-            self.online = online;
         }
         if self.tick % 10 == 0 {
             for d in &mut self.dims {
@@ -788,7 +847,7 @@ impl Server {
                         if let Some(r) = dims[p.dim as usize].entity_region(entity) {
                             if let Some(m) = p.menu.take() {
                                 menu::close(m, r, c, entity);
-                                p.conn.send(ToClient::CloseMenu);
+                                p.conn.send(ToClient::CloseMenu(p.window));
                             }
                             r.entities.comps.remove(&(entity, c.game.fields.trash));
                             if crate::config::get(c.game.keep_inventory) == 0.0 {
@@ -935,24 +994,27 @@ impl Server {
             Some(holder::At::Stack { entity, slot }) => {
                 crate::stack::name(&holder::get(r, c, holder::Inv::own(holder::At::Entity(entity)), slot)).unwrap_or_default()
             }
-            _ => r
-                .entities
-                .comps
-                .get(&(owner, c.game.name_comp))
-                .map(|b| String::from_utf8_lossy(b).into_owned())
-                .unwrap_or_default(),
+            _ => {
+                let sign = c
+                    .components
+                    .id(abi::comp::SIGN_TEXT)
+                    .and_then(|comp| r.entities.comps.get(&(owner, comp)));
+                sign.or_else(|| r.entities.comps.get(&(owner, c.game.name_comp)))
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default()
+            }
         };
-        let block = if block != 0 {
-            block
-        } else {
-            r.entities
-                .get(owner)
-                .and_then(|e| e.anchor)
-                .and_then(|a| r.get(0, a))
-                .unwrap_or(0)
-        };
-        p.conn
-            .send(ToClient::OpenMenu { kind, window: p.window, slots: m.slots.len() as u32, owner, block, name });
+        let block = if block != 0 { block } else { r.block_part(owner, c).map_or(0, |(_, part)| part.state) };
+        p.conn.send(ToClient::OpenMenu {
+            kind,
+            window: p.window,
+            slots: m.slots.len() as u32,
+            owner,
+            block,
+            name,
+            prediction_limits: m.prediction_limits(p.entity),
+            request: p.menu_request,
+        });
         p.menu = Some(m);
     }
 
@@ -1018,6 +1080,9 @@ impl Server {
                         .entry(cube_of(e.pos.floor().as_ivec3()))
                         .or_default()
                         .push(e.id);
+                }
+                for (&cube, ids) in &r.entities.blocks_in_cube {
+                    roots.entry(cube).or_default().extend(ids);
                 }
                 cubes.extend(roots.keys().copied());
                 cubes.sort_unstable_by_key(|p| (p.x, p.y, p.z));
@@ -1148,12 +1213,14 @@ impl Server {
         if let Some(r) = dims[from].entity_region(p.entity) {
             if let Some(m) = p.menu.take() {
                 menu::close(m, r, c, p.entity);
-                p.conn.send(ToClient::CloseMenu);
+                p.conn.send(ToClient::CloseMenu(p.window));
             }
         }
-        let taken = dims[from]
-            .entity_region(p.entity)
-            .and_then(|r| r.entities.take(p.entity));
+        let taken = dims[from].entity_region(p.entity).and_then(|r| {
+            let entity = r.entities.take(p.entity)?;
+            r.clean_observations();
+            Some(entity)
+        });
         let mut frame = None;
         if let Some((mut e, inv, mut comps)) = taken {
             extend::rebase_clock(c, &mut e, &mut comps, dims[to as usize].time as i64 - dims[from].time as i64);
@@ -1180,6 +1247,7 @@ impl Server {
             p.sync_range = None;
             p.vis = None;
             p.known.clear();
+            p.known_blocks.clear();
         }
         p.last_place = (None, pos);
         p.teleported = Some(pos);
@@ -1277,7 +1345,7 @@ impl Server {
         let me = &self.players[pi];
         let mut found: Vec<(u32, u64, f64)> = Vec::new();
         let mut consider = |dim: u32, e: &Entity| {
-            // Block entities and virtual ones are parts of things, not things to point at.
+            // Selectors only see entities present in the world.
             if !e.in_world() {
                 return;
             }
@@ -1414,11 +1482,13 @@ impl Server {
         let Some((mut e, inv, mut comps)) = from.entities.take(id) else { return };
         // The blocks of a structure travel with its entity.
         let structure = from.bodies.remove(&id);
+        let blocks = from.entities.take_blocks(attached.iter().copied());
         let on_it: Vec<_> = attached
             .into_iter()
             .skip(1)
             .filter_map(|b| Some((from.entities.take(b)?, from.bodies.remove(&b))))
             .collect();
+        from.clean_observations();
         let delta = pos - e.pos;
         e.pos = pos;
         let by = self.dims[to_dim as usize].time as i64 - self.dims[dim as usize].time as i64;
@@ -1429,6 +1499,10 @@ impl Server {
             // It says what it gives all over again, where it is now.
             (s.cell, s.in_touch) = (None, false);
             r.bodies.insert(id, s);
+        }
+        for (id, block, inv, mut comps) in blocks {
+            extend::rebase_component_clock(c, &mut comps, by);
+            r.entities.insert_block(c, id, block, inv, comps);
         }
         for ((mut b, inv, mut comps), structure) in on_it {
             let id = b.id;
@@ -1484,22 +1558,31 @@ pub(super) fn serialize(c: &Content, d: &Dim, ids: &[u64]) -> Vec<u8> {
 }
 
 pub(super) fn serialize_tree(c: &Content, d: &Dim, ids: &[u64]) -> Vec<u8> {
-    serialize_indexed(c, d, ids, |id| {
-        d.entities
-            .comps
-            .iter()
-            .filter(|((eid, _), _)| *eid == id)
-            .map(|((_, k), v)| (*k, &v[..]))
-            .collect()
-    })
+    let owners: FxHashSet<_> = ids.iter().copied().collect();
+    let mut components: FxHashMap<_, Vec<_>> = FxHashMap::default();
+    if !owners.is_empty() {
+        for (&(id, comp), bytes) in &d.entities.comps {
+            if owners.contains(&id) {
+                components
+                    .entry(id)
+                    .or_default()
+                    .push((comp, bytes.as_ref()));
+            }
+        }
+    }
+    serialize_indexed(c, d, ids, |id| components.remove(&id).unwrap_or_default())
 }
 
 fn serialize_indexed<'a>(c: &Content, d: &'a Dim, ids: &[u64], mut components: impl FnMut(u64) -> Vec<(u32, &'a [u8])>) -> Vec<u8> {
     let list: Vec<persist::ToSave> = ids
         .iter()
         .filter_map(|&id| {
-            let e = d.entities.get(id)?;
-            Some((e, d.entities.inventories.get(&id), components(id), d.bodies.get(&id).map(Box::as_ref)))
+            let owner = if let Some(e) = d.entities.get(id) {
+                persist::SaveOwner::Entity(e)
+            } else {
+                persist::SaveOwner::Block(id, *d.entities.blocks.get(&id)?)
+            };
+            Some((owner, d.entities.inventories.get(&id), components(id), d.bodies.get(&id).map(Box::as_ref)))
         })
         .collect();
     let mut out = Vec::new();
@@ -1508,11 +1591,8 @@ fn serialize_indexed<'a>(c: &Content, d: &'a Dim, ids: &[u64], mut components: i
 }
 
 /// Said to a player arriving in the engine's void.
-/// "X was slain by Zombie": `killer` is the kind of whatever did it, if something did.
-fn death_message(c: &Content, cause: u32, killer: Option<u32>, name: String) -> Msg {
-    let by = killer
-        .and_then(|k| c.game.entities.get(k as usize))
-        .map(|k| Arg::Key(format!("entity.{}", k.name.replace(':', "."))));
+/// "X was slain by Zombie": the killer may be a literal nickname or a localized name.
+fn death_message(c: &Content, cause: u32, by: Option<Arg>, name: String) -> Msg {
     let def = c.game.damage_causes.get(cause as usize);
     let key = match (def, &by) {
         (Some(d), Some(_)) if !d.death_message_by.is_empty() => d.death_message_by.clone(),

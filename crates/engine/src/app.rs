@@ -220,6 +220,7 @@ pub struct Stats {
 pub struct Game {
     pub client: Client,
     pub server: Option<ServerHandle>,
+    join_address: Option<String>,
 }
 
 /// Commands the engine runs on the client that types them: name, usage, handler. One table for
@@ -428,7 +429,7 @@ impl App {
         // Mods first: the engine's settings are `core:` configs like theirs.
         let off = modloader::off_file(&self.opts.run_dir, self.opts.automated);
         let core_assets = engine_assets(self.opts.dev);
-        let mods = modloader::load(&self.opts.mod_dirs, &self.opts.cache_dir, &off, &self.opts.mods_off, &core_assets)?;
+        let mods = modloader::load(&self.opts.mod_dirs, &self.opts.cache_dir, &off, &self.opts.mods_off, &core_assets, false)?;
         crate::config::set_automated(self.opts.automated);
         crate::config::load(&self.opts.run_dir);
         if self.opts.no_vsync {
@@ -440,6 +441,7 @@ impl App {
         if let Some(r) = &self.opts.renderer {
             crate::config::override_for_run("core:renderer", r);
         }
+        modloader::after_init(&self.opts.run_dir, false);
         let mut settings = Settings::new(&self.opts.run_dir);
         let icon = crate::assets::decode_png_file(&core_assets.join("icon.png"))
             .and_then(|(w, h, px)| winit::window::Icon::from_rgba(px, w, h).ok());
@@ -501,10 +503,6 @@ impl App {
 
         let mut roots: Vec<(String, PathBuf)> = vec![("core".into(), core_assets)];
         roots.extend(mods.iter().map(|m| (m.id.clone(), m.assets.clone())));
-        // Not in automated runs: their pictures are compared against fixed expectations.
-        if !self.opts.automated {
-            crate::minecraft::ensure_pack(&self.opts.run_dir, &roots);
-        }
         let packs_now = (crate::settings::resource_packs(), crate::settings::shader_pack());
         let packs = crate::packs::enabled(&self.opts.run_dir, &crate::settings::resource_packs());
         crate::packs::set_shader_pack(
@@ -847,6 +845,7 @@ impl Running {
             log::error!("world '{}' was saved in format {}, this build reads {}", meta.name, meta.format, saves::SAVE_FORMAT);
             self.entering = None;
             self.screens.clear();
+            self.open(screens::engine("core:title"));
             self.open(Box::new(screens::Message { title: "world.open_failed".into(), args: vec![Arg::Key("world.old_format".into())] }));
             return;
         }
@@ -879,7 +878,9 @@ impl Running {
         let dir = storage.meta.dir.clone();
         let view = crate::settings::view_distance();
         let preload_view = if self.entering.is_some() || self.gpu.compiling() { view.min(NEAR + 2) } else { view };
-        let server = server::spawn(ServerConfig { seed, view_radius: preload_view, dedicated: false, whitelist: None }, Some(storage));
+        let player_list = crate::paths::config(&self.settings.run_dir).join("player_list.json");
+        let server =
+            server::spawn(ServerConfig { seed, view_radius: preload_view, dedicated: false, whitelist: None, player_list }, Some(storage));
         let (mut conn, server_conn) = net::local_pair();
         let _ = server.connect.send(server_conn);
         let key = net::p2p::player_key(&self.settings.run_dir);
@@ -910,7 +911,7 @@ impl Running {
             Ok(mut client) => {
                 client.sent = chat_history;
                 self.world_dir = Some(dir);
-                self.game = Some(Game { client, server: Some(server) });
+                self.game = Some(Game { client, server: Some(server), join_address: None });
                 self.hud.invalidate();
                 self.quads_dirty = true;
                 if self.entering.is_none() {
@@ -926,6 +927,7 @@ impl Running {
         log::error!("{reason}");
         self.entering = None;
         self.screens.clear();
+        self.open(screens::engine("core:title"));
         self.open(Box::new(screens::Message { title: "world.open_failed".into(), args: vec![Arg::Text(reason)] }));
     }
 
@@ -961,6 +963,9 @@ impl Running {
                 crate::config::left_server(&self.settings.run_dir);
             }
             g.client.leave();
+            if let Some(audio) = &mut self.audio {
+                audio.clear_streams();
+            }
             self.gpu.wait_idle();
             g.client.destroy(&mut *self.gpu);
             if let Some(mut s) = g.server.take() {
@@ -1131,7 +1136,7 @@ impl Running {
                         match Client::new(&mut *self.gpu, &self.assets, &self.textures, &self.cache_dir, conn, view, skin) {
                             Ok(mut client) => {
                                 client.sent = load_chat_history(&self.settings.run_dir);
-                                self.game = Some(Game { client, server: None });
+                                self.game = Some(Game { client, server: None, join_address: Some(ticket.trim().to_owned()) });
                                 self.screens.clear();
                                 self.hud.invalidate();
                                 self.open(Box::new(screens::LoadingWorld::Streaming));
@@ -1139,7 +1144,7 @@ impl Running {
                             Err(e) => log::error!("{e}"),
                         }
                     }
-                    Err(e) => self.open(Box::new(screens::Message { title: "multiplayer.disconnected".into(), args: vec![Arg::Text(e)] })),
+                    Err(e) => self.open(Box::new(screens::Message::join_error(e))),
                 },
             }
         }
@@ -1236,10 +1241,9 @@ impl Running {
             {
                 let (button, slots) = g.client.drag.take().unwrap();
                 if slots.len() == 1 {
-                    g.client
-                        .send(net::ToServer::Click { slot: slots[0], button, shift: false });
+                    g.client.click_menu(slots[0], button, false);
                 } else {
-                    g.client.send(net::ToServer::Drag { slots, button });
+                    g.client.drag_menu(slots, button);
                 }
                 self.quads_dirty = true;
             }
@@ -1251,8 +1255,7 @@ impl Running {
             if let Some(s) = slot.filter(|_| self.input.scroll() != 0.0) {
                 let button = if self.input.scroll() > 0.0 { WHEEL_UP } else { WHEEL_DOWN };
                 for _ in 0..(self.input.scroll().abs().round() as u32).max(1) {
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button, shift });
+                    g.client.click_menu(s, button, shift);
                 }
             }
             for button in [0u8, 1] {
@@ -1274,8 +1277,7 @@ impl Running {
                     match slot {
                         // The server tries to gather or applies a normal click with its cursor state.
                         Some(s) if double && !shift => {
-                            g.client
-                                .send(net::ToServer::Click { slot: s, button: GATHER, shift: false });
+                            g.client.click_menu(s, GATHER, false);
                             g.client.last_click = None;
                         }
                         Some(s) if holding && !shift && self.input.held_button(button) && g.client.drag.is_none() => {
@@ -1283,29 +1285,24 @@ impl Running {
                             self.quads_dirty = true;
                         }
                         Some(s) => {
-                            g.client
-                                .send(net::ToServer::Click { slot: s, button, shift });
+                            g.client.click_menu(s, button, shift);
                             if button == 0 && !shift {
                                 g.client.picking = vec![s];
                             }
                         }
-                        None if !inside => g
-                            .client
-                            .send(net::ToServer::Click { slot: u32::MAX, button, shift: false }),
+                        None if !inside => g.client.click_menu(u32::MAX, button, false),
                         None => {}
                     }
                 }
             }
             if let Some(s) = slot.filter(|_| self.input.pressed_button(2)) {
-                g.client
-                    .send(net::ToServer::Click { slot: s, button: CLONE, shift: false });
+                g.client.click_menu(s, CLONE, false);
             }
             // Shift with the left button held: every slot swept over is shift-clicked.
             if shift && self.input.held_button(0) && !holding {
                 if let Some(s) = slot.filter(|s| !g.client.sweep.contains(s)) {
                     g.client.sweep.push(s);
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button: 0, shift: true });
+                    g.client.click_menu(s, 0, true);
                 }
             } else if !self.input.held_button(0) {
                 g.client.sweep.clear();
@@ -1315,16 +1312,14 @@ impl Running {
                 g.client.picking.clear();
             } else if let Some(s) = slot.filter(|s| !g.client.picking.is_empty() && !g.client.picking.contains(s)) {
                 g.client.picking.push(s);
-                g.client
-                    .send(net::ToServer::Click { slot: s, button: PICK_SAME, shift: false });
+                g.client.click_menu(s, PICK_SAME, false);
             }
             // Number keys over a slot swap it with that hotbar slot, the drop keys throw from
             // it, unless typing a search.
             if let Some(s) = slot.filter(|_| !typing) {
                 for (n, action) in crate::input::HOTBAR.into_iter().enumerate() {
                     if self.input.pressed(action) {
-                        g.client
-                            .send(net::ToServer::Click { slot: s, button: HOTBAR_SWAP + n as u8, shift: false });
+                        g.client.click_menu(s, HOTBAR_SWAP + n as u8, false);
                     }
                 }
                 let throw = if self.input.pressed("core:drop_all") {
@@ -1339,8 +1334,7 @@ impl Running {
                     None
                 };
                 if let Some(button) = throw.filter(|_| !holding) {
-                    g.client
-                        .send(net::ToServer::Click { slot: s, button, shift: false });
+                    g.client.click_menu(s, button, false);
                 }
             }
             if let Some((button, slots)) = &mut g.client.drag {
@@ -2513,7 +2507,8 @@ fn world_keys(r: &mut Running) {
     if r.game.is_some() && r.screens.is_empty() {
         let command = r.input.pressed("core:command");
         if command || r.input.pressed("core:chat") {
-            r.open(Box::new(crate::game_screens::Chat::new(if command { "/" } else { "" })));
+            let client = r.game.as_ref().map(|g| &g.client);
+            r.open(Box::new(crate::game_screens::Chat::new(if command { "/" } else { "" }, client)));
             r.input.typed.clear();
         }
     }
@@ -2577,7 +2572,7 @@ fn handle_disconnect(r: &mut Running) {
         r.leave_world_silent();
         r.screens.clear();
         r.open(screens::engine("core:title"));
-        r.open(Box::new(screens::Message { title: "multiplayer.disconnected".into(), args: vec![Arg::Text(reason)] }));
+        r.open(Box::new(screens::Message::join_error(reason)));
     }
 }
 
@@ -2651,6 +2646,7 @@ fn layout_uis(r: &mut Running, scale: f32) -> f32 {
     // A phone's keyboard covers the bottom of the window: screens are laid out above it, so the
     // chat line stays in sight while it is typed in. The HUD keeps the whole window.
     let screen_size = Vec2::new(gui_size.x, visible_height(r).map_or(gui_size.y, |h| (h / scale).min(gui_size.y)));
+    let update_hud = r.hud.ui.dirty || r.hud.ui.size != gui_size || r.hud.ui.text_unit != text_unit;
     {
         let mut uis: Vec<(&mut Ui, Vec2)> = Vec::new();
         if r.game.is_some() || r.hud.editing() {
@@ -2665,6 +2661,9 @@ fn layout_uis(r: &mut Running, scale: f32) -> f32 {
                 r.quads_dirty = true;
             }
         }
+    }
+    if update_hud {
+        r.hud.hide_covered_elements();
     }
     text_unit
 }
@@ -2775,36 +2774,57 @@ fn draw_overlays(r: &mut Running, info: &weft_render::FrameInfo, scale: f32, tex
         for s in &r.mod_gizmos {
             crate::client::gizmo::shape(s, &mut cl.gizmo_lines, &mut cl.gizmo_fills, &mut cl.gizmo_labels);
         }
+        if let Some(color) = cl.gizmo_tint {
+            r.ui.rect(crate::ui::Rect { x: 0.0, y: 0.0, w: info.width as f32, h: info.height as f32 }, color);
+            r.ui.quads.rotate_right(1);
+        }
     }
     // Gizmo labels and mods' screen text: text nodes placed at points (GUI pixels), the same
     // text as anywhere else.
-    let mut labels: Vec<(f32, f32, &crate::ui::text::Msg, u32, f32)> = Vec::new();
+    let mut labels = Vec::new();
     if let Some(g) = &r.game {
         let cam = g.client.render_camera();
-        let view_proj = cam.proj(info.width as f32 / info.height.max(1) as f32) * cam.view();
+        let projection = cam.proj(info.width as f32 / info.height.max(1) as f32);
+        let view_proj = projection * cam.view();
         for (pos, text, color, size) in &g.client.gizmo_labels {
             let clip = view_proj * (*pos - cam.pos).as_vec3().extend(1.0);
             if clip.w < 0.1 || (*pos - cam.pos).length_squared() > 24.0 * 24.0 {
                 continue;
             }
             let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * info.width as f32, (0.5 - clip.y / clip.w * 0.5) * info.height as f32);
-            labels.push((x / scale, y / scale - 4.0, text, *color, *size));
+            labels.push((x / scale, y / scale - 4.0, text.spans(&r.lang, Some(&r.input)), *color, *size, 0.0));
+        }
+        if r.screens.is_empty() && !r.hud_off && !hud_hidden() && g.client.camera_has(crate::tag_bits::camera::HUD) {
+            for p in &g.client.player_list {
+                let Some(pos) = g.client.player_tag_anchor(p.entity) else { continue };
+                let offset = pos - cam.pos;
+                if offset.length_squared() > 32.0 * 32.0 {
+                    continue;
+                }
+                let clip = view_proj * offset.as_vec3().extend(1.0);
+                if clip.w <= 0.1 || clip.x.abs() > clip.w || clip.y.abs() > clip.w || !g.client.player_tag_visible(cam.pos, pos) {
+                    continue;
+                }
+                let x = (clip.x / clip.w * 0.5 + 0.5) * info.width as f32;
+                let y = (0.5 - clip.y / clip.w * 0.5) * info.height as f32;
+                let pixels_per_block = projection.y_axis.y * info.height as f32 * 0.5 / clip.w;
+                let size = pixels_per_block * (1.0 / 96.0) / (scale * text_unit);
+                labels.push((x / scale, y / scale, crate::ui::text::plain(&p.name), 0xFFFFFFFF, size, 1.0));
+            }
         }
     }
     let (sw, sh) = r.gpu.surface_size();
     if !hud_hidden() && !(r.hud_off && r.screens.is_empty()) {
-        labels.extend(
-            r.mod_screen_text
-                .iter()
-                .map(|(x, y, text, color, size)| (x * sw as f32 / scale, y * sh as f32 / scale, text, *color, *size)),
-        );
+        labels.extend(r.mod_screen_text.iter().map(|(x, y, text, color, size)| {
+            (x * sw as f32 / scale, y * sh as f32 / scale, text.spans(&r.lang, Some(&r.input)), *color, *size, 0.0)
+        }));
     }
     if !labels.is_empty() {
         let mut o = crate::ui::Ui::new();
         o.text_unit = text_unit;
-        for (x, y, text, color, size) in labels {
-            let id = o.text(text.spans(&r.lang, Some(&r.input)), "label");
-            o.nodes[id].style = crate::ui::Style::default().at(x, y, [0.5, 0.0]);
+        for (x, y, text, color, size, anchor_y) in labels {
+            let id = o.text(text, "label");
+            o.nodes[id].style = crate::ui::Style::default().at(x, y, [0.5, anchor_y]);
             if let crate::ui::Kind::Text(t) = &mut o.nodes[id].kind {
                 t.wrap = false;
                 t.color = Some(color);
@@ -2960,8 +2980,9 @@ fn record_passes(r: &mut Running, info: &weft_render::FrameInfo, scale: f32) {
     world_list.clear();
     after.clear();
     let atmosphere = if let Some(g) = &mut r.game {
+        let signs = crate::sign_text::boxes(&g.client, &mut r.ui, &mut *r.gpu, &r.assets, &r.lang, &r.textures);
         g.client
-            .render(&mut *r.gpu, &mut world_list, &mut after, &mut r.list, &world, &r.textures, r.entering.is_none())
+            .render(&mut *r.gpu, &mut world_list, &mut after, &mut r.list, &world, &r.textures, &signs, r.entering.is_none())
     } else {
         false
     };
@@ -3109,6 +3130,9 @@ fn enter_world(r: &mut Running) {
     };
     let now = Instant::now();
     if g.client.joined {
+        if let Some(address) = g.join_address.take() {
+            net::screens::remember_server(&r.settings, address);
+        }
         r.hud_since.get_or_insert(now);
         if g.client.preparing_since.take().is_some() {
             r.entering = None;
