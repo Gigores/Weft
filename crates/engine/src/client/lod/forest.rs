@@ -9,6 +9,7 @@ use weft_noise::{hash, mix, unit};
 
 use super::{Columns, TileKey, WORDS, sample_offset};
 use crate::client::textures::GameTextures;
+use crate::client::{looks, mesher};
 use crate::content::Content;
 use crate::features::{Shape, grid_layout};
 use crate::generation::Snapshot;
@@ -25,6 +26,41 @@ pub(super) fn shadow_margin(step: i32) -> i32 {
 }
 type Voxels = Vec<(IVec3, u32)>;
 type Colors = FxHashMap<u32, [FacePixels; 6]>;
+type Material = [(u32, u32); 6];
+
+/// Tall plant states can draw different panels above their own cell.
+fn plant_panels(c: &Content, state: u32) -> Vec<(i32, Material)> {
+    let info = &c.states[state as usize];
+    if info.layer != weft_abi::RenderLayer::Cutout || info.solid() {
+        return Vec::new();
+    }
+    let looks = looks::current();
+    let drawn = looks.drawn(state, info);
+    let mut panels = FxHashMap::<_, [Option<(u32, u32)>; 6]>::default();
+    for bx in drawn.boxes {
+        for dir in [0, 1, 4, 5] {
+            if mesher::box_face(bx, dir).is_none() {
+                continue;
+            }
+            let layer = mesher::face_layers(c, info, bx.textures[dir] & crate::gpu_layout::face::TEX_MASK, dir)[0];
+            for y in (bx.min[1].floor().max(0.0) as i32)..bx.max[1].ceil() as i32 {
+                panels.entry(y).or_default()[dir] = Some((layer.tex, u32::from(layer.tint)));
+            }
+        }
+    }
+    if !panels.keys().any(|&y| y > 0) {
+        return Vec::new();
+    }
+    let mut panels: Vec<_> = panels
+        .into_iter()
+        .filter_map(|(y, faces)| {
+            let side = faces.iter().flatten().next().copied()?;
+            Some((y, faces.map(|face| face.unwrap_or(side))))
+        })
+        .collect();
+    panels.sort_by_key(|p| p.0);
+    panels
+}
 
 struct FacePixels {
     side: usize,
@@ -78,6 +114,9 @@ impl Forest {
         let mut scatter = Vec::new();
         let mut models = Vec::new();
         let mut texels = FxHashMap::default();
+        let mut panel_cache = FxHashMap::default();
+        let mut panel_materials = Vec::new();
+        let mut material_ids = FxHashMap::default();
         let def = &c.dims[dim as usize];
         let leaves = c.components.id("leaves");
         // Mod callbacks can inspect their actual substrate. Take representative surface sites
@@ -155,12 +194,39 @@ impl Forest {
                         *shape = example.clone();
                     }
                 }
+                for shape in &mut samples {
+                    let mut panels = Vec::new();
+                    let mut cells: FxHashSet<_> = shape.iter().map(|&(p, _)| p).collect();
+                    for (at, state) in shape.iter_mut() {
+                        let parts = panel_cache
+                            .entry(*state)
+                            .or_insert_with(|| plant_panels(c, *state));
+                        for &(y, material) in parts.iter() {
+                            if y != 0 && !cells.insert(*at + IVec3::Y * y) {
+                                continue;
+                            }
+                            let id = *material_ids.entry(material).or_insert_with(|| {
+                                let id = (faces.len() + panel_materials.len()) as u32;
+                                panel_materials.push(material);
+                                id
+                            });
+                            if y == 0 {
+                                *state = id;
+                            } else {
+                                panels.push((*at + IVec3::Y * y, id));
+                            }
+                        }
+                    }
+                    shape.extend(panels);
+                }
                 let mut colors = Colors::default();
                 for &(_, state) in samples.iter().flatten() {
                     colors.entry(state).or_insert_with(|| {
-                        let foliage = leaves.is_some_and(|tag| c.components.has(crate::components::BLOCK, state, tag));
+                        let is_panel = state as usize >= faces.len();
+                        let foliage = is_panel || leaves.is_some_and(|tag| c.components.has(crate::components::BLOCK, state, tag));
+                        let material = if is_panel { &panel_materials[state as usize - faces.len()] } else { &faces[state as usize] };
                         std::array::from_fn(|dir| {
-                            let (tex, tint) = faces[state as usize][dir];
+                            let (tex, tint) = material[dir];
                             // Keep individual leaf holes in the bake instead of averaging the whole face.
                             let side = if foliage { 16 } else { 4 };
                             let face = texels
