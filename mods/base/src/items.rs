@@ -222,6 +222,9 @@ pub fn register(r: &mut Registry) {
             .tag(&format!("mortar/{}", m.name))
             .tab(&crate::tabs::TOOLS);
     }
+    r.item(&WATERING_CAN)
+        .texture("watering_can_empty")
+        .tab(&crate::tabs::TOOLS);
 
     // Points per piece, head to feet, as in modern.
     for (mat, points, toughness, durability) in [

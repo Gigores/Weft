@@ -28,3 +28,4 @@ pub static ASSEMBLY_TOOL: Item = Item::named("base:assembly_tool");
 pub static GRAB_TOOL: Item = Item::named("base:grab_tool");
 pub static BONE: Item = Item::named("base:bone");
 pub static GUNPOWDER: Item = Item::named("base:gunpowder");
+pub static WATERING_CAN: Item = Item::named("base:watering_can");

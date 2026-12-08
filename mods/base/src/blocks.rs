@@ -1306,6 +1306,11 @@ pub fn register(r: &mut Registry) {
         .hardness(0.6)
         .mined_by("shovel", tool_tier::HAND)
         .drops("dirt", 1)
+        .prop("watered", ["false", "true"])
+        .states(|p, s| s.top(if p.is("watered", "true") {"farmland_wet"} else {"farmland"}))
+        .on_scheduled(|e| {
+            e.world().prop_set(e.pos(), "watered", "false");
+        })
         .tab(&crate::tabs::NATURAL);
 
     glass(r, &GLASS).tag("glass").tab(&crate::tabs::BUILDING);
