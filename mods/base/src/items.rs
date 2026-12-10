@@ -100,6 +100,12 @@ pub fn register(r: &mut Registry) {
 
     for (name, hunger, saturation, tag) in [
         ("apple", 4, 2.4, ""),
+        ("tomato", 2, 1.4, "vegetable"),
+        ("carrot", 2, 1.4, "vegetable"),
+        ("cucumber", 2, 1.4, "vegetable"),
+        ("potato", 2, 1.4, "vegetable"),
+        ("cabbage", 2, 1.4, "vegetable"),
+        ("pepper", 2, 1.4, "vegetable"),
         ("bread", 5, 6.0, ""),
         ("porkchop", 3, 1.8, "raw_meat/pork"),
         ("cooked_porkchop", 8, 12.8, "cooked_meat/pork"),

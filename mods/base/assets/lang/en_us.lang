@@ -758,3 +758,10 @@ block.base.sandstone_redstone_ore = Sandstone Redstone Ore
 block.base.bricks_wall = Brick Wall
 item.base.copper_shears = Copper Shears
 block.base.seat = Seat
+
+item.base.tomato = Tomato
+item.base.carrot = Carrot
+item.base.cucumber = Cucumber
+item.base.potato = Potato
+item.base.cabbage = Cabbage
+item.base.pepper = Bell Pepper
