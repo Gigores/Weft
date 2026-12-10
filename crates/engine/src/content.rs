@@ -2218,7 +2218,7 @@ pub fn freeze(
     }
     let (item_liquid, containers) = item_containers(&item_defs, &liquids, &components, &mut errors);
     let (fluid_items, item_fluid) = fluid_items(&item_defs, &liquids, &components, &mut errors);
-    let item_bar = bar_items(&item_defs, &components, &mut errors);
+    let item_bar = bar_items(&item_defs, &components, &ids, &mut errors);
     let tabs = entries_of(&mut games, abi::entry_kind::CREATIVE_TAB);
     let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &shapes, &components, &mut tables, &mod_name, &mut errors);
     let loot = freeze_loot(&mut games, drops, &item_defs, &item_names, look, &mut tables, &mut conds, &mod_name, &mut errors);
@@ -3735,17 +3735,30 @@ fn fluid_items(
 pub struct BarDef {
     pub value: u32,
     pub max: u32,
-    /// `0xRRGGBB`, 0 for the green-to-red ramp durability uses.
+    /// A component holding the full value (durability is overridable per stack).
+    pub max_value: Option<u32>,
     pub color: u32,
+    pub invert: bool,
+    pub hide_full: bool,
 }
 
-/// Items with a `bar_value` naming a stack component, resolved to that component's id.
-fn bar_items(item_defs: &[ItemDef], components: &Components, errors: &mut Vec<String>) -> FxHashMap<u32, BarDef> {
-    let (Some(value_c), Some(max_c)) = (components.id(abi::comp::BAR_VALUE), components.id(abi::comp::BAR_MAX)) else {
-        return FxHashMap::default();
-    };
-    let color_c = components.id(abi::comp::BAR_COLOR);
+/// Every item's bar: durability items first, then an explicit `.bar(..)` (which wins).
+fn bar_items(item_defs: &[ItemDef], components: &Components, ids: &Ids, errors: &mut Vec<String>) -> FxHashMap<u32, BarDef> {
     let mut out = FxHashMap::default();
+    // A damageable item shows the same bar it always did, from wear out of durability.
+    if let (Some(wear), Some(durability)) = (ids.damage, ids.durability) {
+        for i in 1..item_defs.len() as u32 {
+            let Some(max) = components
+                .get::<u32>(comps::ITEM, i, durability)
+                .filter(|&d| d > 0)
+            else {
+                continue;
+            };
+            out.insert(i, BarDef { value: wear, max, max_value: Some(durability), color: 0, invert: true, hide_full: true });
+        }
+    }
+    let (Some(value_c), Some(max_c)) = (ids.bar_value, ids.bar_max) else { return out };
+    let color_c = ids.bar_color;
     for i in 1..item_defs.len() as u32 {
         let Some(name) = components.text(comps::ITEM, i, value_c) else { continue };
         let Some(value) = components.id(name) else {
@@ -3763,7 +3776,7 @@ fn bar_items(item_defs: &[ItemDef], components: &Components, errors: &mut Vec<St
         let color = color_c
             .and_then(|c| components.get::<u32>(comps::ITEM, i, c))
             .unwrap_or(0);
-        out.insert(i, BarDef { value, max, color });
+        out.insert(i, BarDef { value, max, max_value: None, color, invert: false, hide_full: false });
     }
     out
 }
