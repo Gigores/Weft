@@ -953,6 +953,9 @@ pub struct ModMeta {
 pub struct Ids {
     pub max_stack: Option<u32>,
     pub durability: Option<u32>,
+    pub bar_value: Option<u32>,
+    pub bar_max: Option<u32>,
+    pub bar_color: Option<u32>,
     pub attack_damage: Option<u32>,
     pub mining_speed: Option<u32>,
     pub tool_level: Option<u32>,
@@ -1125,6 +1128,8 @@ pub struct Content {
     pub fluid_items: Vec<u32>,
     /// Item -> the liquid it is.
     pub item_fluid: FxHashMap<u32, u16>,
+    /// Item -> the bar drawn under its icon, fed by a stack component.
+    pub item_bar: FxHashMap<u32, BarDef>,
     pub loot: FxHashMap<String, crate::loot::Table>,
     /// `abi::stack_flags` of stack components by component id.
     pub stack_flags: FxHashMap<u32, u32>,
@@ -2213,6 +2218,7 @@ pub fn freeze(
     }
     let (item_liquid, containers) = item_containers(&item_defs, &liquids, &components, &mut errors);
     let (fluid_items, item_fluid) = fluid_items(&item_defs, &liquids, &components, &mut errors);
+    let item_bar = bar_items(&item_defs, &components, &mut errors);
     let tabs = entries_of(&mut games, abi::entry_kind::CREATIVE_TAB);
     let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &shapes, &components, &mut tables, &mod_name, &mut errors);
     let loot = freeze_loot(&mut games, drops, &item_defs, &item_names, look, &mut tables, &mut conds, &mod_name, &mut errors);
@@ -2411,6 +2417,7 @@ pub fn freeze(
         item_liquid,
         fluid_items,
         item_fluid,
+        item_bar,
         containers,
         loot,
         stack_flags,
@@ -2955,6 +2962,9 @@ fn component_ids(components: &Components) -> Ids {
     Ids {
         max_stack: id(abi::comp::MAX_STACK),
         durability: id(abi::comp::DURABILITY),
+        bar_value: id(abi::comp::BAR_VALUE),
+        bar_max: id(abi::comp::BAR_MAX),
+        bar_color: id(abi::comp::BAR_COLOR),
         attack_damage: id(abi::comp::ATTACK_DAMAGE),
         modifiers: id(abi::comp::MODIFIERS),
         mining_speed: id(abi::comp::MINING_SPEED),
@@ -3718,6 +3728,44 @@ fn fluid_items(
         }
     }
     (by_liquid, of_item)
+}
+
+/// One item's bar under its icon: the stack component it reads and how it is drawn.
+#[derive(Clone, Copy)]
+pub struct BarDef {
+    pub value: u32,
+    pub max: u32,
+    /// `0xRRGGBB`, 0 for the green-to-red ramp durability uses.
+    pub color: u32,
+}
+
+/// Items with a `bar_value` naming a stack component, resolved to that component's id.
+fn bar_items(item_defs: &[ItemDef], components: &Components, errors: &mut Vec<String>) -> FxHashMap<u32, BarDef> {
+    let (Some(value_c), Some(max_c)) = (components.id(abi::comp::BAR_VALUE), components.id(abi::comp::BAR_MAX)) else {
+        return FxHashMap::default();
+    };
+    let color_c = components.id(abi::comp::BAR_COLOR);
+    let mut out = FxHashMap::default();
+    for i in 1..item_defs.len() as u32 {
+        let Some(name) = components.text(comps::ITEM, i, value_c) else { continue };
+        let Some(value) = components.id(name) else {
+            errors.push(format!("item {}: bar component {name} is unknown", item_defs[i as usize].name));
+            continue;
+        };
+        if components.schemas.get(value as usize).map(String::as_str) != Some("u32") {
+            errors.push(format!("item {}: bar component {name} is not a u32", item_defs[i as usize].name));
+            continue;
+        }
+        let max = components
+            .get::<u32>(comps::ITEM, i, max_c)
+            .unwrap_or(0)
+            .max(1);
+        let color = color_c
+            .and_then(|c| components.get::<u32>(comps::ITEM, i, c))
+            .unwrap_or(0);
+        out.insert(i, BarDef { value, max, color });
+    }
+    out
 }
 
 fn item_containers(

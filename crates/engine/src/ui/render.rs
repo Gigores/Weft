@@ -1033,13 +1033,30 @@ impl UiRenderer {
         if !self.model_icon(x, y, s, stack) {
             self.plain_icon(c, textures, x, y, s, &stack);
         }
-        let (most, damage) = (c.durability(&stack), crate::stack::damage(&stack));
-        if most > 0 && damage > 0 {
-            let f = 1.0 - damage as f32 / most as f32;
-            let bar = Rect { x: x + scale, y: y + s - 2.0 * scale, w: 14.0 * scale, h: 2.0 * scale };
-            self.rect(bar, 0x000000FF);
-            let g = (f * 255.0) as u32;
-            self.rect(Rect { w: 13.0 * scale * f, h: scale, ..bar }, ((255 - g) << 24) | (g << 16) | 0xFF);
+        // A bar declared on the item (fed by a stack component), else the durability one.
+        let bar = match c.item_bar.get(&stack.item) {
+            Some(b) => {
+                let value = c
+                    .stack_value::<u32>(&stack, Some(b.value))
+                    .unwrap_or(b.max)
+                    .min(b.max);
+                Some((value as f32 / b.max as f32, b.color))
+            }
+            None => {
+                let (most, damage) = (c.durability(&stack), crate::stack::damage(&stack));
+                (most > 0 && damage > 0).then(|| (1.0 - damage as f32 / most as f32, 0))
+            }
+        };
+        if let Some((f, color)) = bar {
+            let rect = Rect { x: x + scale, y: y + s - 2.0 * scale, w: 14.0 * scale, h: 2.0 * scale };
+            self.rect(rect, 0x000000FF);
+            let fill = if color == 0 {
+                let g = (f * 255.0) as u32;
+                ((255 - g) << 24) | (g << 16) | 0xFF
+            } else {
+                ((color & 0x00FF_FFFF) << 8) | 0xFF
+            };
+            self.rect(Rect { w: 13.0 * scale * f, h: scale, ..rect }, fill);
         }
         let liquid = c.item_fluid.contains_key(&stack.item);
         if stack.count > 1 || liquid {

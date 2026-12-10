@@ -1,6 +1,7 @@
 use weft_sdk::*;
 
 use crate::items::{FLAMMABLE, FUEL};
+use base_api::components::{WATERED, WATERED_TICKS, Watered};
 
 pub use base_api::blocks::*;
 use base_api::tree_kind::*;
@@ -771,6 +772,34 @@ fn seat<'a>(r: &'a mut Registry, block: &'static Block, color_name: &str, tint: 
         })
         .tab(&crate::tabs::FUNCTIONAL)
 }
+
+/// Water `pos` for two in-game days, refreshing any watering already there.
+pub(crate) fn water_farmland(w: &World, pos: BlockPos) {
+    let until = w.game_time() + WATERED_TICKS as u64;
+    w.set_component(Holder::block(pos), &WATERED, Watered { until });
+    w.prop_set(pos, "watered", "true");
+    w.schedule_tick(pos, WATERED_TICKS);
+}
+
+/// A farmland block's watering is over: dry it, unless it was watered again since.
+fn expire_watered(e: &mut BlockEvent) {
+    let (w, pos) = (e.world(), e.pos());
+    if w.prop(pos, "watered") != Some("true") {
+        return;
+    }
+    let now = w.game_time();
+    let until = w
+        .component(Holder::block(pos), &WATERED)
+        .map_or(0, |v| v.until);
+    if now < until {
+        // An earlier timer: it was watered again, so wait for the newer expiry.
+        w.schedule_tick(pos, (until - now).min(u32::MAX as u64) as u32);
+    } else {
+        w.prop_set(pos, "watered", "false");
+        w.set_component(Holder::block(pos), &WATERED, Watered { until: 0 });
+    }
+}
+
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
     r.condition(&GRASS_COVER, |ctx| {
@@ -1288,7 +1317,12 @@ pub fn register(r: &mut Registry) {
         .plant()
         .needs_below("#crop_soil")
         .no_item()
-        .grows(205.0, 9);
+        // Watered soil: the usual pace. Dry soil: only a fifth of the attempts, ~5x slower.
+        .rule(
+            Rule::random(205.0)
+                .grows()
+                .when(Cond::light(9, 15) & (Cond::side(Dir::Down, "base:farmland[watered=true]") | Cond::chance(0.2))),
+        );
     // Modern's: unripe gives its seed back, ripe gives the wheat and up to 3 more seeds.
     r.loot(&WHEAT)
         .pool(Pool::new().when(Cond::state("age=7")).item("wheat"))
@@ -1298,6 +1332,7 @@ pub fn register(r: &mut Registry) {
                 .when(Cond::state("age=7"))
                 .entry(Entry::item("wheat_seeds").count(0, 3)),
         );
+    r.instance_component(&WATERED, Watered { until: 0 }, component_flags::SAVE);
     r.block(&FARMLAND)
         .sound_group("gravel")
         .texture("dirt")
@@ -1307,10 +1342,9 @@ pub fn register(r: &mut Registry) {
         .mined_by("shovel", tool_tier::HAND)
         .drops("dirt", 1)
         .prop("watered", ["false", "true"])
-        .states(|p, s| s.top(if p.is("watered", "true") {"farmland_wet"} else {"farmland"}))
-        .on_scheduled(|e| {
-            e.world().prop_set(e.pos(), "watered", "false");
-        })
+        .states(|p, s| s.top(if p.is("watered", "true") { "farmland_wet" } else { "farmland" }))
+        .attach(&WATERED)
+        .on_scheduled(expire_watered)
         .tab(&crate::tabs::NATURAL);
 
     glass(r, &GLASS).tag("glass").tab(&crate::tabs::BUILDING);

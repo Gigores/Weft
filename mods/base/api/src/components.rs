@@ -76,3 +76,16 @@ pub fn eat(u: &mut ItemUse) -> bool {
     u.set_stack(consume_one(stack));
     true
 }
+pub static CAN_WATER: Component<u32> = Component::named("base:watering_can_water");
+
+value! {
+    /// A farmland block's watering: the game time (`World::game_time`) it dries at.
+    pub struct Watered { pub until: u64 }
+}
+pub static WATERED: Component<Watered> = Component::named("base:watered");
+
+/// How long watering lasts: two in-game days (the base dimension's day is 24000 ticks).
+pub const WATERED_TICKS: u32 = 2 * 24_000;
+
+/// Charges one full watering can holds (also its bar's full value).
+pub const WATER_CAPACITY: u32 = 32;

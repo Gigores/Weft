@@ -1,12 +1,12 @@
 use base_api::components::FoodItem as _;
 use weft_sdk::*;
 
-use crate::blocks::COLORS;
+use crate::blocks::{COLORS, FARMLAND, WATER, water_farmland};
 pub use base_api::items::*;
 
 pub use base_api::{
     attributes::{ARMOR, ARMOR_TOUGHNESS},
-    components::{FLAMMABLE, FOOD, FUEL, Food},
+    components::{CAN_WATER, FLAMMABLE, FOOD, FUEL, Food, WATER_CAPACITY},
     tags::ARMOR_PIECE,
 };
 /// Tags of armor pieces, head to feet; `<tag>/<material>` picks the recipe (see recipes.rs).
@@ -222,8 +222,45 @@ pub fn register(r: &mut Registry) {
             .tag(&format!("mortar/{}", m.name))
             .tab(&crate::tabs::TOOLS);
     }
+    r.stack_component(&CAN_WATER, abi::stack_flags::VISUAL);
     r.item(&WATERING_CAN)
+        .set(&CAN_WATER, WATER_CAPACITY)
+        .bar(&CAN_WATER, WATER_CAPACITY, 0x3FA9F5)
         .texture("watering_can_empty")
+        .condition(|stack, looks| {
+            let empty = CAN_WATER.on_stack(stack).unwrap_or(0) == 0;
+            looks.texture(if empty { "watering_can_empty" } else { "watering_can_filled" });
+        })
+        .on_use(|u| {
+            let w = u.world();
+            let stack = u.stack();
+            let charges = CAN_WATER.on_stack(&stack).unwrap_or(0);
+            let reach = w.attribute(u.entity(), &attribute::BLOCK_REACH) + 0.5;
+            if let Some(hit) = w.looked_at(u.entity(), reach, Ray::blocks().liquids())
+                && WATER.is(hit.state)
+            {
+                if charges == WATER_CAPACITY {
+                    return false;
+                }
+                u.set_stack(stack.with(&CAN_WATER, WATER_CAPACITY));
+                return true;
+            }
+            let Some((pos, _)) = u.target_block() else { return false };
+            let soil = if FARMLAND.is(w.block(pos)) {
+                Some(pos)
+            } else if FARMLAND.is(w.block(pos.below())) && block_info(w.block(pos)).is_some_and(|i| !i.solid()) {
+                Some(pos.below())
+            } else {
+                None
+            };
+            let Some(soil) = soil else { return false };
+            if charges == 0 {
+                return false;
+            }
+            water_farmland(&w, soil);
+            u.set_stack(stack.with(&CAN_WATER, charges - 1));
+            true
+        })
         .tab(&crate::tabs::TOOLS);
 
     // Points per piece, head to feet, as in modern.

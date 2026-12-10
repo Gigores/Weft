@@ -1568,6 +1568,9 @@ pub mod comp {
     }
     pub const MAX_STACK: &str = "max_stack";
     pub const DURABILITY: &str = "durability";
+    pub const BAR_VALUE: &str = "bar_value";
+    pub const BAR_MAX: &str = "bar_max";
+    pub const BAR_COLOR: &str = "bar_color";
     pub const ATTACK_DAMAGE: &str = "attack_damage";
     /// Item: ticks of holding the use button before it takes effect (food 32); slows while held.
     /// `USE_HOLD`: it never does by itself, only its `ON_RELEASE` when let go (a bow).

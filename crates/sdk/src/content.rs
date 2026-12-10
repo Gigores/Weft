@@ -2957,6 +2957,15 @@ impl ItemBuilder<'_> {
     pub fn durability(self, d: u32) -> Self {
         self.set(&c::DURABILITY, d).set(&c::MAX_STACK, 1)
     }
+    /// A bar under its icon filled from `value` out of `max`: `.bar(&CAN_WATER, 8, 0x3FA9F5)`.
+    /// The value is any stack `Component<u32>` (charges left, energy, uses); it may be missing
+    /// on a stack, when the component's item default is read. `color` is `0xRRGGBB`; 0 keeps the
+    /// green-to-red ramp durability uses. Independent of `durability` (a bar does not break it).
+    pub fn bar<K>(self, value: &Component<u32, K>, max: u32, color: u32) -> Self {
+        self.set_text(&c::BAR_VALUE, value.name())
+            .set(&c::BAR_MAX, max)
+            .set(&c::BAR_COLOR, color)
+    }
     /// A tool of `class` (tag `tools/<class>`): it mines blocks `mined_by` that class, at its
     /// `mining_speed`, harvesting those needing up to `level` (`tool_level`). Held like one.
     pub fn tool(self, class: &str, level: u32) -> Self {
