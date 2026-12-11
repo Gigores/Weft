@@ -3,12 +3,17 @@
 use weft_sdk::ai;
 use weft_sdk::*;
 
+use crate::blocks::{DIRT, GRASS};
 use base_api::entities::*;
 use base_api::items::{ARROW as ARROW_ITEM, BOW, EGG};
 /// Ticks of whatever a mob counts: a skeleton's reload, a chicken's next egg.
 static FUSE: Component<u32> = Component::named("fuse");
 static SHEARED: Component<u32> = Component::named("base:sheep_sheared");
+/// When a sheared sheep stops wandering and starts looking for grass, in `World::game_time` ticks.
+static GRAZE_AT: Component<u64> = Component::named("base:sheep_graze_at");
 static SHEARS: Tag = Tag::named("tools/shears");
+/// How long a sheared sheep wanders bald before it looks for grass (one minute).
+const GRAZE_DELAY_TICKS: u32 = 20 * 240;
 
 use base_api::entities::COW;
 
@@ -104,11 +109,8 @@ pub fn register(r: &mut Registry) {
         }
     });
     r.shaped(&crate::recipes::CRAFTING, "bow", 1, &[" s#", "s #", " s#"], &[('s', "#stick"), ('#', "#string")]);
-    r.entity_component(
-        &SHEARED,
-        0u32,
-        component_flags::SAVE | component_flags::SYNC_WATCHERS,
-    );
+    r.entity_component(&SHEARED, 0u32, component_flags::SAVE | component_flags::SYNC_WATCHERS);
+    r.entity_component(&GRAZE_AT, 0u64, component_flags::SAVE);
     fn shear(e: &mut EntityEvent) -> bool {
         let (w, sheep, player) = (e.world(), e.entity(), e.other());
         if w.component(sheep, &SHEARED).is_some_and(|s| s != 0) {
@@ -122,6 +124,7 @@ pub fn register(r: &mut Registry) {
         if let Some(sheared) = w.component_mut(sheep, &SHEARED) {
             *sheared = 1;
         }
+        w.set_component(sheep, &GRAZE_AT, w.game_time() + GRAZE_DELAY_TICKS as u64);
         let pos = w.entity(sheep).map_or(Vec3::ZERO, |s| s.pos);
         let n = 1 + w.random_below(3);
         w.spawn_item(Vec3::new(pos.x, pos.y + 0.5, pos.z), Item::named("base:white_wool").stack(n));
@@ -142,6 +145,7 @@ pub fn register(r: &mut Registry) {
         .projectile(Projectile::new().sticks(1200));
     r.entity(&SHEEP)
         .attach(&SHEARED)
+        .attach(&GRAZE_AT)
         .on_interact(shear)
         .hitboxes(sheep_parts())
         .tag("livestock")
@@ -149,7 +153,7 @@ pub fn register(r: &mut Registry) {
         .max_health(8.0)
         .walk_speed(2.3)
         .passive()
-        .brain(passive());
+        .brain(passive().rule(sheep_graze()));
     r.client_entity_frame(&SHEEP, |c, e| {
         if c.component_of(e.id(), &SHEARED).is_some_and(|s| s != 0) {
             for bone in ["wool", "leg0_wool", "leg1_wool", "leg2_wool", "leg3_wool"] {
@@ -408,6 +412,63 @@ fn passive() -> ai::Brain {
         .rule(ai::watch_player(6.0))
         .rule(ai::panic(1.6))
         .rule(ai::wander(0.5, 10.0))
+}
+
+/// A sheared sheep finds nearby grass, walks onto it and eats it, which regrows its wool.
+fn sheep_graze() -> ai::Rule {
+    ai::Rule::action(
+        "base:sheep_graze",
+        ai::MOVE,
+        |ctx| {
+            let w = ctx.world();
+            if w.component(ctx.id(), &SHEARED).is_none_or(|s| s == 0) {
+                return None;
+            }
+            // Wander bald for a while before starting to look for grass.
+            if w.game_time() < w.component(ctx.id(), &GRAZE_AT).unwrap_or(0) {
+                return None;
+            }
+            let st = w.entity(ctx.id())?;
+            let here = block_pos_of(st.pos);
+            let mut best: Option<(BlockPos, i32)> = None;
+            for dy in -1..=0 {
+                for dz in -6..=6 {
+                    for dx in -6..=6 {
+                        let p = here.offset(dx, dy, dz);
+                        if !GRASS.is(w.block(p)) {
+                            continue;
+                        }
+                        let d2 = dx * dx + dy * dy + dz * dz;
+                        if best.is_none_or(|(_, b2)| d2 < b2) {
+                            best = Some((p, d2));
+                        }
+                    }
+                }
+            }
+            let (p, _) = best?;
+            let point = Vec3::new(p.x as f64 + 0.5, p.y as f64 + 1.0, p.z as f64 + 0.5);
+            Some(ai::Offer::new(0, 30.0).toward(point, 0.6))
+        },
+        |ctx, phase, offer| {
+            let w = ctx.world();
+            let Some(st) = w.entity(ctx.id()) else { return };
+            let target = offer.point();
+            let (dx, dz) = (st.pos.x - target.x, st.pos.z - target.z);
+            if dx * dx + dz * dz <= 2.0 {
+                let grass = block_pos_of(target).below();
+                if GRASS.is(w.block(grass)) {
+                    w.set_block(grass, DIRT.id());
+                    w.set_component(ctx.id(), &SHEARED, 0);
+                }
+            } else if matches!(phase, ai::Phase::Start | ai::Phase::Update) {
+                w.navigate(ctx.id(), target, offer.speed());
+            }
+        },
+    )
+    .reads(&SHEARED)
+    .reads(&GRAZE_AT)
+    .every(20)
+    .step_every(4)
 }
 
 // Where each of base's mobs is hit, part by part, in the pixels of its model: what its body
