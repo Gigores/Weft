@@ -100,7 +100,27 @@ pub fn register(r: &mut Registry) {
     // What gravel and clay drop.
     r.item(&FLINT).tab(&crate::tabs::INGREDIENTS);
     r.item(&CLAY_BALL).tab(&crate::tabs::INGREDIENTS);
-    r.item(&GLASS_BOTTLE).tab(&crate::tabs::INGREDIENTS);
+    fn fill_bottle(u: &mut ItemUse) -> bool {
+        let w = u.world();
+        let reach = w.attribute(u.entity(), &attribute::BLOCK_REACH) + 0.5;
+        let Some(hit) = w.looked_at(u.entity(), reach, Ray::blocks().liquids()) else {
+            return false;
+        };
+        let stack = u.stack();
+        let water = WATER_BOTTLE.stack(1);
+        if stack.count <= 1 {
+            u.set_stack(water);
+        } else {
+            if w.inventory(u.entity()).insert(water).count > 0 {
+                return false;
+            }
+            u.set_stack(stack.shrink(1));
+        }
+        true
+    }
+    r.item(&GLASS_BOTTLE)
+        .on_use(fill_bottle)
+        .tab(&crate::tabs::INGREDIENTS);
     // Filled buckets come with their liquids (blocks.rs); the engine fills and pours them.
     r.item(&BUCKET).max_stack(16).tab(&crate::tabs::TOOLS);
     r.set("lava_bucket", &FUEL, 20000);
