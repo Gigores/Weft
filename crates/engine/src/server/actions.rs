@@ -937,42 +937,52 @@ impl Dim {
                 }
             }
         };
-        if let Some(gifts) = gifts.as_ref().filter(|_| def.on_use.is_none()) {
-            give(self, gifts);
-            // What is left of it: its remainder (the potion's bottle), else one fewer.
-            let creative = self
+        // What is left of it when used up (the potion's bottle, the water bottle's bottle).
+        let rest = c
+            .components
+            .id(abi::comp::REMAINDER)
+            .and_then(|id| {
+                c.components
+                    .get::<u32>(crate::components::ITEM, held.item, id)
+            })
+            .filter(|&r| r != 0);
+        // A timed use with no callback of its own is consumed, but only when it leaves
+        // something behind: an item that just plays a use animation is not eaten.
+        let timed_done = finishing && def.on_use.is_none() && def.on_release.is_none() && rest.is_some();
+        let consume = |d: &mut Dim| {
+            let creative = d
                 .entities
                 .get(entity)
                 .is_some_and(|e| e.mode.has(crate::tag_bits::game_mode::NO_COSTS));
-            if !creative {
-                let rest = c
-                    .components
-                    .id(abi::comp::REMAINDER)
-                    .and_then(|id| {
-                        c.components
-                            .get::<u32>(crate::components::ITEM, held.item, id)
-                    })
-                    .filter(|&r| r != 0);
-                let after = match rest {
-                    Some(r) if held.count <= 1 => ItemStack::new(r, 1),
-                    Some(r) => {
-                        let left = self.entities.insert_item(c, entity, ItemStack::new(r, 1));
-                        if !left.is_empty() {
-                            self.spawn_item(0, c, self.entities.get(entity).map_or(DVec3::ZERO, |e| e.pos), left);
-                        }
-                        ItemStack { count: held.count - 1, ..held }
-                    }
-                    None => ItemStack { count: held.count - 1, ..held },
-                };
-                self.entities
-                    .set_slot(entity, slot, if after.count == 0 { ItemStack::EMPTY } else { after });
+            if creative {
+                return;
             }
+            let after = match rest {
+                Some(r) if held.count <= 1 => ItemStack::new(r, 1),
+                Some(r) => {
+                    let left = d.entities.insert_item(c, entity, ItemStack::new(r, 1));
+                    if !left.is_empty() {
+                        d.spawn_item(0, c, d.entities.get(entity).map_or(DVec3::ZERO, |e| e.pos), left);
+                    }
+                    ItemStack { count: held.count - 1, ..held }
+                }
+                None => ItemStack { count: held.count - 1, ..held },
+            };
+            d.entities
+                .set_slot(entity, slot, if after.count == 0 { ItemStack::EMPTY } else { after });
+        };
+        if let Some(gifts) = gifts.as_ref().filter(|_| def.on_use.is_none()) {
+            give(self, gifts);
+            consume(self);
             used = true;
         } else if def.on_use.is_none() {
             if let Some(after) = self.use_container(space_id, c, entity, held) {
                 if after != held {
                     self.entities.set_slot(entity, slot, after);
                 }
+                used = true;
+            } else if timed_done {
+                consume(self);
                 used = true;
             }
         } else if let Some((by, cb)) = def.on_use {

@@ -31,3 +31,5 @@ pub static GUNPOWDER: Item = Item::named("base:gunpowder");
 pub static WATERING_CAN: Item = Item::named("base:watering_can");
 pub static DOUGH: Item = Item::named("base:dough");
 pub static FLOUR: Item = Item::named("base:flour");
+pub static WATER_BOTTLE: Item = Item::named("base:water_bottle");
+pub static GLASS_BOTTLE: Item = Item::named("glass_bottle");

@@ -63,7 +63,9 @@ pub fn register(r: &mut Registry) {
 
     r.shapeless(C, "#flour/{m}", 1, &["#mortar", "{m}"], 0)
         .wear(0, 1);
-    r.shapeless(C, "#dough/{m}", 1, &["sugar", "#flour/{m}"], 0);
+    r.shapeless(C, "#dough/{m}", 1, &["water_bottle", "#flour/{m}"], 0);
+    r.shapeless(C, "#dough/{m}", 4, &["water_bucket", "#flour/{m}"], 0)
+        .input_amounts(&[1, 4]);
     r.shapeless(S, "#bread/{m}", 1, &["#dough/{m}"], 200);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.

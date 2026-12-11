@@ -100,6 +100,7 @@ pub fn register(r: &mut Registry) {
     // What gravel and clay drop.
     r.item(&FLINT).tab(&crate::tabs::INGREDIENTS);
     r.item(&CLAY_BALL).tab(&crate::tabs::INGREDIENTS);
+    r.item(&GLASS_BOTTLE).tab(&crate::tabs::INGREDIENTS);
     // Filled buckets come with their liquids (blocks.rs); the engine fills and pours them.
     r.item(&BUCKET).max_stack(16).tab(&crate::tabs::TOOLS);
     r.set("lava_bucket", &FUEL, 20000);
@@ -162,6 +163,12 @@ pub fn register(r: &mut Registry) {
         .use_ticks(16)
         .on_use(base_api::components::eat)
         .tag("dye_source/red")
+        .tab(&crate::tabs::FOOD);
+    r.item(&WATER_BOTTLE)
+        .max_stack(16)
+        .use_ticks(32)
+        .remainder(&GLASS_BOTTLE)
+        .tag("potions")
         .tab(&crate::tabs::FOOD);
     r.item(&DRYADS_SADDLE)
         .tag("mushrooms")
