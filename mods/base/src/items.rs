@@ -106,6 +106,9 @@ pub fn register(r: &mut Registry) {
         let Some(hit) = w.looked_at(u.entity(), reach, Ray::blocks().liquids()) else {
             return false;
         };
+        if hit.state != WATER.with(&[("level", "0")]) {
+            return false;
+        }
         let stack = u.stack();
         let water = WATER_BOTTLE.stack(1);
         if stack.count <= 1 {
