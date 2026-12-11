@@ -7,6 +7,8 @@ use base_api::entities::*;
 use base_api::items::{ARROW as ARROW_ITEM, BOW, EGG};
 /// Ticks of whatever a mob counts: a skeleton's reload, a chicken's next egg.
 static FUSE: Component<u32> = Component::named("fuse");
+static SHEARED: Component<u32> = Component::named("base:sheep_sheared");
+static SHEARS: Tag = Tag::named("tools/shears");
 
 use base_api::entities::COW;
 
@@ -102,6 +104,33 @@ pub fn register(r: &mut Registry) {
         }
     });
     r.shaped(&crate::recipes::CRAFTING, "bow", 1, &[" s#", "s #", " s#"], &[('s', "#stick"), ('#', "#string")]);
+    r.entity_component(
+        &SHEARED,
+        0u32,
+        component_flags::SAVE | component_flags::SYNC_WATCHERS,
+    );
+    fn shear(e: &mut EntityEvent) -> bool {
+        let (w, sheep, player) = (e.world(), e.entity(), e.other());
+        if w.component(sheep, &SHEARED).is_some_and(|s| s != 0) {
+            return false;
+        }
+        let slot = w.selected_slot(player);
+        let held = w.inventory(player).get(slot);
+        if !SHEARS.on_item(held.item) {
+            return false;
+        }
+        if let Some(sheared) = w.component_mut(sheep, &SHEARED) {
+            *sheared = 1;
+        }
+        let pos = w.entity(sheep).map_or(Vec3::ZERO, |s| s.pos);
+        let n = 1 + w.random_below(3);
+        w.spawn_item(Vec3::new(pos.x, pos.y + 0.5, pos.z), Item::named("base:white_wool").stack(n));
+
+        if !w.creative(player) {
+            w.inventory(player).set(slot, held.add_wear(1));
+        }
+        true
+    }
     // Vanilla's arrow: 0.05 a tick down, stuck a minute where it hits a block.
     r.entity(&ARROW)
         .no_egg()
@@ -112,6 +141,8 @@ pub fn register(r: &mut Registry) {
         .attribute(&attribute::GRAVITY, 0.625)
         .projectile(Projectile::new().sticks(1200));
     r.entity(&SHEEP)
+        .attach(&SHEARED)
+        .on_interact(shear)
         .hitboxes(sheep_parts())
         .tag("livestock")
         .size(0.9, 1.3)
@@ -119,6 +150,13 @@ pub fn register(r: &mut Registry) {
         .walk_speed(2.3)
         .passive()
         .brain(passive());
+    r.client_entity_frame(&SHEEP, |c, e| {
+        if c.component_of(e.id(), &SHEARED).is_some_and(|s| s != 0) {
+            for bone in ["wool", "leg0_wool", "leg1_wool", "leg2_wool", "leg3_wool"] {
+                c.bone_scale(e.id(), bone, [0.0; 3]);
+            }
+        }
+    });
     r.entity(&CHICKEN)
         .hitboxes(chicken_parts())
         .tag("livestock")
