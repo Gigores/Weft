@@ -89,6 +89,14 @@ pub fn register(r: &mut Registry) {
     r.item(&WHEAT)
         .tag("crops/wheat")
         .tab(&crate::tabs::INGREDIENTS);
+    r.item(&FLOUR)
+        .tag("flour")
+        .tag("flour/wheat")
+        .tab(&crate::tabs::INGREDIENTS);
+    r.item(&DOUGH)
+        .tag("dough")
+        .tag("dough/wheat")
+        .tab(&crate::tabs::INGREDIENTS);
     // What gravel and clay drop.
     r.item(&FLINT).tab(&crate::tabs::INGREDIENTS);
     r.item(&CLAY_BALL).tab(&crate::tabs::INGREDIENTS);
@@ -106,7 +114,7 @@ pub fn register(r: &mut Registry) {
         ("potato", 2, 1.4, "vegetable"),
         ("cabbage", 2, 1.4, "vegetable"),
         ("pepper", 2, 1.4, "vegetable"),
-        ("bread", 5, 6.0, ""),
+        ("bread", 5, 6.0, "bread/wheat"),
         ("porkchop", 3, 1.8, "raw_meat/pork"),
         ("cooked_porkchop", 8, 12.8, "cooked_meat/pork"),
         ("beef", 3, 1.8, "raw_meat/beef"),

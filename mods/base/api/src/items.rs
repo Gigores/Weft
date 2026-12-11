@@ -29,3 +29,5 @@ pub static GRAB_TOOL: Item = Item::named("base:grab_tool");
 pub static BONE: Item = Item::named("base:bone");
 pub static GUNPOWDER: Item = Item::named("base:gunpowder");
 pub static WATERING_CAN: Item = Item::named("base:watering_can");
+pub static DOUGH: Item = Item::named("base:dough");
+pub static FLOUR: Item = Item::named("base:flour");

@@ -38,7 +38,6 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "chest", 1, &["###", "# #", "###"], &[('#', "#planks")]);
     r.shaped(C, "torch", 4, &["c", "s"], &[('c', "#gems/coal"), ('s', "#stick")]);
     r.shaped(C, "ladder", 3, &["s s", "sss", "s s"], &[('s', "#stick")]);
-    r.shaped(C, "bread", 1, &["www"], &[('w', "#crops/wheat")]);
     r.shaped(C, "paper", 3, &["sss"], &[('s', "sugar_cane")]);
     r.shaped(C, "white_wool", 1, &["ss", "ss"], &[('s', "#string")]);
     r.shaped(C, "bucket", 1, &["i i", " i "], &[('i', "#ingots/iron")]);
@@ -61,6 +60,11 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "glass_pane", 16, &["###", "###"], &[('#', "glass")]);
     r.shaped(C, "#stained_glass_pane/{m}", 16, &["###", "###"], &[('#', "#stained_glass/{m}")]);
     r.shaped(C, "#window_pane/{m}", 16, &["###", "###"], &[('#', "#window/{m}")]);
+
+    r.shapeless(C, "#flour/{m}", 1, &["#mortar", "{m}"], 0)
+        .wear(0, 1);
+    r.shapeless(C, "#dough/{m}", 1, &["sugar", "#flour/{m}"], 0);
+    r.shapeless(S, "#bread/{m}", 1, &["#dough/{m}"], 200);
 
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
