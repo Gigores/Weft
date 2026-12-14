@@ -3167,6 +3167,8 @@ impl Client {
             if mine && seat.is_some() && e.vehicle != seat {
                 self.player.riding = None;
                 self.player.support = None;
+                self.player.pose = Pose::STAND;
+                self.player.sprinting = false;
             }
             e.vehicle = seat;
         } else if comp == stuck {

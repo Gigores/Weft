@@ -954,6 +954,7 @@ impl WorldRenderer {
             let size = crate::gpu_layout::forest::VIEWS * crate::gpu_layout::forest::FRAME;
             let tex = gpu.create_texture(
                 &TextureDesc {
+                    samples: 1,
                     width: size,
                     height: crate::gpu_layout::forest::ELEVATIONS * crate::gpu_layout::forest::FRAME,
                     mips: mips.len() as u32,

@@ -198,13 +198,15 @@ pub fn register(r: &mut Registry) {
         .pool(Pool::new().items("leather", 0, 2));
     // Natural spawning, as rules the engine runs: monsters in the dark (spiders more in deep
     // caves), animals in small herds on grass by day, rarely once the world is loaded.
-    r.natural_spawn(&ZOMBIE).light(0, 6).weight(2);
-    r.natural_spawn(&SKELETON).light(0, 6).weight(2);
-    r.natural_spawn(&SPIDER).light(0, 6);
-    r.natural_spawn(&SPIDER)
-        .light(0, 6)
-        .biome("#cave")
-        .weight(4);
+    fn monster<'a>(r: &'a mut Registry, kind: &EntityKind) -> SpawnBuilder<'a> {
+        r.natural_spawn(kind)
+            .when(!Cond::block("#leaves"))
+            .light(0, 6)
+    }
+    monster(r, &ZOMBIE).weight(2);
+    monster(r, &SKELETON).weight(2);
+    monster(r, &SPIDER);
+    monster(r, &SPIDER).biome("#cave").weight(4);
     for animal in [&PIG, &COW, &SHEEP, &CHICKEN] {
         r.natural_spawn(animal)
             .biome("#animals")

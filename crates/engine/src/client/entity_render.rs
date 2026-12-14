@@ -564,7 +564,7 @@ impl EntityRenderer {
     pub fn set_skin(&mut self, gpu: &mut dyn Backend, entity: u64, skin: &crate::net::Skin) {
         let Some(img) = crate::assets::decode_png(&skin.png) else { return };
         let t = gpu.create_texture(
-            &TextureDesc { width: img.width, height: img.height, mips: 1, format: Format::Rgba8Srgb, render_target: false },
+            &TextureDesc { samples: 1, width: img.width, height: img.height, mips: 1, format: Format::Rgba8Srgb, render_target: false },
             "player skin",
         );
         gpu.write_texture(t, 0, &img.rgba);
@@ -593,7 +593,7 @@ impl EntityRenderer {
             }
         };
         let tex = gpu.create_texture(
-            &TextureDesc { width: img.width, height: img.height, mips: 1, format: Format::Rgba8Srgb, render_target: false },
+            &TextureDesc { samples: 1, width: img.width, height: img.height, mips: 1, format: Format::Rgba8Srgb, render_target: false },
             "avatar",
         );
         gpu.write_texture(tex, 0, &img.rgba);
@@ -604,7 +604,7 @@ impl EntityRenderer {
             .map(|g| {
                 let mask = crate::assets::glow_mask(&g.rgba);
                 let t = gpu.create_texture(
-                    &TextureDesc { width: g.width, height: g.height, mips: 1, format: Format::R8Unorm, render_target: false },
+                    &TextureDesc { samples: 1, width: g.width, height: g.height, mips: 1, format: Format::R8Unorm, render_target: false },
                     "avatar glow",
                 );
                 gpu.write_texture(t, 0, &mask);
@@ -1023,7 +1023,14 @@ impl EntityRenderer {
             .and_then(|b| decode_png(&b))
             .map(|img| {
                 let t = gpu.create_texture(
-                    &TextureDesc { width: img.width, height: img.height, mips: 1, format: Format::Rgba8Srgb, render_target: false },
+                    &TextureDesc {
+                        samples: 1,
+                        width: img.width,
+                        height: img.height,
+                        mips: 1,
+                        format: Format::Rgba8Srgb,
+                        render_target: false,
+                    },
                     name,
                 );
                 gpu.write_texture(t, 0, &img.rgba);
@@ -1034,7 +1041,7 @@ impl EntityRenderer {
         }
         if let Some(mask) = crate::assets::emission_mask(assets, name) {
             let t = gpu.create_texture(
-                &TextureDesc { width: mask.width, height: mask.height, mips: 1, format: Format::R8Unorm, render_target: false },
+                &TextureDesc { samples: 1, width: mask.width, height: mask.height, mips: 1, format: Format::R8Unorm, render_target: false },
                 name,
             );
             gpu.write_texture(t, 0, &mask.rgba);
@@ -1186,7 +1193,7 @@ impl EntityRenderer {
             .last()
             .is_none_or(|s| s.used == ICON_CELLS * ICON_CELLS)
         {
-            let desc = |format| TextureDesc { width: side, height: side, mips: 1, format, render_target: true };
+            let desc = |format| TextureDesc { samples: 1, width: side, height: side, mips: 1, format, render_target: true };
             let color = gpu.create_texture(&desc(Format::Rgba8Srgb), "item pictures");
             let depth = gpu.create_texture(&desc(Format::Depth32), "item pictures depth");
             self.icon_sheets
@@ -1263,7 +1270,7 @@ impl EntityRenderer {
             s.used = used;
         }
         let keep = if new_sheet { Some([0.0; 4]) } else { None };
-        list.push(Cmd::BeginPass { color: Some((Target::Texture(color), keep)), depth: Some((depth, Some(0.0))) });
+        list.push(Cmd::BeginPass { resolve: None, color: Some((Target::Texture(color), keep)), depth: Some((depth, Some(0.0))) });
         let vb = self.icon_views[frame.slot];
         self.models
             .draw(gpu, list, frame, super::models::Batch::Icon, self.preview_pipe, vb, None);
@@ -1307,7 +1314,7 @@ impl EntityRenderer {
                 gpu.destroy_texture(col);
                 gpu.destroy_texture(dep);
             }
-            let desc = |format| TextureDesc { width: size[0], height: size[1], mips: 1, format, render_target: true };
+            let desc = |format| TextureDesc { samples: 1, width: size[0], height: size[1], mips: 1, format, render_target: true };
             let col = gpu.create_texture(&desc(Format::Rgba8Srgb), "preview color");
             let dep = gpu.create_texture(&desc(Format::Depth32), "preview depth");
             self.preview_target = Some((col, dep, size, gpu.texture_index(col)));
@@ -1362,7 +1369,7 @@ impl EntityRenderer {
             "preview boxes",
         );
         gpu.mapped(buffer)[..faces.len() * size_of::<GpuBox>()].copy_from_slice(bytemuck::cast_slice(&faces));
-        list.push(Cmd::BeginPass { color: Some((Target::Texture(col), Some([0.0; 4]))), depth: Some((dep, Some(0.0))) });
+        list.push(Cmd::BeginPass { resolve: None, color: Some((Target::Texture(col), Some([0.0; 4]))), depth: Some((dep, Some(0.0))) });
         if !faces.is_empty() {
             list.pipeline(if translucent { self.translucent_preview_pipe } else { self.box_preview_pipe });
             list.bind(crate::gpu_layout::bind::entity::BOXES, buffer);
@@ -1443,7 +1450,7 @@ impl EntityRenderer {
             ..Default::default()
         };
         gpu.mapped(vb)[..size_of::<Scene>()].copy_from_slice(bytemuck::bytes_of(&v));
-        list.push(Cmd::BeginPass { color: Some((Target::Texture(col), Some([0.0; 4]))), depth: Some((dep, Some(0.0))) });
+        list.push(Cmd::BeginPass { resolve: None, color: Some((Target::Texture(col), Some([0.0; 4]))), depth: Some((dep, Some(0.0))) });
         self.models
             .draw(gpu, list, frame, super::models::Batch::Preview, self.preview_pipe, vb, None);
         list.push(Cmd::EndPass);
