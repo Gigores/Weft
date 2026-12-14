@@ -25,7 +25,7 @@ use crate::world::Cube;
 mod region_index;
 use region_index::RegionIndex;
 
-const REGION: i32 = 8;
+pub(crate) const REGION: i32 = 8;
 const ENTRIES: usize = (REGION * REGION * REGION) as usize;
 
 /// Save layout version: worlds of another one are not opened (no conversions before release).
