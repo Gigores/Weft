@@ -51,6 +51,7 @@ pub static WHEAT: Block = Block::named("base:wheat");
 pub static TOMATO: Block = Block::named("base:tomato");
 pub static CARROT: Block = Block::named("base:carrot");
 pub static CUCUMBER: Block = Block::named("base:cucumber");
+pub static POTATO: Block = Block::named("base:potato");
 pub static FARMLAND: Block = Block::named("base:farmland");
 pub static GLASS: Block = Block::named("base:glass");
 pub static GLASS_PANE: Block = Block::named("base:glass_pane");

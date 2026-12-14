@@ -95,6 +95,9 @@ pub fn register(r: &mut Registry) {
     r.item(&CUCUMBER_SEEDS)
         .places(&crate::blocks::CUCUMBER)
         .tab(&crate::tabs::NATURAL);
+    // r.item(&POTATO_SEEDS)
+    //     .places(&crate::blocks::POTATO)
+    //     .tab(&crate::tabs::NATURAL);
     r.item(&WHEAT)
         .tag("crops/wheat")
         .tab(&crate::tabs::INGREDIENTS);
@@ -139,12 +142,17 @@ pub fn register(r: &mut Registry) {
     r.tag("buckets/lava", &["lava_bucket"]);
     r.tag("bread", &["bread"]);
 
+    r.item(&POTATO)
+        .food(Food { hunger: 2, saturation: 1.4 })
+        .tag("vegetable")
+        .places(&crate::blocks::POTATO)
+        .tab(&crate::tabs::FOOD);
     for (name, hunger, saturation, tag) in [
         ("apple", 4, 2.4, ""),
         ("tomato", 2, 1.4, "vegetable"),
         ("carrot", 2, 1.4, "vegetable"),
         ("cucumber", 2, 1.4, "vegetable"),
-        ("potato", 2, 1.4, "vegetable"),
+        // ("potato", 2, 1.4, "vegetable"),
         ("cabbage", 2, 1.4, "vegetable"),
         ("pepper", 2, 1.4, "vegetable"),
         ("bread", 5, 6.0, "bread/wheat"),
@@ -196,6 +204,12 @@ pub fn register(r: &mut Registry) {
         .on_use(base_api::components::eat)
         .tag("dye_source/red")
         .tab(&crate::tabs::FOOD);
+    // r.item(&POTATO_BERRY)
+    //     .set(&FOOD, Food { hunger: 1, saturation: 1.2 })
+    //     .use_ticks(16)
+    //     .on_use(base_api::components::eat)
+    //     .tag("dye_source/green")
+    //     .tab(&crate::tabs::FOOD);
     r.item(&WATER_BOTTLE)
         .max_stack(16)
         .use_ticks(32)
