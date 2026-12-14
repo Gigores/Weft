@@ -561,8 +561,8 @@ impl ClientWorld {
         b.touched.extend(masks);
         let mut members: Vec<IVec3> = std::mem::take(&mut b.touched)
             .into_par_iter()
+            .with_min_len(64)
             .flat_map_iter(|(p, mask)| around(p, mask))
-            .filter(|p| self.cubes.contains_key(p))
             .collect();
         members.par_sort_unstable_by_key(|p| p.to_array());
         members.dedup();
@@ -574,12 +574,13 @@ impl ClientWorld {
         let cubes = &self.cubes;
         let todo: Vec<(IVec3, Option<bool>)> = members
             .par_iter()
-            .map(|&p| {
-                let new_air = cubes[&p].cube.uniform_state() == Some(AIR)
+            .with_min_len(64)
+            .filter_map(|&p| {
+                let new_air = cubes.get(&p)?.cube.uniform_state() == Some(AIR)
                     && fresh
                         .binary_search_by_key(&p.to_array(), |f| f.to_array())
                         .is_ok();
-                (p, (!new_air).then(|| self.neighbors_known(p)))
+                Some((p, (!new_air).then(|| self.neighbors_known(p))))
             })
             .collect();
         for (p, known) in todo {
