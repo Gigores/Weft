@@ -1310,36 +1310,53 @@ pub fn register(r: &mut Registry) {
         .on_grow(|e| grow_column(e, &CACTUS))
         .tag("dye_source/green")
         .tab(&crate::tabs::NATURAL);
-    fn crop(r: &mut Registry, block: &'static Block, name: &'static str, seeds: &'static str, regrowable: bool)
+    fn crop<'a>(r: &'a mut Registry, block: &'static Block, name: &'static str) -> BlockBuilder<'a>
     {
-        r.loot(block)
-            .pool(Pool::new().entry(Entry::item(seeds)))
-            .pool(Pool::new().when(Cond::state("age=7")).item(name));
-        let b = r.block(block)
+        r.block(block)
             .sound_group("grass")
             .prop("age", 0..=7)
             .states(move |p, s| s.texture(&format!("{}_stage_{}", name, p.get("age"))))
             .plant()
             .needs_below("#crop_soil")
             .no_item()
-            .rule(
-                Rule::random(205.0)
-                    .grows()
-                    .when(Cond::light(9, 15) & (Cond::side(Dir::Down, "base:farmland[watered=true]") | Cond::chance(0.2))),
-            );
-        if !regrowable { return }
-        b.on_use(move |u| {
+            
+    }
+    fn regular_growth(b: BlockBuilder, mean_step: f32) -> BlockBuilder {
+        b.rule(
+            Rule::random(mean_step)
+                .grows()
+                .when(Cond::light(9, 15) & (Cond::side(Dir::Down, "base:farmland[watered=true]") | Cond::chance(0.2))),
+        )
+    }
+    regular_growth(crop(r, &WHEAT, "wheat"), 205.0);
+    r.loot(&WHEAT)
+        .pool(Pool::new()
+            .when(
+                Cond::state("age=0")
+                    | Cond::state("age=1")
+                    | Cond::state("age=2")
+                    | Cond::state("age=3")
+                    | Cond::state("age=4")
+                    | Cond::state("age=5")
+                    | Cond::state("age=6"),
+            )
+            .entry(Entry::item("wheat_seeds")))
+        .pool(Pool::new()
+            .when(Cond::state("age=7"))
+            .entry(Entry::item("wheat").count(1, 2)));
+    regular_growth(crop(r, &TOMATO, "tomato"), 205.0)
+        .on_use(move |u| {
             let (w, pos) = (u.world(), u.pos());
             if w.prop_int(pos, "age") != Some(7) {
                 return false
             }
-            w.spawn_item(block_center(pos), Item::named(name).stack(1));
+            w.spawn_item(block_center(pos), Item::named("tomato").stack(1));
             w.prop_set(pos, "age", "5");
             true
         });
-    }
-    crop(r, &WHEAT, "wheat", "wheat_seeds", false);
-    crop(r, &TOMATO, "tomato", "tomato_seeds", true);
+    r.loot(&TOMATO)
+        .pool(Pool::new().entry(Entry::item("tomato_seeds")))
+        .pool(Pool::new().when(Cond::state("age=7")).item("tomato"));
     // Modern's: unripe gives its seed back, ripe gives the wheat and up to 3 more seeds.
     r.instance_component(&WATERED, Watered { until: 0 }, component_flags::SAVE);
     r.block(&FARMLAND)
