@@ -6001,6 +6001,7 @@ pub struct ItemModelArgs {
     pub texture: Str,
     pub worn_model: Str,
     pub worn_texture: Str,
+    pub hidden_bones: Str,
 }
 
 /// One entity on the client, for `comp::entity::FRAMES`.

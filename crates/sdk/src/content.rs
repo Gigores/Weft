@@ -2907,6 +2907,7 @@ impl ItemBuilder<'_> {
             LOOKS.with(|l| {
                 *l.borrow_mut() = v;
                 let l = l.borrow();
+                a.hidden_bones = Str::new(&l.hidden_bones);
                 (a.model, a.texture, a.worn_model, a.worn_texture) =
                     (Str::new(&l.model), Str::new(&l.texture), Str::new(&l.worn_model), Str::new(&l.worn_texture));
             });
@@ -3131,9 +3132,19 @@ pub struct Looks {
     texture: String,
     worn_model: String,
     worn_texture: String,
+    hidden_bones: String,
 }
 
 impl Looks {
+    /// Omit a bone and its children on this stack, including the icon and dropped model.
+    pub fn hide_bone(&mut self, name: &str) -> &mut Self {
+        if !self.hidden_bones.is_empty() {
+            self.hidden_bones.push('\0');
+        }
+        self.hidden_bones.push_str(name);
+        self
+    }
+
     /// A model attached to a bone while this stack is in equipment.
     pub fn worn_model(&mut self, model: &str, bone: &str) -> &mut Self {
         self.worn_model = format!("{}@{bone}", crate::asset("", model));
