@@ -4476,6 +4476,7 @@ pub struct Host {
     pub item_info: unsafe extern "C" fn(item: u32, out: *mut ItemInfo) -> u32,
 
     /// The block in the selected space. `u32::MAX` for what isn't loaded.
+    pub block_center: unsafe extern "C" fn(world: *mut WorldCtx, pos: *const BlockPos) -> Vec3,
     pub block_get: unsafe extern "C" fn(world: *mut WorldCtx, pos: *const BlockPos) -> u32,
     /// The id of the dimension this callback runs in.
     pub world_dimension: unsafe extern "C" fn(world: *mut WorldCtx) -> u32,

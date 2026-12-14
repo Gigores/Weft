@@ -735,20 +735,18 @@ fn seat<'a>(r: &'a mut Registry, block: &'static Block, color_name: &str, tint: 
         .sneak_use(abi::sneak_use::ALWAYS)
         .on_use(|u| {
             let w = u.world();
-            let p = u.pos();
             let player = u.player();
-            let center = [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5];
+            let center = w.block_center(u.pos());
             let seat = w
-                .entities_near(center, 0.75, Some(&SEAT_ENTITY))
+                .entities_near(center, 0.01, Some(&SEAT_ENTITY))
                 .into_iter()
                 .find(|&id| w.riders(id).iter().all(Option::is_none))
                 .unwrap_or_else(|| w.spawn(&SEAT_ENTITY, center));
             w.mount(player, seat)
         })
         .on_break(|w, b| {
-            let p = b.pos;
-            let center = [p.x as f64 + 0.5, p.y as f64 + 0.5, p.z as f64 + 0.5];
-            for id in w.entities_near(center, 0.75, Some(&SEAT_ENTITY)) {
+            let center = w.block_center(b.pos);
+            for id in w.entities_near(center, 0.01, Some(&SEAT_ENTITY)) {
                 for rider in w.riders(id).into_iter().flatten() {
                     w.dismount(rider);
                 }

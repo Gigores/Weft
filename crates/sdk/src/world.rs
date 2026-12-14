@@ -24,6 +24,11 @@ impl World {
         unsafe { (host().inventory_move)(self.raw(), abi::Slice::new(moves)) != 0 }
     }
 
+    /// Center of the active part in block callbacks, including its gridless offset.
+    pub fn block_center(&self, pos: impl Into<BlockPos>) -> Vec3 {
+        unsafe { (host().block_center)(self.raw(), &pos.into()) }
+    }
+
     pub fn block(&self, pos: impl Into<BlockPos>) -> u32 {
         self.block_loaded(pos.into()).unwrap_or(0)
     }

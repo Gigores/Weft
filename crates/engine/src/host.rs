@@ -37,6 +37,7 @@ pub static HOST: Host = Host {
     component_info,
     block_info,
     item_info,
+    block_center,
     block_get,
     world_dimension,
     block_set,
@@ -718,6 +719,17 @@ unsafe extern "C" fn brain_gaze(
 
 fn ip(p: *const abi::BlockPos) -> IVec3 {
     crate::world::ivec(unsafe { *p })
+}
+
+unsafe extern "C" fn block_center(w: *mut abi::WorldCtx, pos: *const abi::BlockPos) -> abi::Vec3 {
+    let (d, frame, p) = unsafe { (dim(w), space_id(w), ip(pos)) };
+    let shift = d
+        .seen(frame, p)
+        .and_then(|s| d.resident(frame, p, s))
+        .map_or(glam::DVec3::ZERO, |part| part.shift());
+    (p.as_dvec3() + shift + glam::DVec3::splat(0.5))
+        .to_array()
+        .into()
 }
 
 unsafe extern "C" fn block_get(w: *mut abi::WorldCtx, pos: *const abi::BlockPos) -> u32 {
