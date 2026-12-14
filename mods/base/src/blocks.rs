@@ -696,7 +696,6 @@ fn seat<'a>(r: &'a mut Registry, block: &'static Block, color_name: &str, tint: 
         .tag("seat")
         .tag(&format!("seat/{}", color_name))
         .tag(NON_FULL_BLOCK.name())
-        .sneak_use(abi::sneak_use::ALWAYS)
         .on_use(|u| {
             let w = u.world();
             let player = u.player();
@@ -1250,7 +1249,12 @@ pub fn register(r: &mut Registry) {
     r.block(&WHEAT)
         .sound_group("grass")
         .prop("age", 0..=7)
-        .states(|p, s| s.texture(&format!("wheat_stage_{}", p.get("age"))))
+        .states(|p, s| {
+            let age = p.int("age") as usize;
+            let height = [3.0, 6.0, 7.0, 10.0, 11.0, 13.0, 14.0, 15.0][age];
+            s.texture(&format!("wheat_stage_{age}"))
+                .hitbox([2.0, 0.0, 2.0], [14.0, height, 14.0])
+        })
         .plant()
         .needs_below("#crop_soil")
         .no_item()
