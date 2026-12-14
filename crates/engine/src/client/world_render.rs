@@ -388,11 +388,11 @@ pub struct WorldRenderer {
     quads: Pool,
     /// Index into its region's meshes by key. A frame culls the regions, then goes through the
     /// meshes of the ones seen, nearest first, in parallel.
-    meshes: FxHashMap<MeshKey, usize>,
+    meshes: FxHashMap<MeshKey, (usize, bool)>,
     regions: FxHashMap<(u64, IVec3), Vec<(MeshKey, GpuMesh)>>,
     /// Meshes the CPU has nothing to do for each frame, there being no translucent draws: they are
     /// in `table` and not in `regions`.
-    table_only: FxHashMap<MeshKey, GpuMesh>,
+    table_only: FxHashMap<MeshKey, Vec<(MeshKey, GpuMesh)>>,
     table: CubeTable,
     globals: Vec<BufferId>,
     origins: Vec<(BufferId, u32)>,
@@ -804,22 +804,22 @@ impl WorldRenderer {
     }
 
     pub fn remove(&mut self, key: MeshKey) {
-        let m = if let Some(m) = self.table_only.remove(&key) {
-            m
+        let Some((i, opaque)) = self.meshes.remove(&key) else { return };
+        let regions = if opaque {
+            &mut self.table_only
         } else {
-            let Some(i) = self.meshes.remove(&key) else { return };
             self.sorted.remove(&key);
-            let r = region_of(key);
-            let list = self.regions.get_mut(&r).unwrap();
-            let (_, m) = list.swap_remove(i);
-            if let Some(&(moved, _)) = list.get(i) {
-                self.meshes.insert(moved, i);
-            }
-            if list.is_empty() {
-                self.regions.remove(&r);
-            }
-            m
+            &mut self.regions
         };
+        let r = region_of(key);
+        let list = regions.get_mut(&r).unwrap();
+        let (_, m) = list.swap_remove(i);
+        if let Some(&(moved, _)) = list.get(i) {
+            self.meshes.get_mut(&moved).unwrap().0 = i;
+        }
+        if list.is_empty() {
+            regions.remove(&r);
+        }
         if key.0 == 0 {
             self.sun_animated.remove(&key.1);
             self.invalidate_sun_at(key.1);
@@ -1205,12 +1205,10 @@ impl WorldRenderer {
             [u32::MAX; 6]
         };
         let mesh = GpuMesh { slots, faces, face_counts, quads, quad_counts };
-        if key.0 == 0 && face_counts[2].iter().sum::<u32>() + quad_counts[2] == 0 {
-            self.table_only.insert(key, mesh);
-            return;
-        }
-        let list = self.regions.entry(region_of(key)).or_default();
-        self.meshes.insert(key, list.len());
+        let opaque = key.0 == 0 && face_counts[2].iter().sum::<u32>() + quad_counts[2] == 0;
+        let regions = if opaque { &mut self.table_only } else { &mut self.regions };
+        let list = regions.entry(region_of(key)).or_default();
+        self.meshes.insert(key, (list.len(), opaque));
         list.push((key, mesh));
     }
 
@@ -1651,24 +1649,26 @@ impl WorldRenderer {
             hi = hi.min(camera_cube + extent);
         }
         self.sun_ranges[map] = Some([lo, hi]);
-        for z in lo.z..=hi.z {
-            for x in lo.x..=hi.x {
-                for y in lo.y..=hi.y {
-                    let cube = IVec3::new(x, y, z);
-                    let center = ((cube.as_dvec3() * 16.0 + DVec3::splat(8.0)) - camera).as_vec3();
-                    if !within(center) {
-                        continue;
-                    }
-                    let key = (0, cube);
-                    let mesh = self.table_only.get(&key).or_else(|| {
-                        let index = *self.meshes.get(&key)?;
-                        self.regions
-                            .get(&region_of(key))?
-                            .get(index)
-                            .map(|(_, mesh)| mesh)
-                    });
-                    if let Some(mesh) = mesh {
-                        mesh_draws(mesh, key, Vec3::ZERO, center, 0, camera_cube, Some(view.direction), draws);
+        // The shadow volume is mostly empty sky and buried stone. Visit only resident meshes.
+        for z in (lo.z >> REGION)..=(hi.z >> REGION) {
+            for x in (lo.x >> REGION)..=(hi.x >> REGION) {
+                for y in (lo.y >> REGION)..=(hi.y >> REGION) {
+                    let r = (0, IVec3::new(x, y, z));
+                    for &(key, ref mesh) in self
+                        .table_only
+                        .get(&r)
+                        .into_iter()
+                        .chain(self.regions.get(&r))
+                        .flatten()
+                    {
+                        let cube = key.1;
+                        if cube.cmplt(lo).any() || cube.cmpgt(hi).any() {
+                            continue;
+                        }
+                        let center = ((cube.as_dvec3() * 16.0 + DVec3::splat(8.0)) - camera).as_vec3();
+                        if within(center) {
+                            mesh_draws(mesh, key, Vec3::ZERO, center, 0, camera_cube, Some(view.direction), draws);
+                        }
                     }
                 }
             }
