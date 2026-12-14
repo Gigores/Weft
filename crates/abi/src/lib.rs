@@ -1289,6 +1289,7 @@ pub mod comp {
         pub const ON_SIDES: &str = "on_sides";
         pub const PROPS: &str = "block.props";
         pub const ON_USE: &str = "block.on_use";
+        pub const PREVIEW_PLACEMENT: &str = "block.preview_placement";
         pub const ON_NEIGHBOR: &str = "block.on_neighbor";
         pub const ON_SCHEDULED: &str = "block.on_scheduled";
         pub const ON_CARRIED: &str = "block.on_carried";
@@ -2591,6 +2592,15 @@ pub struct BlockEventArgs {
 #[repr(C)]
 pub struct UseArgs {
     pub world: *mut WorldCtx,
+#[repr(C)]
+pub struct PreviewPlacement {
+    pub state: u32,
+    pub item: ItemStack,
+    pub face: u8,
+    pub sneaking: u8,
+    pub show: u8,
+}
+
     pub pos: BlockPos,
     pub state: u32,
     pub face: u32,

@@ -2279,6 +2279,17 @@ impl<'a> BlockBuilder<'a> {
     /// One of these was placed: `actions::PLACE_BLOCK` for this block, at the end of the tick.
     pub fn on_place(self, f: impl Fn(&World, &crate::BlockChange) + Send + Sync + 'static) -> Self {
         self.on_own(&crate::actions::PLACE_BLOCK, f)
+    /// Whether to show the normal placement outline over this block. Receives the
+    /// clicked state, stack, face and sneak key. Keep this consistent with on_use.
+    pub fn preview_placement(self, f: impl Fn(u32, abi::ItemStack, u8, bool) -> bool + Send + Sync + 'static) -> Self {
+        self.set(
+            &bc::PREVIEW_PLACEMENT,
+            callback(move |a: &mut abi::PreviewPlacement| {
+                a.show = f(a.state, a.item, a.face, a.sneaking != 0) as u8;
+            }),
+        )
+    }
+
     }
 
     /// One of these was broken, by a player (`player`) or by losing its support (0).

@@ -562,6 +562,7 @@ pub mod block {
     use crate::kind::Block;
     use crate::{Component, Text};
     pub static PROPS: Component<Vec<abi::BlockProp>, Block> = Component::named(b::PROPS);
+    pub static PREVIEW_PLACEMENT: Component<Callback, Block> = Component::named(b::PREVIEW_PLACEMENT);
     pub static ON_USE: Component<Callback, Block> = Component::named(b::ON_USE);
     pub static ON_NEIGHBOR: Component<Callback, Block> = Component::named(b::ON_NEIGHBOR);
     pub static ON_SCHEDULED: Component<Callback, Block> = Component::named(b::ON_SCHEDULED);

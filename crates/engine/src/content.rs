@@ -324,6 +324,7 @@ impl StateInfo {
 /// A block's callbacks (`abi::comp::block`), each with the mod it runs as.
 #[derive(Clone, Copy, Default)]
 pub struct BlockCallbacks {
+    pub preview_placement: Option<(ModId, Callback)>,
     pub on_use: Option<(ModId, Callback)>,
     pub on_neighbor: Option<(ModId, Callback)>,
     pub on_scheduled: Option<(ModId, Callback)>,
@@ -971,8 +972,8 @@ pub struct Ids {
     pub attack_speed: Option<u32>,
     pub use_ticks: Option<u32>,
     pub sweeps: Option<u32>,
-    pub no_creative_break: Option<u32>,
     pub use_first: Option<u32>,
+    pub no_creative_break: Option<u32>,
     pub body_grab: Option<u32>,
     pub inventory: Option<u32>,
     pub contents: Option<u32>,
@@ -2975,8 +2976,8 @@ fn component_ids(components: &Components) -> Ids {
         attack_speed: id(abi::comp::ATTACK_SPEED),
         use_ticks: id(abi::comp::USE_TICKS),
         sweeps: id(abi::comp::SWEEPS),
-        no_creative_break: id(abi::comp::NO_CREATIVE_BREAK),
         use_first: id(abi::comp::USE_FIRST),
+        no_creative_break: id(abi::comp::NO_CREATIVE_BREAK),
         body_grab: id("body_grab"),
         inventory: id(abi::comp::INVENTORY),
         contents: id(abi::comp::CONTENTS),

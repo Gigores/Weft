@@ -277,6 +277,7 @@ pub(crate) fn freeze(
             out.retextures.push((e.name.clone(), retexture));
         }
         let cb = BlockCallbacks {
+            preview_placement: e.callback(b::PREVIEW_PLACEMENT),
             on_use: e.callback(b::ON_USE),
             on_neighbor: e.callback(b::ON_NEIGHBOR),
             on_scheduled: e.callback(b::ON_SCHEDULED),
