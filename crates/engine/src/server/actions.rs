@@ -117,7 +117,7 @@ impl Server {
             .and_then(|i| i.block)
             .filter(|_| !held.is_empty() && !no_place)
         else {
-            return self.use_in_hand(c, pi, slot, frame, Some((pos, face)));
+            return !c.item_has(held.item, c.ids.use_first) && self.use_in_hand(c, pi, slot, frame, Some((pos, face)));
         };
         let placed = r.with_space(c, frame, |d, space_id, o| {
             let look = o
@@ -137,7 +137,7 @@ impl Server {
         });
         // Where it can't be placed, it is used like any item (a seed's own use, a bucket of it).
         if !matches!(placed, Some(Some(()))) {
-            return self.use_in_hand(c, pi, slot, frame, Some((pos, face)));
+            return !c.item_has(held.item, c.ids.use_first) && self.use_in_hand(c, pi, slot, frame, Some((pos, face)));
         }
         if !creative {
             r.entities
@@ -430,6 +430,7 @@ impl Server {
             }
 
             ToServer::Use { pos, part, face, look, hit, sneak, by_face, frame, placed, .. } => {
+                let hands = self.hands(c, pi);
                 let Some((r, entity)) = self.region(pi) else { return };
                 // What the client shows there is set right at the end of the tick, placed or not.
                 if let Some(p) = placed.filter(|_| r.has_space(frame)) {
@@ -462,6 +463,15 @@ impl Server {
                         return None;
                     }
                     let (owner, part) = part.owner(pos);
+                    for &slot in &hands {
+                        let held = d.entities.inventory_slot(entity, slot);
+                        if !held.is_empty()
+                            && c.item_has(held.item, c.ids.use_first)
+                            && d.use_in_hand(space_id, c, entity, slot, Some((owner, face)), false)
+                        {
+                            return None;
+                        }
+                    }
                     Some(d.as_placed(space_id, owner, part, |d| d.player_use(space_id, c, owner, part.state, face, entity, sneak)))
                 });
                 match used {
@@ -473,7 +483,7 @@ impl Server {
                             .send(ToClient::Swing { used_item: false, off_hand: false });
                     }
                     Some(Some(false)) => {
-                        for slot in self.hands(c, pi) {
+                        for slot in hands {
                             if self.place_or_use(c, pi, slot, frame, pos, part, face, look, hit, by_face) {
                                 break;
                             }

@@ -3009,6 +3009,11 @@ impl ItemBuilder<'_> {
     /// What is left of it when it is used up (a potion's bottle, fuel's bucket).
     pub fn remainder(self, item: &crate::Item) -> Self {
         self.set_text(&c::REMAINDER, item.name())
+
+    /// Try item use before block interaction. Returning false lets the block handle it.
+    pub fn use_first(self) -> Self {
+        self.tag(abi::comp::USE_FIRST)
+    }
     }
     /// Used, it gives `effect` at `level` for `secs` (`f32::INFINITY` for good; a potion: with `.use_ticks(32)` and
     /// `.remainder(&GLASS_BOTTLE)` that is all of it); several for several effects. It turns into

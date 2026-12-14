@@ -1594,6 +1594,7 @@ pub mod comp {
     pub const NO_CREATIVE_BREAK: &str = "no_creative_break";
     /// Tag of items in no creative tab nor its search (one a mod hands out, a variant), though
     /// obtainable like any.
+    pub const USE_FIRST: &str = "item.use_first";
     pub const NO_TAB: &str = "no_tab";
     pub const MINING_SPEED: &str = "mining_speed";
     pub const TOOL_LEVEL: &str = "tool_level";
