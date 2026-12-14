@@ -5139,6 +5139,7 @@ pub struct OpenMenu {
 /// A rectangle on the screen: its top left corner and its size.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    pub sortable_container: u32,
 pub struct Rect {
     pub x: f32,
     pub y: f32,

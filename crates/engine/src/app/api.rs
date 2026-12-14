@@ -663,7 +663,13 @@ pub unsafe extern "C" fn client_menu(c: *mut abi::ClientCtx, out: *mut abi::Open
     unsafe {
         match client(c).and_then(|cl| cl.menu.as_ref()) {
             Some(m) => {
-                *out = abi::OpenMenu { kind: m.kind, window: m.window, slots: m.slots.len() as u32 };
+                let menu = &crate::content::content().game.menus[m.kind as usize];
+                let sortable_container = menu
+                    .groups
+                    .iter()
+                    .any(|g| g.owner == abi::slot_owner::HOLDER && g.flags & abi::slot_flags::ALLOW_SORTING != 0)
+                    as u32;
+                *out = abi::OpenMenu { sortable_container, kind: m.kind, window: m.window, slots: m.slots.len() as u32 };
                 1
             }
             None => 0,

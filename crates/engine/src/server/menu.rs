@@ -569,7 +569,7 @@ fn storage_action(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: 
         .slots
         .iter()
         .any(|s| matches!(s.owner, Owner::On(_)) && sortable(s));
-    if transfer && !on || slot != u32::MAX && !m.slots.get(slot as usize).is_some_and(sortable) {
+    if transfer && !on || slot != u32::MAX && slot as usize >= m.slots.len() {
         return;
     }
     let mut first = 0;
@@ -591,7 +591,7 @@ fn storage_action(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: 
                 for i in picked {
                     let slot = &m.slots[i as usize];
                     if takeable(slot) && slot.flags & (sf::OUTPUT | sf::LOCKED | sf::LIQUID) == 0 && !get(m, dim, player, i).is_empty() {
-                        move_out(m, dim, c, player, i, u32::MAX);
+                        move_out(m, dim, c, player, i, u32::MAX, true);
                     }
                 }
             } else {
@@ -749,7 +749,7 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
         if button == WHEEL_UP {
             pull_in(m, dim, c, player, slot, n);
         } else if takeable(&r) {
-            move_out(m, dim, c, player, slot, n);
+            move_out(m, dim, c, player, slot, n, false);
         }
         return;
     }
@@ -918,7 +918,7 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
 
     if shift {
         if !cur.is_empty() && takeable(&r) {
-            move_out(m, dim, c, player, slot, cur.count);
+            move_out(m, dim, c, player, slot, cur.count, false);
         }
         return;
     }
@@ -989,10 +989,17 @@ fn other_side(m: &OpenMenu, c: &Content, player: u64, slot: u32, stack: Option<I
 }
 
 /// Fills matching stacks, then empty slots, at each priority before trying a lower one.
-fn move_out(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot: u32, n: u32) {
+fn move_out(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot: u32, n: u32, storage_only: bool) {
     let cur = get(m, dim, player, slot);
     let going = n.min(cur.count);
-    let targets = other_side(m, c, player, slot, Some(cur));
+    let mut targets = other_side(m, c, player, slot, Some(cur));
+    if storage_only {
+        let from_player = m.slots[slot as usize].owner == Owner::Player;
+        targets.retain(|t| {
+            let to = &m.slots[t.slot as usize];
+            to.flags & sf::ALLOW_SORTING != 0 && if from_player { matches!(to.owner, Owner::On(_)) } else { to.owner == Owner::Player }
+        });
+    }
     let rest = crate::stack::insert_by_priority(ItemStack { count: going, ..cur }, &targets, |i, value| {
         if let Some(s) = value {
             set(m, dim, player, i, s);
