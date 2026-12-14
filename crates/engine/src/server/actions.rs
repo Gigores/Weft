@@ -886,7 +886,20 @@ pub(super) fn wear(c: &Content, d: &mut Dim, player: u64, slot: u32, amount: u32
     if stack.is_empty() {
         return;
     }
-    let next = crate::stack::worn(c, stack, amount);
+    let mut next = crate::stack::worn(c, stack, amount);
+    if next.is_empty() && d.entities.get(player).is_some_and(|e| e.player) {
+        let layout = &c.game.player_layout;
+        if let Some((from, spare)) = layout
+            .main()
+            .chain(0..layout.hotbar)
+            .filter(|&s| s != slot)
+            .map(|s| (s, d.entities.inventory_slot(player, s)))
+            .find(|(_, s)| !s.is_empty() && s.item == stack.item && c.durability(s) > crate::stack::damage(s))
+        {
+            d.entities.set_slot(player, from, ItemStack::EMPTY);
+            next = spare;
+        }
+    }
     if next != stack {
         d.entities.set_slot(player, slot, next);
     }
