@@ -799,3 +799,6 @@ controller.invalid = Enter valid values and nonoverlapping signal ranges.
 controller.guide_invalid = Use 1 ≤ Min ≤ Rest ≤ Max ≤ {0}. Stiffness and damping must be between 0 and 100000.
 controller.close = Close
 recipes.items = Items
+command.worldspawn.done = World spawn set to {0} {1} {2}
+command.spawnradius.done = Spawn radius is {0}
+command.worldspawn.dimension = Set the spawn in the starting dimension

@@ -778,3 +778,6 @@ controller.invalid = Vérifiez les valeurs et l’absence de chevauchement des p
 controller.guide_invalid = Respectez 1 ≤ Min ≤ Repos ≤ Max ≤ {0}. La raideur et l’amortissement vont de 0 à 100000.
 controller.close = Fermer
 recipes.items = Objets
+command.worldspawn.done = Point d’apparition défini en {0} {1} {2}
+command.spawnradius.done = Rayon d’apparition de {0}
+command.worldspawn.dimension = Choisissez le point dans la dimension initiale

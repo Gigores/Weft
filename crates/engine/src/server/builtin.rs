@@ -56,6 +56,9 @@ use weft_abi::permission as p;
 
 /// Name, usage, what it does, the permission level it asks for.
 pub const COMMANDS: &[(&str, &str, Handler, u32)] = &[
+    ("worldspawn", "[pos:pos]", world_spawn, p::GAME_MASTER),
+    ("spawnradius", "<radius:int>", spawn_radius, p::GAME_MASTER),
+    ("spawnradious", "<radius:int>", spawn_radius, p::GAME_MASTER),
     ("help", "[command:word]", help, p::EVERYONE),
     ("tp", "<pos:pos> | <to:targets> | <who:targets> <pos:pos> | <who:targets> <to:targets>", tp, p::GAME_MASTER),
     ("dim", "<dim:dim> [who:targets]", dim, p::GAME_MASTER),
@@ -367,6 +370,21 @@ fn give(s: &mut Server, x: &Ctx) -> Vec<Msg> {
         }
     }
     say("give.done", vec![int(given), Arg::Name(Name::Item(item))])
+}
+
+fn world_spawn(s: &mut Server, x: &Ctx) -> Vec<Msg> {
+    if x.me.0 != x.c.spawn_dim {
+        return say("worldspawn.dimension", Vec::new());
+    }
+    let pos = block_at(x.a).unwrap_or_else(|| x.here.floor().as_ivec3());
+    s.dims[x.c.spawn_dim as usize].world_spawn = Some(pos.to_array());
+    say("worldspawn.done", vec![int(pos.x), int(pos.y), int(pos.z)])
+}
+
+fn spawn_radius(s: &mut Server, x: &Ctx) -> Vec<Msg> {
+    let r = x.a.int("radius").unwrap_or_default().clamp(0, 32767) as u32;
+    s.dims[x.c.spawn_dim as usize].spawn_radius = r;
+    say("spawnradius.done", vec![int(r)])
 }
 
 fn time(s: &mut Server, x: &Ctx) -> Vec<Msg> {

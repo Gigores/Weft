@@ -711,7 +711,7 @@ impl Server {
                         e.fall = 0.0;
                     }
                 }
-                let spawn = self.dims[c.spawn_dim as usize].spawn_point(c);
+                let spawn = self.dims[c.spawn_dim as usize].player_spawn(c, pi as u64);
                 self.change_dim(c, pi, c.spawn_dim, spawn);
                 if let Some((r, entity)) = self.region(pi) {
                     // A death ends every effect, as vanilla's.
