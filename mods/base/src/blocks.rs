@@ -1344,7 +1344,7 @@ pub fn register(r: &mut Registry) {
         .pool(Pool::new()
             .when(Cond::state("age=7"))
             .entry(Entry::item("wheat").count(1, 2)));
-    regular_growth(crop(r, &TOMATO, "tomato"), 205.0)
+    regular_growth(crop(r, &TOMATO, "tomato"), 410.0)
         .on_use(move |u| {
             let (w, pos) = (u.world(), u.pos());
             if w.prop_int(pos, "age") != Some(7) {
@@ -1362,7 +1362,7 @@ pub fn register(r: &mut Registry) {
         .pool(Pool::new().entry(Entry::item("carrot_seeds")))
         .pool(Pool::new().when(Cond::state("age=7")).item("carrot"))
         .pool(Pool::new().when(Cond::state("age=7")).item("carrot_seeds"));
-    regular_growth(crop(r, &CUCUMBER, "cucumber"), 205.0)
+    regular_growth(crop(r, &CUCUMBER, "cucumber"), 410.0)
         .on_use(move |u| {
             let (w, pos) = (u.world(), u.pos());
             if w.prop_int(pos, "age") != Some(7) {

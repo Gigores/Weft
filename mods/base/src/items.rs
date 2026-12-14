@@ -109,6 +109,8 @@ pub fn register(r: &mut Registry) {
         .tag("dough")
         .tag("dough/wheat")
         .tab(&crate::tabs::INGREDIENTS);
+    r.item(&UNCOOKED_BREAD)
+        .tab(&crate::tabs::INGREDIENTS);
     // What gravel and clay drop.
     r.item(&FLINT).tab(&crate::tabs::INGREDIENTS);
     r.item(&CLAY_BALL).tab(&crate::tabs::INGREDIENTS);

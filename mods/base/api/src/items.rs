@@ -39,3 +39,4 @@ pub static DOUGH: Item = Item::named("base:dough");
 pub static FLOUR: Item = Item::named("base:flour");
 pub static WATER_BOTTLE: Item = Item::named("base:water_bottle");
 pub static GLASS_BOTTLE: Item = Item::named("glass_bottle");
+pub static UNCOOKED_BREAD: Item = Item::named("uncooked_bread");

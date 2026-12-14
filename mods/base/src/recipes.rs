@@ -66,7 +66,8 @@ pub fn register(r: &mut Registry) {
     r.shapeless(C, "#dough/{m}", 1, &["water_bottle", "#flour/{m}"], 0);
     r.shapeless(C, "#dough/{m}", 4, &["water_bucket", "#flour/{m}"], 0)
         .input_amounts(&[1, 4]);
-    r.shapeless(S, "#bread/{m}", 1, &["#dough/{m}"], 200);
+    r.shaped(C, "uncooked_bread", 1, &["##"], &[('#', "dough")]);
+    r.shapeless(S, "bread", 1, &["uncooked_bread"], 200);
 
     for (crop, seed) in [
         ("wheat", "wheat_seeds"),
