@@ -395,10 +395,25 @@ impl ChatState {
         self.text = text.to_string();
         self.selected = 0;
         self.stem = None;
-        self.completion = text.strip_prefix('/').zip(client).map(|(line, c)| {
-            let mut comp = crate::commands::complete(content(), &c.server_commands, line, &c.players, c.permission, c.player.pos, c.target);
-            comp.from += 1;
-            comp
+        self.completion = client.and_then(|c| {
+            if let Some(line) = text.strip_prefix('/') {
+                let mut comp =
+                    crate::commands::complete(content(), &c.server_commands, line, &c.players, c.permission, c.player.pos, c.target);
+                comp.from += 1;
+                return Some(comp);
+            }
+            let word = text.rsplit(char::is_whitespace).next()?;
+            let prefix = word.strip_prefix('@')?.to_lowercase();
+            let from = text.len() - word.len();
+            let mut suggestions: Vec<_> = c
+                .players
+                .iter()
+                .filter(|p| p.to_lowercase().starts_with(&prefix))
+                .map(|p| crate::commands::Suggestion { value: format!("@{p}"), label: None })
+                .collect();
+            suggestions.sort_by(|a, b| a.value.cmp(&b.value));
+            suggestions.dedup();
+            Some(crate::commands::Completion { suggestions, from, hint: String::new() })
         });
     }
 }
