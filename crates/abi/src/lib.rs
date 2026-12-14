@@ -6250,6 +6250,7 @@ pub mod client_op {
     /// `num` below 0: what the menu is opened on (a chest), else the player's main inventory.
     /// Only storage is sorted, never inputs, outputs or slots for some items only.
     pub const MENU_SORT: u32 = 17;
+    pub const MENU_TRANSFER: u32 = 18;
 }
 
 /// `Host::client_text` sources.

@@ -563,13 +563,13 @@ pub const WHEEL_UP: u8 = 19;
 pub const WHEEL_DOWN: u8 = 20;
 
 /// Sorts each selected storage group independently, skipping locked slots inside it.
-fn sort(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot: u32) {
+fn storage_action(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot: u32, transfer: bool) {
     let sortable = |s: &SlotRef| s.flags & sf::ALLOW_SORTING != 0;
     let on = m
         .slots
         .iter()
         .any(|s| matches!(s.owner, Owner::On(_)) && sortable(s));
-    if slot != u32::MAX && !m.slots.get(slot as usize).is_some_and(sortable) {
+    if transfer && !on || slot != u32::MAX && !m.slots.get(slot as usize).is_some_and(sortable) {
         return;
     }
     let mut first = 0;
@@ -584,10 +584,19 @@ fn sort(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, slot:
             r.owner == Owner::Player && r.group.owner == abi::slot_owner::PLAYER_MAIN
         };
         if selected && r.group.flags & sf::ALLOW_SORTING != 0 {
-            let picked = (first..end)
+            let picked: Vec<u32> = (first..end)
                 .filter(|&i| sortable(&m.slots[i as usize]))
                 .collect();
-            sort_group(m, dim, c, player, picked);
+            if transfer {
+                for i in picked {
+                    let slot = &m.slots[i as usize];
+                    if takeable(slot) && slot.flags & (sf::OUTPUT | sf::LOCKED | sf::LIQUID) == 0 && !get(m, dim, player, i).is_empty() {
+                        move_out(m, dim, c, player, i, u32::MAX);
+                    }
+                }
+            } else {
+                sort_group(m, dim, c, player, picked);
+            }
         }
         first = end;
     }
@@ -667,6 +676,7 @@ pub const OFF_HAND_SWAP: u8 = 18;
 /// Sorts the storage slot `slot` is in (`client_op::MENU_SORT`); `u32::MAX`: what the menu is
 /// opened on, else the player's main inventory.
 pub const SORT: u8 = 16;
+pub const TRANSFER: u8 = 21;
 
 fn gather(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64) -> bool {
     let want = m.cursor;
@@ -717,8 +727,8 @@ pub fn click(m: &mut OpenMenu, dim: &mut Dim, c: &'static Content, player: u64, 
     } else {
         button
     };
-    if button == SORT {
-        sort(m, dim, c, player, slot);
+    if button == SORT || button == TRANSFER {
+        storage_action(m, dim, c, player, slot, button == TRANSFER);
         return;
     }
     if m.slots

@@ -413,6 +413,11 @@ impl Client {
         self.op(abi::client_op::MENU_SORT, "", slot.map_or(-1.0, |s| s as f64)) != 0
     }
 
+    /// Move storage contents to the other inventory. None selects the open container.
+    pub fn menu_transfer(&self, slot: Option<u32>) -> bool {
+        self.op(abi::client_op::MENU_TRANSFER, "", slot.map_or(-1.0, |s| s as f64)) != 0
+    }
+
     pub fn reload_assets(&self) {
         self.op(abi::client_op::RELOAD_ASSETS, "", 0.0);
     }
