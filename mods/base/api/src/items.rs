@@ -9,6 +9,7 @@ pub static GOLD_INGOT: Item = Item::named("base:gold_ingot");
 pub static DIAMOND: Item = Item::named("base:diamond");
 pub static WHEAT_SEEDS: Item = Item::named("base:wheat_seeds");
 pub static WHEAT: Item = Item::named("base:wheat");
+pub static TOMATO_SEEDS: Item = Item::named("base:tomato_seeds");
 pub static BUCKET: Item = Item::named("base:bucket");
 pub static FLINT: Item = Item::named("base:flint");
 pub static CLAY_BALL: Item = Item::named("base:clay_ball");

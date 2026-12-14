@@ -68,6 +68,12 @@ pub fn register(r: &mut Registry) {
         .input_amounts(&[1, 4]);
     r.shapeless(S, "#bread/{m}", 1, &["#dough/{m}"], 200);
 
+    for (crop, seed) in [
+        ("wheat", "wheat_seeds"),
+        ("tomato", "tomato_seeds"),
+    ] {
+        r.shapeless(C, seed, 2, &[crop], 0);
+    }
     // Every mod's `ore_blocks/<m>` packs its `ingots/<m>` or `gems/<m>`, and its ores smelt into them.
     for kind in ["#ingots/{m}", "#gems/{m}"] {
         r.shaped(C, "#ore_blocks/{m}", 1, &["###", "###", "###"], &[('#', kind)]);

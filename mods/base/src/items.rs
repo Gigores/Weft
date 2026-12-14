@@ -86,6 +86,9 @@ pub fn register(r: &mut Registry) {
     r.item(&WHEAT_SEEDS)
         .places(&crate::blocks::WHEAT)
         .tab(&crate::tabs::NATURAL);
+    r.item(&TOMATO_SEEDS)
+        .places(&crate::blocks::TOMATO)
+        .tab(&crate::tabs::NATURAL);
     r.item(&WHEAT)
         .tag("crops/wheat")
         .tab(&crate::tabs::INGREDIENTS);
