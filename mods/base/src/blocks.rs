@@ -1357,6 +1357,11 @@ pub fn register(r: &mut Registry) {
     r.loot(&TOMATO)
         .pool(Pool::new().entry(Entry::item("tomato_seeds")))
         .pool(Pool::new().when(Cond::state("age=7")).item("tomato"));
+    regular_growth(crop(r, &CARROT, "carrot"), 205.0);
+    r.loot(&CARROT)
+        .pool(Pool::new().entry(Entry::item("carrot_seeds")))
+        .pool(Pool::new().when(Cond::state("age=7")).item("carrot"))
+        .pool(Pool::new().when(Cond::state("age=7")).item("carrot_seeds"));
     // Modern's: unripe gives its seed back, ripe gives the wheat and up to 3 more seeds.
     r.instance_component(&WATERED, Watered { until: 0 }, component_flags::SAVE);
     r.block(&FARMLAND)
