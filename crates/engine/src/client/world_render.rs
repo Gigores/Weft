@@ -378,6 +378,8 @@ pub struct WorldRenderer {
     lod: FxHashMap<super::lod::TileKey, (Alloc, super::lod::Counts, (i32, i32), i32)>,
     lod_quads: usize,
     pub lod_draw: Vec<(super::lod::TileKey, f32)>,
+    lod_records: Vec<(DrawRecord, [i32; 6])>,
+    lod_order: Vec<usize>,
     pub(super) lod_shadow_tiles: Vec<(super::lod::TileKey, f32)>,
     pub(super) lod_shadow_hole: i32,
     pub lod_half: u32,
@@ -552,6 +554,8 @@ impl WorldRenderer {
             lod: FxHashMap::default(),
             lod_quads: 0,
             lod_draw: Vec::new(),
+            lod_records: Vec::new(),
+            lod_order: Vec::new(),
             lod_shadow_tiles: Vec::new(),
             lod_shadow_hole: 0,
             lod_half: 0,
@@ -1366,7 +1370,8 @@ impl WorldRenderer {
         // Each with its box, from the camera's cube in blocks, for the occlusion test to go by.
         // Of a tile only its sides that may face the camera, and what is beside a neighbor as
         // high only where the neighbor's pixels may give way to cubes (`lod_mask`).
-        let mut lod: Vec<(DrawRecord, [i32; 6])> = Vec::new();
+        let lod = &mut self.lod_records;
+        lod.clear();
         self.lod_drawn = 0;
         let masked = [-(self.lod_half as i32) * 16, (self.lod_half as i32 + 1) * 16];
         for &(key, fade) in &self.lod_draw {
@@ -1425,8 +1430,17 @@ impl WorldRenderer {
             }
         }
         // What is opaque first; see-through surfaces after all of it, in `draw_translucent`.
-        lod.sort_by_key(|d| (d.0.1, d.0.2, d.0.5.length_squared().to_bits()));
-        let (lod, lod_bounds): (Vec<DrawRecord>, Vec<[i32; 6]>) = lod.into_iter().unzip();
+        // Start in last frame's order. An already sorted permutation takes one scan.
+        // The original index breaks ties exactly as the stable record sort did.
+        let order = &mut self.lod_order;
+        if order.len() != lod.len() {
+            order.clear();
+            order.extend(0..lod.len());
+        }
+        order.sort_unstable_by_key(|&i| {
+            let d = &lod[i].0;
+            (d.1, d.2, d.5.length_squared().to_bits(), i)
+        });
         let lods = lod.len() as u32;
         let n = opaque + lods + trans.len() as u32;
         let (gpu_draws, gpu_faces) = self.table.drawn_last(gpu, frame.slot);
@@ -1493,11 +1507,12 @@ impl WorldRenderer {
                     }
                 });
         }
-        for (j, d) in lod.iter().enumerate() {
-            put(opaque + j as u32, d);
+        for (j, &i) in order.iter().enumerate() {
+            put(opaque + j as u32, &lod[i].0);
         }
         let boxes = &mut gpu.mapped(obuf)[n as usize * 16..(n + 2 * lods) as usize * 16];
-        for (j, b) in lod_bounds.iter().enumerate() {
+        for (j, &i) in order.iter().enumerate() {
+            let b = &lod[i].1;
             boxes[j * 32..j * 32 + 12].copy_from_slice(bytemuck::cast_slice(&b[..3]));
             boxes[j * 32 + 16..j * 32 + 28].copy_from_slice(bytemuck::cast_slice(&b[3..]));
         }
@@ -1511,8 +1526,9 @@ impl WorldRenderer {
             }
             start += t;
         }
-        let surfaces = lod.iter().position(|d| d.1 == 2).unwrap_or(lod.len());
-        for (j, d) in lod.iter().enumerate() {
+        let surfaces = order.partition_point(|&i| lod[i].0.1 != 2);
+        for (j, &i) in order.iter().enumerate() {
+            let d = &lod[i].0;
             if j == surfaces {
                 self.translucent = runs.len();
             }
