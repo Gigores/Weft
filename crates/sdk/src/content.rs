@@ -1168,7 +1168,7 @@ impl Registry {
             reg: self,
             e: crate::entry::Entry::of(block),
             turns: None,
-            axis: false,
+            axis: None,
             props: Vec::new(),
             looks: None,
             keyed: Vec::new(),
@@ -1955,7 +1955,7 @@ pub struct BlockBuilder<'a> {
     /// How each state is turned by its properties (`facing`, `axis`, `attach` and `front`).
     turns: Option<fn(&Props) -> crate::Orientation>,
     /// `.axis()`: placed along the face clicked.
-    axis: bool,
+    axis: Option<crate::Toward>,
     /// Its own properties (an edit's: those it adds), for `.states(..)` and placing.
     props: Vec<(String, Vec<String>)>,
     looks: Option<Box<dyn for<'s> Fn(&Props, State<'s>) -> State<'s>>>,
@@ -2467,8 +2467,13 @@ impl<'a> BlockBuilder<'a> {
 
     /// An `axis` property (`y`, `x`, `z`), set along the face clicked, its model written standing
     /// up and laid that way (a log): `p.get("axis")` in `.states`.
-    pub fn axis(mut self) -> Self {
-        self.axis = true;
+    pub fn axis(self) -> Self {
+        self.axis_toward(crate::Toward::Face)
+    }
+
+    /// Use the same direction rules as `facing`, reducing opposite faces to one axis.
+    pub fn axis_toward(mut self, toward: crate::Toward) -> Self {
+        self.axis = Some(toward);
         self.turns = Some(|p| crate::Orientation::axis(p.get("axis")));
         self.prop("axis", ["y", "x", "z"])
     }
@@ -2730,7 +2735,7 @@ impl BlockBuilder<'_> {
         }
         let attaches = signal.is_some_and(|b| b.attaches);
         let switch = signal.is_some_and(|b| b.kind == abi::signal_kind::SWITCH);
-        if self.facing.is_some() || self.placement.is_some() || attaches || self.axis || self.sides.is_some() {
+        if self.facing.is_some() || self.placement.is_some() || attaches || self.axis.is_some() || self.sides.is_some() {
             let (facing, axis, sides, user) = (self.facing, self.axis, self.sides, self.placement.take());
             let defaults = Props {
                 values: self
@@ -2753,8 +2758,9 @@ impl BlockBuilder<'_> {
                         p.set(d.name(), if d == on { "true" } else { "false" });
                     }
                 }
-                if axis {
-                    p.set("axis", ["x", "y", "z"][a.face as usize / 2 % 3]);
+                if let Some(toward) = axis {
+                    let dir = toward.choose(crate::Facings::ALL, a.face, a.look, a.hit);
+                    p.set("axis", ["x", "y", "z"][dir.face() as usize / 2]);
                 }
                 if attaches {
                     let attach = back;
@@ -2985,7 +2991,7 @@ impl ItemBuilder<'_> {
     pub fn use_ticks(self, ticks: u32) -> Self {
         self.set(&c::USE_TICKS, ticks)
     }
-    /// Held as long as the use button is, slowing the player down, with nothing at the end:
+    /// Held until released. An optional `on_use` runs once when holding begins, and
     /// `on_release` says what letting go does after how long (a bow, a charged spear).
     pub fn use_until_released(self) -> Self {
         self.use_ticks(abi::USE_HOLD)
