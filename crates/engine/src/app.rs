@@ -385,12 +385,20 @@ fn run_on(event_loop: EventLoop<()>, renderers: Renderers, opts: Options) -> Res
 /// The engine's own assets: those a distribution ships, else (a build run from the source tree, or
 /// `--dev`) the source tree's.
 pub(crate) fn engine_assets(dev: bool) -> PathBuf {
-    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
-    let shipped = crate::paths::shipped().map(|d| d.join("assets").join("core"));
-    match shipped {
-        Some(s) if !dev && s.is_dir() => s,
-        _ => source,
+    let bin = crate::paths::shipped().unwrap_or_default();
+    let shipped = bin.join("assets/core");
+    if !dev && shipped.is_dir() {
+        return shipped;
     }
+    let cwd = std::env::current_dir().unwrap_or_default();
+    for root in bin.ancestors().chain([cwd.as_path()]) {
+        let assets = root.join("crates/engine/assets");
+        if assets.is_dir() {
+            return assets;
+        }
+    }
+    let shared = bin.join("../share/weft/assets/core");
+    if shared.is_dir() { shared } else { shipped }
 }
 
 /// The settings `Running::apply_settings` last put into effect.
