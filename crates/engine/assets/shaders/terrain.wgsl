@@ -915,7 +915,12 @@ fn lerp2(a: vec2<i32>, b: vec2<i32>, t: i32) -> vec2<i32> {
 fn cave_plane(grid: vec2<i32>, y: i32, weight: vec2<i32>) -> vec2<i32> {
     let x = grid.x;
     let z = grid.y;
-    let a = lerp2(cave_node(x, y, z), cave_node(x + 4, y, z), weight.x);
+    // Coarse LOD samples lie on the cave lattice.
+    let first = cave_node(x, y, z);
+    if all(weight == vec2(0)) {
+        return first;
+    }
+    let a = lerp2(first, cave_node(x + 4, y, z), weight.x);
     let b = lerp2(cave_node(x, y, z + 4), cave_node(x + 4, y, z + 4), weight.x);
     return lerp2(a, b, weight.y);
 }
