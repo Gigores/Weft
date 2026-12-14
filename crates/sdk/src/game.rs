@@ -2242,8 +2242,18 @@ impl RecipeView {
         unsafe { (host().recipe_output)(Str::new(&self.kind), self.index, index, &mut stack, &mut chance) };
         (stack, chance)
     }
-    /// What else one run of it gives this time, its pools rolled.
+    /// The nonempty primary output followed by the rolled pools.
     pub fn roll(&self, w: &crate::World) -> Vec<ItemStack> {
+        let mut items = self.roll_extras(w);
+        let main = self.output_at(0).0;
+        if !main.is_empty() {
+            items.insert(0, main);
+        }
+        items
+    }
+
+    /// Only the pools, for machines that already paid out the primary result.
+    pub fn roll_extras(&self, w: &crate::World) -> Vec<ItemStack> {
         let mut buf = vec![ItemStack::EMPTY; 256];
         let n = unsafe { (host().recipe_roll)(w.raw(), Str::new(&self.kind), self.index, buf.as_mut_ptr(), buf.len()) };
         buf.truncate(n.min(buf.len()));
