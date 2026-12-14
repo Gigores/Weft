@@ -82,7 +82,7 @@ pub enum Out {
 pub struct Batch {
     pub resets: u64,
     pub whole: bool,
-    pub out: Vec<Out>,
+    pub out: std::vec::IntoIter<Out>,
     pub landings: Vec<u64>,
 }
 
@@ -441,7 +441,7 @@ impl Terrain {
                     .send(Batch {
                         resets: self.epoch,
                         whole: std::mem::take(&mut self.whole),
-                        out: std::mem::take(&mut self.out),
+                        out: std::mem::take(&mut self.out).into_iter(),
                         landings: std::mem::take(&mut self.landings),
                     })
                     .is_err()

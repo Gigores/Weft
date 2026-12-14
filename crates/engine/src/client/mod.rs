@@ -2652,9 +2652,10 @@ impl Client {
         if !self.meshes.is_empty() {
             gpu.prepare_uploads();
         }
-        let start = Instant::now();
-        while start.elapsed() < self.budget {
+        let remaining = (self.budget * 2).saturating_sub(std::time::Duration::from_secs_f64(self.spent));
+        while start.elapsed() < self.budget.min(remaining) {
             let Some(r) = self.meshes.pop_front() else { break };
+        let start = Instant::now();
             if self.world.current(&r) {
                 self.render.upload(gpu, textures, (0, r.pos), &r.mesh);
                 self.world.mark_shown(r.pos);
