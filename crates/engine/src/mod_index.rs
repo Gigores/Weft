@@ -350,6 +350,17 @@ pub fn install(plan: Vec<IndexMod>, dir: PathBuf) {
                     return Err(format!("{} came different from what the index built", m.name));
                 }
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).map_err(|e| e.to_string())?;
+                let library = libloading::library_filename(&m.id);
+                let path = if cfg!(target_os = "android") {
+                    format!("android/{}", library.to_string_lossy())
+                } else {
+                    library.to_string_lossy().into_owned()
+                };
+                let file = archive
+                    .by_name(&path)
+                    .map_err(|_| format!("{} has no {path} for {}", m.name, std::env::consts::OS))?;
+                crate::modloader::check_arch(file)?;
                 let to = dir.join(format!("{}.zip", m.id));
                 let part = to.with_extension("part");
                 std::fs::write(&part, &bytes)

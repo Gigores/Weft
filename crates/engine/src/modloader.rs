@@ -67,6 +67,28 @@ pub struct DiscoveredMod {
     source: PathBuf,
 }
 
+/// ELF uses the same library name on all architectures. Check before installing or opening it.
+pub(crate) fn check_arch(mut reader: impl std::io::Read) -> Result<(), String> {
+    let mut header = [0u8; 20];
+    if reader.read_exact(&mut header).is_err() || !header.starts_with(b"\x7fELF") {
+        return Ok(());
+    }
+    let machine = if header[5] == 2 { u16::from_be_bytes([header[18], header[19]]) } else { u16::from_le_bytes([header[18], header[19]]) };
+    let target = match machine {
+        3 => "x86",
+        40 => "arm",
+        62 => "x86_64",
+        183 => "aarch64",
+        243 if header[4] == 2 => "riscv64",
+        _ => return Ok(()),
+    };
+    let host = std::env::consts::ARCH;
+    if target != host {
+        return Err(format!("mod built for {target}, game runs on {host}"));
+    }
+    Ok(())
+}
+
 pub fn discover(mod_dirs: &[PathBuf], cache: &Path) -> Vec<DiscoveredMod> {
     let exe_dir = crate::paths::libraries();
     let mut found = Vec::new();
@@ -469,6 +491,13 @@ pub fn load(
             });
         };
         // Windows locks loaded libraries; loading a copy keeps the original rebuildable.
+        if let Err(e) = std::fs::File::open(&lib_path)
+            .map_err(|e| e.to_string())
+            .and_then(check_arch)
+        {
+            rejected(e, &mut off, &mut errors);
+            continue;
+        }
         let copy = shadow.join(format!("{}-{}", std::process::id(), lib_path.file_name().unwrap().to_string_lossy()));
         let load_from = if cfg!(windows) && std::fs::copy(&lib_path, &copy).is_ok() { copy } else { lib_path.clone() };
         let lib = match unsafe { libloading::Library::new(&load_from) } {
