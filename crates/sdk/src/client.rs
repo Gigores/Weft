@@ -427,6 +427,11 @@ impl Client {
         self.op(abi::client_op::RESPAWN, "", 0.0);
     }
 
+    /// Check the current language and its English fallback without logging missing keys.
+    pub fn has_translation(&self, key: &str) -> bool {
+        unsafe { (host().client_has_translation)(self.raw(), Str::new(key)) != 0 }
+    }
+
     /// Resolve a message to plain text in the current language, for export or copying.
     /// For text in a game UI, pass the key and arguments to the UI instead.
     pub fn translate(&self, key: &str, args: &[crate::Arg]) -> String {
