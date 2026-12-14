@@ -81,9 +81,8 @@ fn strata_pair(x: i32, z: i32, y: i32, biome: i32, top: i32, under: i32) -> vec2
     } else if strata_fbm(desc[o + STRATA_SAND_SEED], x, z, 300) + edge * 3 / 4 > ONE / 8 {
         host = desc[o + STRATA_SANDSTONE];
     }
-    let exposed = ocean && strata_fbm(desc[o + STRATA_SEABED_SEED], x, z, 700) > 400;
-    let t = select(top, host, top == desc[D_STONE] || (exposed && strata_soil(o, top)));
-    let u = select(under, host, under == desc[D_STONE] || strata_soil(o, under) || under == desc[o + STRATA_SNOW] || under == desc[o + STRATA_SNOWY_GRASS]);
+    let t = select(top, host, top == desc[D_STONE]);
+    let u = select(under, host, under == desc[D_STONE] || (!ocean && strata_soil(o, under)) || under == desc[o + STRATA_SNOW] || under == desc[o + STRATA_SNOWY_GRASS]);
     return vec2<i32>(t, u);
 }
 

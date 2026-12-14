@@ -174,7 +174,6 @@ fn strata_record(c: &Content, seed: u64, stone: u32) -> Option<[i32; strata::LEN
         (strata::RIDGES_SEED, seed(salt::RIDGES)),
         (strata::BASALT, block("base:basalt")),
         (strata::OCEAN, biome("ocean")),
-        (strata::SEABED_SEED, seed(salt::SEABED)),
         (strata::EDGE_SEED, seed(salt::STRATA_EDGE)),
         (strata::MARBLE_SEED, seed(salt::STRATA_MARBLE)),
         (strata::SAND_SEED, seed(salt::STRATA_SAND)),

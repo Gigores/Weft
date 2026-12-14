@@ -406,6 +406,13 @@ pub fn register(r: &mut Registry) {
         )
         .rule(
             BiomeRule::new("ocean")
+                .named("sandy_shelf")
+                .height(..SEA)
+                .field("base:shore", 0.0..)
+                .surface("sand", "sand", 3),
+        )
+        .rule(
+            BiomeRule::new("ocean")
                 .named("shallow_water")
                 .surface("dirt", "dirt", 2)
                 .height(..SEA),
