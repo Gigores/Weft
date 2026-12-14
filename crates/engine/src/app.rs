@@ -1607,10 +1607,12 @@ impl Running {
             .focused
             .is_some_and(|f| matches!(ui.nodes[f].kind, Kind::Input { .. }));
         for (action, uses) in [("core:recipes", false), ("core:uses", true)] {
-            let right_click = uses && matches!(screen.name(), "core:recipes" | "core:tag") && self.input.pressed_button(1);
-            if !typing && (self.input.pressed(action) || right_click) {
+            let right_click = uses && matches!(screen.name(), "core:recipes" | "core:tag" | "core:items") && self.input.pressed_button(1);
+            if right_click || (!typing && self.input.pressed(action)) {
                 if let Some(item) = crate::game_screens::hovered_item(ui, self.game.as_ref().map(|g| &g.client)) {
                     requests.push(Request::Open(Box::new(crate::game_screens::RecipeView::item(item, uses))));
+                } else if !uses && screen.name() == "core:menu" {
+                    requests.push(Request::Open(Box::<crate::game_screens::ItemList>::default()));
                 }
             }
         }

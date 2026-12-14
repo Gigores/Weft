@@ -1119,7 +1119,7 @@ impl Screen for TagList {
 
 /// The items carrying one tag; clicking one shows its recipes.
 #[derive(Default)]
-struct ItemList {
+pub(crate) struct ItemList {
     tag: Option<u32>,
     filter: Rc<RefCell<String>>,
 }
