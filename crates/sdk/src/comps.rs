@@ -596,6 +596,7 @@ pub mod block {
     pub static TURNS: Component<[u8; 6], Block> = Component::named(b::TURNS);
     pub static TURN: Component<u8, Block> = Component::named(b::TURN);
     pub static BOXES: Component<Vec<abi::ModelBox>, Block> = Component::named(b::BOXES);
+    pub static COLLISION_BOX: Component<Vec<[f32; 6]>, Block> = Component::named(b::COLLISION_BOX);
     pub static HITBOX: Component<Vec<[f32; 6]>, Block> = Component::named(b::HITBOX);
     pub static CYLINDER: Component<[f32; 3], Block> = Component::named(b::CYLINDER);
     pub static OUTLINE: Component<Vec<[f32; 6]>, Block> = Component::named(b::OUTLINE);

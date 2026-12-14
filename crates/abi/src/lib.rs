@@ -1327,6 +1327,8 @@ pub mod comp {
         pub const TURN: &str = "block.turn";
         pub const BOXES: &str = "block.boxes";
         pub const HITBOX: &str = "block.hitbox";
+        pub const COLLISION_BOX: &str = "block.collision_box";
+        pub const CAMERA_THROUGH: &str = "block.camera_through";
         pub const CYLINDER: &str = "block.cylinder";
         pub const OUTLINE: &str = "block.outline";
         pub const TARGET_OUTLINE: &str = "block.target_outline";
@@ -1592,10 +1594,10 @@ pub mod comp {
     /// name of its own, and looks generic without a texture of its own.
     pub const SPAWN_EGG: &str = "spawn_egg";
     /// On an item: in creative it doesn't break blocks (a sword). Client and server both read it.
+    pub const USE_FIRST: &str = "item.use_first";
     pub const NO_CREATIVE_BREAK: &str = "no_creative_break";
     /// Tag of items in no creative tab nor its search (one a mod hands out, a variant), though
     /// obtainable like any.
-    pub const USE_FIRST: &str = "item.use_first";
     pub const NO_TAB: &str = "no_tab";
     pub const MINING_SPEED: &str = "mining_speed";
     pub const TOOL_LEVEL: &str = "tool_level";
@@ -1758,6 +1760,7 @@ pub mod block_flags {
     /// On a moving body it shoves, but can't be stood on and be taken along by: a piston's head
     /// sliding out from under whoever stands on the piston.
     pub const NOT_STOOD_ON: u32 = 2048;
+    pub const CAMERA_THROUGH: u32 = 4096;
 }
 
 #[repr(u8)]
@@ -2590,9 +2593,6 @@ pub struct BlockEventArgs {
 }
 
 #[repr(C)]
-pub struct UseArgs {
-    pub world: *mut WorldCtx,
-#[repr(C)]
 pub struct PreviewPlacement {
     pub state: u32,
     pub item: ItemStack,
@@ -2601,6 +2601,9 @@ pub struct PreviewPlacement {
     pub show: u8,
 }
 
+#[repr(C)]
+pub struct UseArgs {
+    pub world: *mut WorldCtx,
     pub pos: BlockPos,
     pub state: u32,
     pub face: u32,

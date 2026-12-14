@@ -1863,6 +1863,17 @@ macro_rules! state_setters {
         pub fn hitbox(self, min: [f32; 3], max: [f32; 3]) -> Self {
             self.push(&bc::HITBOX, [min[0], min[1], min[2], max[0], max[1], max[2]])
         }
+
+        /// Override physical collision without changing the shape used for picking or placement.
+        /// In sixteenths, e.g. a fence can stop bodies up to y=24.
+        pub fn collision_box(self, min: [f32; 3], max: [f32; 3]) -> Self {
+            self.push(&bc::COLLISION_BOX, [min[0], min[1], min[2], max[0], max[1], max[2]])
+        }
+
+        /// Let a third-person camera pass through this state.
+        pub fn camera_through(self) -> Self {
+            self.tag(abi::comp::block::CAMERA_THROUGH)
+        }
         /// A solid cylinder centered in its cell, along the model's north-south axis.
         /// Radius and half length are in blocks. Reserve every extra cell of its bounds with
         /// `cells`. Grip is the friction coefficient for rolling contact on an assembled body.
@@ -2268,17 +2279,6 @@ impl<'a> BlockBuilder<'a> {
         self.set_text(&c::AMBIENT_PARTICLE, &kinds)
     }
 
-    pub fn on_use(self, f: impl Fn(&mut Use) -> bool + Send + Sync + 'static) -> Self {
-        let cb = callback(move |a: &mut abi::UseArgs| {
-            let handled = f(Use::wrap(a));
-            a.handled = handled as u32;
-        });
-        self.set(&bc::ON_USE, cb)
-    }
-
-    /// One of these was placed: `actions::PLACE_BLOCK` for this block, at the end of the tick.
-    pub fn on_place(self, f: impl Fn(&World, &crate::BlockChange) + Send + Sync + 'static) -> Self {
-        self.on_own(&crate::actions::PLACE_BLOCK, f)
     /// Whether to show the normal placement outline over this block. Receives the
     /// clicked state, stack, face and sneak key. Keep this consistent with on_use.
     pub fn preview_placement(self, f: impl Fn(u32, abi::ItemStack, u8, bool) -> bool + Send + Sync + 'static) -> Self {
@@ -2290,6 +2290,17 @@ impl<'a> BlockBuilder<'a> {
         )
     }
 
+    pub fn on_use(self, f: impl Fn(&mut Use) -> bool + Send + Sync + 'static) -> Self {
+        let cb = callback(move |a: &mut abi::UseArgs| {
+            let handled = f(Use::wrap(a));
+            a.handled = handled as u32;
+        });
+        self.set(&bc::ON_USE, cb)
+    }
+
+    /// One of these was placed: `actions::PLACE_BLOCK` for this block, at the end of the tick.
+    pub fn on_place(self, f: impl Fn(&World, &crate::BlockChange) + Send + Sync + 'static) -> Self {
+        self.on_own(&crate::actions::PLACE_BLOCK, f)
     }
 
     /// One of these was broken, by a player (`player`) or by losing its support (0).
@@ -2998,6 +3009,11 @@ impl ItemBuilder<'_> {
     pub fn no_creative_break(self) -> Self {
         self.tag(abi::comp::NO_CREATIVE_BREAK)
     }
+
+    /// Try item use before block interaction. Returning false lets the block handle it.
+    pub fn use_first(self) -> Self {
+        self.tag(abi::comp::USE_FIRST)
+    }
     /// Takes effect after holding the use button this many ticks (food 32), slowing the player down.
     pub fn use_ticks(self, ticks: u32) -> Self {
         self.set(&c::USE_TICKS, ticks)
@@ -3020,11 +3036,6 @@ impl ItemBuilder<'_> {
     /// What is left of it when it is used up (a potion's bottle, fuel's bucket).
     pub fn remainder(self, item: &crate::Item) -> Self {
         self.set_text(&c::REMAINDER, item.name())
-
-    /// Try item use before block interaction. Returning false lets the block handle it.
-    pub fn use_first(self) -> Self {
-        self.tag(abi::comp::USE_FIRST)
-    }
     }
     /// Used, it gives `effect` at `level` for `secs` (`f32::INFINITY` for good; a potion: with `.use_ticks(32)` and
     /// `.remainder(&GLASS_BOTTLE)` that is all of it); several for several effects. It turns into
