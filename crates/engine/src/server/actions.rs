@@ -934,6 +934,13 @@ impl Dim {
         }
         // An item that takes time starts here, and comes back through this when it is done.
         let ticks = crate::content::use_ticks(c, &held);
+        let start = |d: &mut Self| {
+            if let Some(e) = d.entities.get_mut(entity) {
+                (e.using, e.use_done) = ((ticks, off_hand), Some((held.item, ticks, slot)));
+                d.events
+                    .push(DimEvent::Using { entity, using: Some((ticks, off_hand)) });
+            }
+        };
         if ticks > 0 && !finishing {
             let Some(e) = self.entities.get_mut(entity) else { return false };
             // Asked again while at it (an AI asking every tick), it goes on.
@@ -942,10 +949,8 @@ impl Dim {
             {
                 return true;
             }
-            (e.using, e.use_done) = ((ticks, off_hand), Some((held.item, ticks, slot)));
-            self.events
-                .push(DimEvent::Using { entity, using: Some((ticks, off_hand)) });
             if ticks != abi::USE_HOLD || def.on_use.is_none() {
+                start(self);
                 return true;
             }
         }
@@ -1022,6 +1027,9 @@ impl Dim {
             }
         }
         if used {
+            if ticks == abi::USE_HOLD && !finishing && self.entities.inventory_slot(entity, slot).item == held.item {
+                start(self);
+            }
             self.emit_engine(
                 space_id,
                 c,
@@ -1032,7 +1040,7 @@ impl Dim {
                 .push(DimEvent::EntitySwing { id: entity, off: off_hand });
             self.events.push(DimEvent::Used { entity, off: off_hand });
         }
-        used || ticks == abi::USE_HOLD
+        used
     }
 
     fn attack_with_item(&mut self, space_id: u64, entity: u64, held: ItemStack, owner: abi::ModId, callback: abi::Callback) -> bool {
