@@ -798,3 +798,4 @@ controller.stop_hold = Hold on unmatched signal
 controller.invalid = Enter valid values and nonoverlapping signal ranges.
 controller.guide_invalid = Use 1 ≤ Min ≤ Rest ≤ Max ≤ {0}. Stiffness and damping must be between 0 and 100000.
 controller.close = Close
+recipes.items = Items

@@ -743,3 +743,4 @@ controller.stop_hold = Удерживать вне диапазонов
 controller.invalid = Проверьте значения и пересечение диапазонов.
 controller.guide_invalid = Допустимо 1 ≤ Мин. ≤ Покой ≤ Макс. ≤ {0}. Жёсткость и демпфирование от 0 до 100000.
 controller.close = Закрыть
+recipes.items = Предметы

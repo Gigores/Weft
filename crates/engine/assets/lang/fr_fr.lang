@@ -777,3 +777,4 @@ controller.stop_hold = Maintenir hors des plages
 controller.invalid = Vérifiez les valeurs et l’absence de chevauchement des plages.
 controller.guide_invalid = Respectez 1 ≤ Min ≤ Repos ≤ Max ≤ {0}. La raideur et l’amortissement vont de 0 à 100000.
 controller.close = Fermer
+recipes.items = Objets
