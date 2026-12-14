@@ -55,6 +55,8 @@ fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: LogType
             b.tag(&format!("logs/{wood}"))
                 .tag("logs")
                 .axis()
+                .prop("placed", ["false", "true"])
+                .placement(|_, props| props.set("placed", "true"))
                 .texture(&side)
                 .ends(&top)
                 .tab(&crate::tabs::NATURAL);
