@@ -1301,6 +1301,7 @@ pub mod comp {
         pub const MERGE: &str = "block.merge";
         pub const ON_SIGNAL: &str = "block.on_signal";
         pub const SIGNAL_GATE: &str = "block.signal_gate";
+        pub const MANUAL_SIGNAL: &str = "block.manual_signal";
         pub const SIGNAL_READ: &str = "block.signal_read";
         pub const OPENS: &str = "block.opens";
         pub const SNEAK_USE: &str = "block.sneak_use";
@@ -4905,6 +4906,7 @@ pub struct Host {
     /// Server: particles for `who`.
     pub particle_burst: unsafe extern "C" fn(world: *mut WorldCtx, who: Who, burst: *const ParticleBurst),
     /// The strongest redstone power coming into a cell.
+    pub set_signal: unsafe extern "C" fn(world: *mut WorldCtx, pos: *const BlockPos, level: u8) -> u32,
     pub signal_at: unsafe extern "C" fn(world: *mut WorldCtx, pos: *const BlockPos) -> u32,
     /// Client: particles only this client shows.
     pub client_particle_burst: unsafe extern "C" fn(client: *mut ClientCtx, burst: *const ParticleBurst),
@@ -4965,8 +4967,6 @@ pub struct Host {
     /// filled by `palette` (empty: its defaults); or feature `name` as if it started at `pos`. Returns
     /// what undoes it for `unplace`, 0 if there is no such thing or part of it isn't loaded
     /// (nothing is placed then).
-    pub place: unsafe extern "C" fn(world: *mut WorldCtx, name: Str, pos: *const BlockPos, transform: u32, palette: Str) -> u64,
-    /// Puts back what `place` replaced (the last 16 placings of a dimension are kept). 0 if it
     pub capture_structure: unsafe extern "C" fn(
         world: *mut WorldCtx,
         from: *const BlockPos,
@@ -4975,6 +4975,8 @@ pub struct Host {
         write: unsafe extern "C" fn(*mut c_void, Str),
     ),
     pub place_structure: unsafe extern "C" fn(world: *mut WorldCtx, json: Str, pos: *const BlockPos, transform: u32) -> u64,
+    pub place: unsafe extern "C" fn(world: *mut WorldCtx, name: Str, pos: *const BlockPos, transform: u32, palette: Str) -> u64,
+    /// Puts back what `place` replaced (the last 16 placings of a dimension are kept). 0 if it
     /// is gone.
     pub unplace: unsafe extern "C" fn(world: *mut WorldCtx, placing: u64) -> u32,
     /// A plan puts something (`PlanOp`); 0 where it goes past the feature's reach (left out).
@@ -5137,6 +5139,7 @@ pub mod hand {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OpenMenu {
+    pub sortable_container: u32,
     /// The menu kind's id.
     pub kind: u32,
     /// Which window of the client's this is (the server counts them).
@@ -5147,7 +5150,6 @@ pub struct OpenMenu {
 /// A rectangle on the screen: its top left corner and its size.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-    pub sortable_container: u32,
 pub struct Rect {
     pub x: f32,
     pub y: f32,

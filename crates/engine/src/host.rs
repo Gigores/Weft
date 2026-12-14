@@ -217,6 +217,7 @@ pub static HOST: Host = Host {
     set_player_permission,
     reg_command_branch,
     particle_burst,
+    set_signal,
     signal_at,
     client_particle_burst: crate::app::api::client_particle_burst,
     config_value,
@@ -243,9 +244,9 @@ pub static HOST: Host = Host {
     navigating,
     navigate_with,
     block_list,
-    place,
     capture_structure,
     place_structure,
+    place,
     unplace,
     plan_op,
     generation_read,
@@ -291,7 +292,6 @@ unsafe extern "C" fn block_list(index: u32) -> abi::Slice<[u32; 2]> {
         .map_or(abi::Slice::EMPTY, |l| abi::Slice::new(l))
 }
 
-unsafe extern "C" fn place(w: *mut abi::WorldCtx, name: Str, pos: *const abi::BlockPos, transform: u32, palette: Str) -> u64 {
 unsafe extern "C" fn capture_structure(
     w: *mut abi::WorldCtx,
     from: *const abi::BlockPos,
@@ -323,6 +323,7 @@ unsafe extern "C" fn place_structure(w: *mut abi::WorldCtx, json: Str, pos: *con
     }
 }
 
+unsafe extern "C" fn place(w: *mut abi::WorldCtx, name: Str, pos: *const abi::BlockPos, transform: u32, palette: Str) -> u64 {
     unsafe {
         let c = content();
         let (name, palette) = (name.as_str(), palette.as_str());
@@ -2735,6 +2736,10 @@ unsafe extern "C" fn particle_burst(w: *mut abi::WorldCtx, who: abi::Who, b: *co
             misuse("particles", || format!("no particle {}", b.kind));
         }
     }
+}
+
+unsafe extern "C" fn set_signal(w: *mut abi::WorldCtx, pos: *const abi::BlockPos, level: u8) -> u32 {
+    unsafe { dim(w).set_signal(space_id(w), content(), ip(pos), level) as u32 }
 }
 
 unsafe extern "C" fn signal_at(w: *mut abi::WorldCtx, pos: *const abi::BlockPos) -> u32 {

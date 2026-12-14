@@ -2548,6 +2548,11 @@ impl<'a> BlockBuilder<'a> {
     pub fn signal_constant(self) -> Self {
         self.signal_props(abi::signal_kind::SWITCH, 0, false, false)
     }
+
+    /// A source with no power property. Drive its output with World::set_signal.
+    pub fn signal_manual(self) -> Self {
+        self.signal_constant().tag(abi::comp::block::MANUAL_SIGNAL)
+    }
     /// A lever or button: goes on the clicked face; its `power` property (`off`, `on`) gives full
     /// power around it and strongly into the block it is on.
     pub fn signal_switch(self) -> Self {

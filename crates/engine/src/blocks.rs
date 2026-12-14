@@ -234,7 +234,7 @@ pub(crate) fn freeze(
                     st.signal.stride = each;
                     st.signal.level = if n == 2 { at as u8 * 15 } else { at.min(15) as u8 };
                 }
-                None if st.signal.kind == abi::signal_kind::SWITCH => st.signal.level = 15,
+                None if st.signal.kind == abi::signal_kind::SWITCH && !e.has(b::MANUAL_SIGNAL) => st.signal.level = 15,
                 None => {}
             }
         }
@@ -455,7 +455,7 @@ fn full_key(props: &[Prop], s: u32) -> String {
 }
 
 /// What only a block as a whole has: its states leave it out.
-const BLOCK_ONLY: [&str; 26] = [
+const BLOCK_ONLY: &[&str] = &[
     b::LOOT_POOLS,
     b::INSTANCE_DATA,
     b::INSTANCE_ATTACH,
@@ -466,6 +466,8 @@ const BLOCK_ONLY: [&str; 26] = [
     b::ANIMATE_MENU,
     b::PROPS,
     b::ON_USE,
+    b::PREVIEW_PLACEMENT,
+    b::MANUAL_SIGNAL,
     b::ON_NEIGHBOR,
     b::ON_SCHEDULED,
     b::ON_CARRIED,

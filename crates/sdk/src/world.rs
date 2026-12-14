@@ -214,6 +214,12 @@ impl World {
         unsafe { (host().signal_at)(self.raw(), &pos) as u8 }
     }
 
+    /// Set a loaded manual source to 0..15. Reapply when loading the machine
+    /// if its output depends on saved data.
+    pub fn set_signal(&self, pos: impl Into<BlockPos>, level: u8) -> bool {
+        unsafe { (host().set_signal)(self.raw(), &pos.into(), level) != 0 }
+    }
+
     /// The value of property `name` of the block at `pos`: `w.prop(pos, "lit")`.
     pub fn prop(&self, pos: impl Into<BlockPos>, name: &str) -> Option<&'static str> {
         let pos = pos.into();
