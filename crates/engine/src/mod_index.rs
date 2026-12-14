@@ -250,8 +250,29 @@ fn sha256_of(bytes: &[u8]) -> String {
 
 const RECEIPT: &str = ".weft-sha256";
 
+fn library_name(id: &str) -> String {
+    let file = libloading::library_filename(id)
+        .to_string_lossy()
+        .into_owned();
+    if cfg!(target_os = "android") { format!("android/{file}") } else { file }
+}
+
+fn installed_hash(dir: &Path) -> Option<String> {
+    let receipt = dir.join(RECEIPT);
+    if dir.is_symlink() || receipt.is_symlink() || !receipt.is_file() {
+        return None;
+    }
+    let stamp = std::fs::read_to_string(receipt).ok()?;
+    let (archive, hash) = stamp.split_once(' ')?;
+    let library = dir.join(library_name(dir.file_name()?.to_str()?));
+    if library.is_symlink() || !library.is_file() {
+        return None;
+    }
+    (sha256_of(&std::fs::read(library).ok()?) == hash).then(|| archive.to_owned())
+}
+
 pub(super) fn managed(dir: &Path) -> bool {
-    !dir.is_symlink() && dir.join(RECEIPT).is_file()
+    installed_hash(dir).is_some()
 }
 
 /// Catalog installs and manually supplied archives. Leave development folders alone.
@@ -265,8 +286,8 @@ pub fn installed(dir: &Path) -> Vec<(String, String)> {
         .flatten()
         .map(|e| e.path())
         .filter_map(|p| {
-            if managed(&p) {
-                return Some((p.file_name()?.to_str()?.to_owned(), std::fs::read_to_string(p.join(RECEIPT)).ok()?));
+            if p.is_dir() {
+                return Some((p.file_name()?.to_str()?.to_owned(), installed_hash(&p)?));
             }
             if !p.extension()?.eq_ignore_ascii_case("zip") {
                 return None;
@@ -365,12 +386,7 @@ pub fn install(plan: Vec<IndexMod>, dir: PathBuf) {
                 }
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).map_err(|e| e.to_string())?;
-                let library = libloading::library_filename(&m.id);
-                let path = if cfg!(target_os = "android") {
-                    format!("android/{}", library.to_string_lossy())
-                } else {
-                    library.to_string_lossy().into_owned()
-                };
+                let path = library_name(&m.id);
                 let file = archive
                     .by_name(&path)
                     .map_err(|_| format!("{} has no {path} for {}", m.name, std::env::consts::OS))?;
@@ -380,17 +396,26 @@ pub fn install(plan: Vec<IndexMod>, dir: PathBuf) {
                     return Err(format!("{} is a local mod", m.id));
                 }
                 let old = if dest.exists() { dest.clone() } else { dir.join(format!("{}.zip", m.id)) };
-                let temp = dir.join(format!(".{}.install", m.id));
+                if old.is_symlink() || (old != dest && old.exists() && !old.is_file()) {
+                    return Err(format!("cannot replace {}", old.display()));
+                }
+                let temp = dir.join(format!(".{}.{}.install", m.id, std::process::id()));
                 std::fs::create_dir(&temp).map_err(|e| e.to_string())?;
                 let next = temp.join("next");
                 let backup = temp.join("previous");
                 let mut publish = || -> Result<(), String> {
                     archive.extract(&next).map_err(|e| e.to_string())?;
+                    let library = next.join(&path);
+                    if library.is_symlink() || !library.is_file() {
+                        return Err(format!("missing {path}"));
+                    }
+                    let hash = sha256_of(&std::fs::read(library).map_err(|e| e.to_string())?);
+                    let stamp = format!("{} {hash}", b.sha256);
                     std::fs::OpenOptions::new()
                         .write(true)
                         .create_new(true)
                         .open(next.join(RECEIPT))
-                        .and_then(|mut f| std::io::Write::write_all(&mut f, b.sha256.as_bytes()))
+                        .and_then(|mut f| std::io::Write::write_all(&mut f, stamp.as_bytes()))
                         .map_err(|e| e.to_string())?;
                     if old.exists() {
                         std::fs::rename(&old, &backup).map_err(|e| e.to_string())?;
