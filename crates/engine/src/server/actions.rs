@@ -922,7 +922,9 @@ impl Dim {
             (e.using, e.use_done) = ((ticks, off_hand), Some((held.item, ticks, slot)));
             self.events
                 .push(DimEvent::Using { entity, using: Some((ticks, off_hand)) });
-            return true;
+            if ticks != abi::USE_HOLD || def.on_use.is_none() {
+                return true;
+            }
         }
         let mut used = false;
         let gifts = c
@@ -1007,7 +1009,7 @@ impl Dim {
                 .push(DimEvent::EntitySwing { id: entity, off: off_hand });
             self.events.push(DimEvent::Used { entity, off: off_hand });
         }
-        used
+        used || ticks == abi::USE_HOLD
     }
 
     fn attack_with_item(&mut self, space_id: u64, entity: u64, held: ItemStack, owner: abi::ModId, callback: abi::Callback) -> bool {
