@@ -244,6 +244,8 @@ pub static HOST: Host = Host {
     navigate_with,
     block_list,
     place,
+    capture_structure,
+    place_structure,
     unplace,
     plan_op,
     generation_read,
@@ -290,6 +292,37 @@ unsafe extern "C" fn block_list(index: u32) -> abi::Slice<[u32; 2]> {
 }
 
 unsafe extern "C" fn place(w: *mut abi::WorldCtx, name: Str, pos: *const abi::BlockPos, transform: u32, palette: Str) -> u64 {
+unsafe extern "C" fn capture_structure(
+    w: *mut abi::WorldCtx,
+    from: *const abi::BlockPos,
+    to: *const abi::BlockPos,
+    data: *mut core::ffi::c_void,
+    write: unsafe extern "C" fn(*mut core::ffi::c_void, Str),
+) {
+    unsafe {
+        let (a, b) = (ip(from), ip(to));
+        let (lo, hi) = (a.min(b), a.max(b));
+        let Some(size) = Dim::capture_size(lo, hi) else { return };
+        let Some(parts) = dim(w).capture(space_id(w), content(), lo, hi) else { return };
+        write(data, Str::new(&crate::template::write_json(size, &parts)));
+    }
+}
+
+unsafe extern "C" fn place_structure(w: *mut abi::WorldCtx, json: Str, pos: *const abi::BlockPos, transform: u32) -> u64 {
+    unsafe {
+        let c = content();
+        let Ok(parts) = crate::template::read_json(json.as_str().as_bytes()) else { return 0 };
+        let mut errors = Vec::new();
+        let t = crate::template::TemplateDef::from_parts("captured", parts, |b| c.parse_state(b), &mut errors);
+        if !errors.is_empty() {
+            return 0;
+        }
+        dim(w)
+            .place_template(space_id(w), c, &t, ip(pos), crate::template::Transform::new(transform), None)
+            .unwrap_or(0)
+    }
+}
+
     unsafe {
         let c = content();
         let (name, palette) = (name.as_str(), palette.as_str());

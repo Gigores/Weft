@@ -4967,6 +4967,14 @@ pub struct Host {
     /// (nothing is placed then).
     pub place: unsafe extern "C" fn(world: *mut WorldCtx, name: Str, pos: *const BlockPos, transform: u32, palette: Str) -> u64,
     /// Puts back what `place` replaced (the last 16 placings of a dimension are kept). 0 if it
+    pub capture_structure: unsafe extern "C" fn(
+        world: *mut WorldCtx,
+        from: *const BlockPos,
+        to: *const BlockPos,
+        data: *mut c_void,
+        write: unsafe extern "C" fn(*mut c_void, Str),
+    ),
+    pub place_structure: unsafe extern "C" fn(world: *mut WorldCtx, json: Str, pos: *const BlockPos, transform: u32) -> u64,
     /// is gone.
     pub unplace: unsafe extern "C" fn(world: *mut WorldCtx, placing: u64) -> u32,
     /// A plan puts something (`PlanOp`); 0 where it goes past the feature's reach (left out).

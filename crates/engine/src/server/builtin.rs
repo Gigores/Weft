@@ -102,9 +102,6 @@ pub const COMMANDS: &[(&str, &str, Handler, u32)] = &[
     ),
 ];
 
-/// Most blocks `/structure save` takes at once.
-const MOST_SAVED: i64 = 1 << 22;
-
 /// `/structure`: a box of the world saved to `structures/<name>.json` beside the saves, a
 /// template or a saved file placed (turned by `transform`, `abi::transform`), the last placing
 /// undone, the nearest start of a feature found.
@@ -114,8 +111,10 @@ fn structure(s: &mut Server, x: &Ctx) -> Vec<Msg> {
     if a.get("save").is_some() {
         let (Some(from), Some(to)) = (a.pos("from"), a.pos("to")) else { return Vec::new() };
         let (lo, hi) = (from.floor().as_ivec3().min(to.floor().as_ivec3()), from.floor().as_ivec3().max(to.floor().as_ivec3()));
-        let size = hi - lo + IVec3::ONE;
-        if size.x as i64 * size.y as i64 * size.z as i64 > MOST_SAVED || name.is_empty() || name.contains(['/', '\\', '.', ':']) {
+        let Some(size) = super::dim::Dim::capture_size(lo, hi) else {
+            return say("structure.bad", vec![text(name)]);
+        };
+        if name.is_empty() || name.contains(['/', '\\', '.', ':']) {
             return say("structure.bad", vec![text(name)]);
         }
         let Some(dir) = s.structures_dir() else { return say("structure.no_folder", Vec::new()) };

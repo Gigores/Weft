@@ -224,6 +224,27 @@ impl World {
         let id = unsafe { (host().place)(self.raw(), Str::new(template.name()), &pos, transform.0 as u32, palette) };
         (id != 0).then_some(id)
     }
+    /// Capture the inclusive box in /structure JSON format. Keep the string in memory
+    /// or save it with std::fs::write. Includes gridless parts and saved block data.
+    pub fn capture_structure(&self, from: impl Into<BlockPos>, to: impl Into<BlockPos>) -> Option<String> {
+        unsafe extern "C" fn write(dst: *mut core::ffi::c_void, s: Str) {
+            unsafe {
+                *dst.cast::<String>() = s.as_str().to_owned();
+            }
+        }
+        let mut json = String::new();
+        unsafe {
+            (host().capture_structure)(self.raw(), &from.into(), &to.into(), core::ptr::from_mut(&mut json).cast(), write);
+        }
+        (!json.is_empty()).then_some(json)
+    }
+
+    /// Place a captured structure or a saved JSON template. Returns the undo handle.
+    pub fn place_structure(&self, json: &str, pos: impl Into<BlockPos>, transform: crate::Transform) -> Option<u64> {
+        let id = unsafe { (host().place_structure)(self.raw(), Str::new(json), &pos.into(), transform.0 as u32) };
+        (id != 0).then_some(id)
+    }
+
     /// Puts feature `feature` into the world now as if it started at `pos` (its plan or template,
     /// with what they bring). What undoes it, `None` when part of it isn't loaded.
     pub fn place_feature(&self, feature: &crate::Feature, pos: impl Into<BlockPos>) -> Option<u64> {
