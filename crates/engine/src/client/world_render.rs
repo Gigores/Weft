@@ -1101,9 +1101,9 @@ impl WorldRenderer {
         }
         self.sorted_from = Some(at);
         let began = std::time::Instant::now();
-        let redone: Vec<MeshKey> = self
+        let mut redone: Vec<_> = self
             .sorted
-            .par_iter_mut()
+            .iter_mut()
             .filter_map(|(key, s)| {
                 let eye = if key.0 == 0 { cam } else { frames.iter().find(|f| f.0 == key.0)?.1.to_local(cam) };
                 let here = eye - (key.1 * 16).as_dvec3();
@@ -1116,17 +1116,18 @@ impl WorldRenderer {
                 }
                 s.seen_from = Some(block);
                 let eye = (here * f64::from(crate::gpu_layout::quad::POS_SCALE) * 2.0).as_ivec3();
-                s.quads.sort_unstable_by_key(|q| {
-                    let m = crate::gpu_layout::quad_middle(q);
-                    let d = [m[0] - eye.x, m[1] - eye.y, m[2] - eye.z].map(|v| v as i64);
-                    std::cmp::Reverse(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-                });
-                Some(*key)
+                Some((s, eye))
             })
             .collect();
+        redone.par_iter_mut().with_min_len(8).for_each(|(s, eye)| {
+            s.quads.sort_unstable_by_key(|q| {
+                let m = crate::gpu_layout::quad_middle(q);
+                let d = [m[0] - eye.x, m[1] - eye.y, m[2] - eye.z].map(|v| v as i64);
+                std::cmp::Reverse(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            });
+        });
         let mut quads = 0;
-        for key in &redone {
-            let s = &self.sorted[key];
+        for (s, _) in &redone {
             quads += s.quads.len();
             gpu.write_buffer(self.quads.buffer(s.page), s.offset as u64 * 32, bytemuck::cast_slice(&s.quads));
         }
