@@ -11,6 +11,7 @@ pub static WHEAT_SEEDS: Item = Item::named("base:wheat_seeds");
 pub static WHEAT: Item = Item::named("base:wheat");
 pub static TOMATO_SEEDS: Item = Item::named("base:tomato_seeds");
 pub static CARROT_SEEDS: Item = Item::named("base:carrot_seeds");
+pub static CUCUMBER_SEEDS: Item = Item::named("base:cucumber_seeds");
 pub static BUCKET: Item = Item::named("base:bucket");
 pub static FLINT: Item = Item::named("base:flint");
 pub static CLAY_BALL: Item = Item::named("base:clay_ball");

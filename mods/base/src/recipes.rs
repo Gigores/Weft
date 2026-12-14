@@ -71,6 +71,7 @@ pub fn register(r: &mut Registry) {
     for (crop, seed) in [
         ("wheat", "wheat_seeds"),
         ("tomato", "tomato_seeds"),
+        ("cucumber", "cucumber_seeds"),
     ] {
         r.shapeless(C, seed, 2, &[crop], 0);
     }
