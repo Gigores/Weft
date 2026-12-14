@@ -3933,6 +3933,10 @@ impl ItemUse {
     pub fn entity(&self) -> u64 {
         self.args.entity
     }
+    /// The sneak action is held, including when descending in flight without crouching.
+    pub fn sneaking(&self) -> bool {
+        self.world().key(self.entity(), &crate::keys::SNEAK).held != 0
+    }
     pub fn target_block(&self) -> Option<(BlockPos, u32)> {
         (self.args.has_target != 0).then_some((self.args.pos, self.args.face))
     }
