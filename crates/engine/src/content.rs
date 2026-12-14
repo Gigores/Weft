@@ -3284,6 +3284,28 @@ fn freeze_features(
         };
         let mut variants: Vec<(u32, u32)> = Vec::new();
         for v in e.or::<Vec<abi::Variant>>(f::REPLACES_WITH, Vec::new()) {
+            if let (Some(host), Some(prefix)) =
+                (v.name.strip_prefix('#').and_then(|t| t.strip_suffix('*')), v.block.strip_prefix('#').and_then(|t| t.strip_suffix('*')))
+            {
+                for (i, tag) in look.components.names.iter().enumerate() {
+                    let Some(suffix) = tag.strip_prefix(prefix) else { continue };
+                    let mut targets = block_defs
+                        .iter()
+                        .filter(|d| look.components.has(comps::BLOCK, d.first_state, i as u32));
+                    let Some(target) = targets.next() else { continue };
+                    if targets.next().is_some() {
+                        errors.push(format!("{what}: more than one replacement block tagged #{tag}"));
+                        continue;
+                    }
+                    let name = format!("{host}{suffix}");
+                    if look.components.id(&name).is_some()
+                        && let Some(m) = look.matcher(matchers, &format!("#{name}"), &what, errors)
+                    {
+                        variants.push((m, target.first_state));
+                    }
+                }
+                continue;
+            }
             let Some(b) = look.first_state(&v.block) else {
                 errors.push(format!("{what}: replaces_with: unknown block {}", v.block));
                 continue;

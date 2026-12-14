@@ -61,44 +61,6 @@ fn log(r: &mut Registry, handle: &'static Block, wood: &str, wood_block: LogType
         }
     }
 }
-fn ore(r: &mut Registry, block: &'static Block, drop: &str, material: &str, tier: u32) {
-    r.block(block)
-        .sound_group("stone")
-        .texture("limestone")
-        .layer(&format!("{}_ore", material))
-        .hardness(3.0)
-        .mined_by("pickaxe", tier)
-        .drops(drop, 1)
-        .tag("ores")
-        .tag(&format!("ores/{}", material))
-        .tab(&crate::tabs::NATURAL);
-    ore_rocks(r, drop, 1, material, tier);
-}
-fn ore_rocks(r: &mut Registry, drop: &str, count: u32, material: &str, tier: u32) {
-    for rock in ["granite", "marble", "basalt", "sandstone"] {
-        let block = Block::generated(format!("{}_{}_ore", rock, material));
-        let b = r
-            .block(block)
-            .sound_group("stone")
-            .hardness(3.0)
-            .mined_by("pickaxe", tier)
-            .drops(drop, count)
-            .tag("ores")
-            .tag(&format!("ores/{}", material));
-        let overlay = format!("{}_ore", material);
-        if rock == "sandstone" {
-            b.texture("sandstone_side")
-                .layer(&overlay)
-                .top("sandstone_top")
-                .layer(&overlay)
-                .bottom("sandstone_bottom")
-                .layer(&overlay)
-                .tab(&crate::tabs::NATURAL);
-        } else {
-            b.texture(rock).layer(&overlay).tab(&crate::tabs::NATURAL);
-        }
-    }
-}
 fn storage_block(r: &mut Registry, block: &'static Block, material: &str, hardness: f32, tier: u32) {
     r.block(block)
         .sound_group("stone")
@@ -997,12 +959,16 @@ pub fn register(r: &mut Registry) {
             }
         })
         .tab(&crate::tabs::BUILDING);
-    ore(r, &COAL_ORE, "coal", "coal", tool_tier::WOOD);
-    ore(r, &IRON_ORE, "raw_iron", "iron", tool_tier::STONE);
-    ore(r, &GOLD_ORE, "raw_gold", "gold", tool_tier::IRON);
-    ore(r, &COPPER_ORE, "raw_copper", "copper", tool_tier::STONE);
-    ore(r, &DIAMOND_ORE, "diamond", "diamond", tool_tier::IRON);
-    ore_rocks(r, "redstone", 4, "redstone", tool_tier::IRON);
+    for (block, drop, count, material, tier) in [
+        (&COAL_ORE, "coal", 1, "coal", tool_tier::WOOD),
+        (&IRON_ORE, "raw_iron", 1, "iron", tool_tier::STONE),
+        (&GOLD_ORE, "raw_gold", 1, "gold", tool_tier::IRON),
+        (&COPPER_ORE, "raw_copper", 1, "copper", tool_tier::STONE),
+        (&DIAMOND_ORE, "diamond", 1, "diamond", tool_tier::IRON),
+        (&REDSTONE_ORE, "redstone", 4, "redstone", tool_tier::IRON),
+    ] {
+        base_api::ores::Ore { material, drop, count, tier, overlay: &format!("{material}_ore") }.register(r, block);
+    }
     log(r, &OAK_LOG, "oak", LogType::Regular);
     log(r, &STRIPPED_OAK_LOG, "oak", LogType::Stripped);
     log(r, &OAK_WOOD, "oak", LogType::Wood);
