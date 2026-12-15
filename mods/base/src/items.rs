@@ -84,6 +84,7 @@ pub fn register(r: &mut Registry) {
         .tag("dye_source/light_blue")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(&WHEAT_SEEDS)
+        .tag("livestock_feed/seeds")
         .places(&crate::blocks::WHEAT)
         .tab(&crate::tabs::NATURAL);
     r.item(&TOMATO_SEEDS)
@@ -99,6 +100,7 @@ pub fn register(r: &mut Registry) {
     //     .places(&crate::blocks::POTATO)
     //     .tab(&crate::tabs::NATURAL);
     r.item(&WHEAT)
+        .tag("livestock_feed/grain")
         .tag("crops/wheat")
         .tab(&crate::tabs::INGREDIENTS);
     r.item(&FLOUR)
