@@ -79,10 +79,11 @@ pub fn eat(u: &mut ItemUse) -> bool {
 pub static CAN_WATER: Component<u32> = Component::named("base:watering_can_water");
 
 value! {
-    /// A farmland block's watering: the game time (`World::game_time`) it dries at.
-    pub struct Watered { pub until: u64 }
+    /// When a temporary block state ends, as game time (`World::game_time`); 0 means inactive.
+    pub struct Until { pub at: u64 }
 }
-pub static WATERED: Component<Watered> = Component::named("base:watered");
+/// A farmland block's watering. See `base_api::block_state::WATERED_STATE` for its expiry.
+pub static WATERED: Component<Until> = Component::named("base:watered");
 
 /// How long watering lasts: two in-game days (the base dimension's day is 24000 ticks).
 pub const WATERED_TICKS: u32 = 2 * 24_000;

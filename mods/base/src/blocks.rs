@@ -1,7 +1,8 @@
 use weft_sdk::*;
 
 use crate::items::{FLAMMABLE, FUEL};
-use base_api::components::{WATERED, WATERED_TICKS, Watered};
+use base_api::block_state::{BLOCK_STATE_ACTIVE, WATERED_STATE};
+use base_api::components::{Until, WATERED, WATERED_TICKS};
 
 pub use base_api::blocks::*;
 use base_api::tree_kind::*;
@@ -18,6 +19,7 @@ static BOARDS: Tag = Tag::named("board");
 static GLASS_PANES: Tag = Tag::named("glass_pane");
 static SEAT_ENTITY: EntityKind = EntityKind::named("seat");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
+static CROP_SOIL_WATERED: Condition = Condition::named("base:crop_soil_watered");
 
 #[derive(PartialEq)]
 enum LogType {
@@ -736,29 +738,8 @@ fn seat<'a>(r: &'a mut Registry, block: &'static Block, color_name: &str, tint: 
 
 /// Water `pos` for two in-game days, refreshing any watering already there.
 pub(crate) fn water_farmland(w: &World, pos: BlockPos) {
-    let until = w.game_time() + WATERED_TICKS as u64;
-    w.set_component(Holder::block(pos), &WATERED, Watered { until });
+    WATERED_STATE.grant(w, pos, WATERED_TICKS);
     w.prop_set(pos, "watered", "true");
-    w.schedule_tick(pos, WATERED_TICKS);
-}
-
-/// A farmland block's watering is over: dry it, unless it was watered again since.
-fn expire_watered(e: &mut BlockEvent) {
-    let (w, pos) = (e.world(), e.pos());
-    if w.prop(pos, "watered") != Some("true") {
-        return;
-    }
-    let now = w.game_time();
-    let until = w
-        .component(Holder::block(pos), &WATERED)
-        .map_or(0, |v| v.until);
-    if now < until {
-        // An earlier timer: it was watered again, so wait for the newer expiry.
-        w.schedule_tick(pos, (until - now).min(u32::MAX as u64) as u32);
-    } else {
-        w.prop_set(pos, "watered", "false");
-        w.set_component(Holder::block(pos), &WATERED, Watered { until: 0 });
-    }
 }
 
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
@@ -777,6 +758,16 @@ pub fn register(r: &mut Registry) {
             && w.parts(above)
                 .into_iter()
                 .all(|block| liquid_of(block).is_none() && (NON_FULL_BLOCK.on_block(block) || AIR_LIKE.on_block(block)))
+    });
+    // Temporary block states are read from their components, not their block properties. The
+    // properties only drive how a block looks.
+    r.condition(&BLOCK_STATE_ACTIVE, |c| {
+        let Some(w) = c.world() else { return false };
+        c.arg() == "watered" && WATERED_STATE.active(&w, block_pos_of(c.pos()))
+    });
+    r.condition(&CROP_SOIL_WATERED, |c| {
+        let Some(w) = c.world() else { return false };
+        WATERED_STATE.active(&w, block_pos_of(c.pos()).below())
     });
     r.block(&DIRT)
         .sound_group("gravel")
@@ -1293,7 +1284,7 @@ pub fn register(r: &mut Registry) {
         b.rule(
             Rule::random(mean_step)
                 .grows()
-                .when(Cond::light(9, 15) & (Cond::side(Dir::Down, "base:farmland[watered=true]") | Cond::chance(0.2))),
+                .when(Cond::light(9, 15) & (Cond::from(&CROP_SOIL_WATERED) | Cond::chance(0.2))),
         )
     }
     fn use_harvest(u: &mut Use, item: &'static str) -> bool {
@@ -1356,7 +1347,10 @@ pub fn register(r: &mut Registry) {
         .pool(Pool::new().entry(Entry::item("pepper_seeds")))
         .pool(Pool::new().when(Cond::state("age=7")).item("pepper"));
     // Modern's: unripe gives its seed back, ripe gives the wheat and up to 3 more seeds.
-    r.instance_component(&WATERED, Watered { until: 0 }, component_flags::SAVE);
+    WATERED_STATE.on_expire(r, |w, pos| {
+        w.prop_set(pos, "watered", "false");
+    });
+    r.instance_component(&WATERED, Until { at: 0 }, component_flags::SAVE);
     r.block(&FARMLAND)
         .sound_group("gravel")
         .texture("dirt")
@@ -1368,10 +1362,9 @@ pub fn register(r: &mut Registry) {
         .prop("watered", ["false", "true"])
         .states(|p, s| s.top(if p.is("watered", "true") { "farmland_wet" } else { "farmland" }))
         .attach(&WATERED)
-        .on_scheduled(expire_watered)
         .rule(
             Rule::random(5.0)
-                .when(Cond::raining() & Cond::sky_min(14) & !Cond::state("watered=true"))
+                .when(Cond::raining() & Cond::sky_min(14) & !Cond::with(&BLOCK_STATE_ACTIVE, "watered"))
                 .call(|e| water_farmland(&e.world(), e.pos())),
         )
         .tab(&crate::tabs::NATURAL);

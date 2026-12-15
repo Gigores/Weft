@@ -7,6 +7,9 @@
 /// Shared components, their value types, and food-item helpers.
 pub mod components;
 
+/// Temporary block states with independent expirations, and their shared helper.
+pub mod block_state;
+
 /// Events emitted by the base game.
 pub mod events;
 
