@@ -272,6 +272,7 @@ pub enum Then {
     Break,
     Fall,
     Shed(u32),
+    Call(u32),
 }
 
 /// A piece of a state: in `bounds` (block units), leaving `left` and dropping what `alone` does.
@@ -1065,6 +1066,8 @@ pub struct Content {
     pub(crate) client_records: FxHashMap<String, Vec<RawValue>>,
     pub mods: Vec<ModMeta>,
     pub states: Vec<StateInfo>,
+    /// Callbacks of `Then::Call` block rules, by index: the mod that registered them and what to run.
+    pub rule_callbacks: Vec<(ModId, Callback)>,
     /// `states`, the parts read per block (`Tight`).
     pub tight: Vec<Tight>,
     /// Per state, the sides a liquid in its cell can't pass (`abi::comp::block::LIQUID_WALLS`).
@@ -1319,6 +1322,7 @@ impl Content {
     pub fn acts(&self, state: u32, then: Then) -> bool {
         match then {
             Then::Grow => self.block_of(state).cb.on_grow.is_some() || self.grown(state).is_some(),
+            Then::Call(i) => (i as usize) < self.rule_callbacks.len(),
             // Becoming what it is changes nothing, and leaves the next rule its turn.
             Then::Become(s) | Then::TryBecome(s) | Then::Shed(s) => s != state,
             _ => true,
@@ -2159,8 +2163,9 @@ pub fn freeze(
     let DimTables { mut dim_defs, dim_names, spawn_dim, void_dim, .. } = dim_tables;
     let ids = component_ids(&components);
     let mut conds = crate::conditions::Texts::default();
+    let mut rule_callbacks = Vec::new();
     flatten_components(&mut states, &components, &ids, &mut conds);
-    resolve_rules(&mut states, &block_defs, &block_names, raw_rules, &mut conds, &mut errors);
+    resolve_rules(&mut states, &block_defs, &block_names, raw_rules, &mut conds, &mut rule_callbacks, &mut errors);
     for b in &block_defs {
         let grows = (b.first_state..b.first_state + b.states).any(|s| {
             states[s as usize]
@@ -2387,6 +2392,7 @@ pub fn freeze(
         mods,
         tight,
         states,
+        rule_callbacks,
         blocks: block_defs,
         items: item_defs,
         biomes: biome_defs,
@@ -3831,13 +3837,15 @@ fn item_containers(
 }
 
 /// Every state's rules (`blocks::Blocks::rules`) with their conditions and what they become
-/// resolved: `into` sets properties of the state (`age=0`) or names a block (`base:dirt`).
+/// resolved: `into` sets properties of the state (`age=0`) or names a block (`base:dirt`), while a
+/// `CALL` rule keeps the callback it runs.
 fn resolve_rules(
     states: &mut [StateInfo],
     blocks: &[BlockDef],
     names: &FxHashMap<String, u32>,
     raw: Vec<(usize, Vec<abi::BlockRule>)>,
     conds: &mut crate::conditions::Texts,
+    callbacks: &mut Vec<(ModId, Callback)>,
     errors: &mut Vec<String>,
 ) {
     for (state, rules) in raw {
@@ -3853,6 +3861,12 @@ fn resolve_rules(
                 abi::rule_then::GROW => Ok(Then::Grow),
                 abi::rule_then::BREAK => Ok(Then::Break),
                 abi::rule_then::FALL => Ok(Then::Fall),
+                abi::rule_then::CALL if r.call.is_some() => {
+                    let i = callbacks.len() as u32;
+                    callbacks.push((def.owner, r.call));
+                    Ok(Then::Call(i))
+                }
+                abi::rule_then::CALL => Err("a call rule has no callback".into()),
                 t => Err(format!("no rule_then {t}")),
             };
             let ticks = r.secs.max(0.0) as f64 * crate::world::TPS as f64;

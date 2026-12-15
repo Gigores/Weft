@@ -3642,6 +3642,18 @@ impl Dim {
                     }
                 }
             },
+            Then::Call(i) => {
+                let Some(&(owner, cb)) = c.rule_callbacks.get(i as usize) else { return };
+                self.as_part(space_id, p, part, |d| {
+                    d.call(space_id, owner, cb, |w| abi::BlockEventArgs {
+                        world: w,
+                        pos: p.to_array().into(),
+                        state: part,
+                        other: [0; 3].into(),
+                        entity: 0,
+                    });
+                });
+            }
             Then::Break => self.break_off(space_id, c, p, part),
             Then::Shed(into) => {
                 // Pieces already name air as the remainder after the last side comes off.

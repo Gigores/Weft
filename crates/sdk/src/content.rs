@@ -3838,7 +3838,7 @@ pub struct BlockEvent {
 }
 
 impl BlockEvent {
-    fn wrap(a: &mut abi::BlockEventArgs) -> &mut BlockEvent {
+    pub(crate) fn wrap(a: &mut abi::BlockEventArgs) -> &mut BlockEvent {
         unsafe { &mut *(a as *mut abi::BlockEventArgs as *mut BlockEvent) }
     }
     pub fn world(&self) -> World {

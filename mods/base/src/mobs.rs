@@ -161,11 +161,7 @@ pub fn register(r: &mut Registry) {
             let w = e.world();
             let player = e.other();
             let held = w.inventory(player).get(w.selected_slot(player));
-            if SHEARS.on_item(held.item) {
-                shear(e)
-            } else {
-                feed(e, &SHEEP, &GRAIN)
-            }
+            if SHEARS.on_item(held.item) { shear(e) } else { feed(e, &SHEEP, &GRAIN) }
         })
         .hitboxes(sheep_parts())
         .tag("livestock")
