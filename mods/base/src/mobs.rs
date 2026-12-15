@@ -12,6 +12,7 @@ value! {
 }
 static BREEDING: Component<Breeding> = Component::named("base:breeding");
 static GRAIN: Tag = Tag::named("livestock_feed/grain");
+static VEGETABLES: Tag = Tag::named("vegetable");
 static SEEDS: Tag = Tag::named("livestock_feed/seeds");
 
 /// Ticks of whatever a mob counts: a skeleton's reload, a chicken's next egg.
@@ -193,7 +194,7 @@ pub fn register(r: &mut Registry) {
         .brain(passive_chicken());
     r.entity(&PIG)
         .attach(&BREEDING)
-        .on_interact(|e| feed(e, &PIG, &GRAIN))
+        .on_interact(|e| feed(e, &PIG, &VEGETABLES))
         .hitboxes(pig_parts())
         .tag("livestock")
         .sound("ambient")
@@ -203,7 +204,7 @@ pub fn register(r: &mut Registry) {
         .max_health(10.0)
         .walk_speed(2.5)
         .passive()
-        .brain(passive(&GRAIN));
+        .brain(passive(&VEGETABLES));
     r.entity(&COW)
         .attach(&BREEDING)
         .on_interact(|e| feed(e, &COW, &GRAIN))
