@@ -1298,6 +1298,15 @@ pub fn register(r: &mut Registry) {
                 .when(Cond::light(9, 15) & (Cond::side(Dir::Down, "base:farmland[watered=true]") | Cond::chance(0.2))),
         )
     }
+    fn use_harvest(u: &mut Use, item: &'static str) -> bool {
+        let (w, pos) = (u.world(), u.pos());
+        if w.prop_int(pos, "age") != Some(7) {
+            return false
+        }
+        w.spawn_item(block_center(pos), Item::named(item).stack(1));
+        w.prop_set(pos, "age", "5");
+        true
+    }
     regular_growth(crop(r, &WHEAT, "wheat"), 205.0);
     r.loot(&WHEAT)
         .pool(Pool::new()
@@ -1315,15 +1324,7 @@ pub fn register(r: &mut Registry) {
             .when(Cond::state("age=7"))
             .entry(Entry::item("wheat").count(1, 2)));
     regular_growth(crop(r, &TOMATO, "tomato"), 410.0)
-        .on_use(move |u| {
-            let (w, pos) = (u.world(), u.pos());
-            if w.prop_int(pos, "age") != Some(7) {
-                return false
-            }
-            w.spawn_item(block_center(pos), Item::named("tomato").stack(1));
-            w.prop_set(pos, "age", "5");
-            true
-        });
+        .on_use(move |u| use_harvest(u, "tomato"));
     r.loot(&TOMATO)
         .pool(Pool::new().entry(Entry::item("tomato_seeds")))
         .pool(Pool::new().when(Cond::state("age=7")).item("tomato"));
@@ -1333,15 +1334,7 @@ pub fn register(r: &mut Registry) {
         .pool(Pool::new().when(Cond::state("age=7")).item("carrot"))
         .pool(Pool::new().when(Cond::state("age=7")).item("carrot_seeds"));
     regular_growth(crop(r, &CUCUMBER, "cucumber"), 410.0)
-        .on_use(move |u| {
-            let (w, pos) = (u.world(), u.pos());
-            if w.prop_int(pos, "age") != Some(7) {
-                return false
-            }
-            w.spawn_item(block_center(pos), Item::named("cucumber").stack(1));
-            w.prop_set(pos, "age", "5");
-            true
-        });
+        .on_use(move |u| use_harvest(u, "cucumber"));
     r.loot(&CUCUMBER)
         .pool(Pool::new().entry(Entry::item("cucumber_seeds")))
         .pool(Pool::new().when(Cond::state("age=7")).item("cucumber"));
@@ -1354,6 +1347,11 @@ pub fn register(r: &mut Registry) {
         .pool(Pool::new().entry(Entry::item("cabbage_seeds")))
         .pool(Pool::new().when(Cond::state("age=7")).item("cabbage"))
         .pool(Pool::new().when(Cond::state("age=7")).item("cabbage_seeds"));
+    regular_growth(crop(r, &PEPPER, "pepper"), 410.0)
+        .on_use(move |u| use_harvest(u, "pepper"));
+    r.loot(&PEPPER)
+        .pool(Pool::new().entry(Entry::item("pepper_seeds")))
+        .pool(Pool::new().when(Cond::state("age=7")).item("pepper"));
     // Modern's: unripe gives its seed back, ripe gives the wheat and up to 3 more seeds.
     r.instance_component(&WATERED, Watered { until: 0 }, component_flags::SAVE);
     r.block(&FARMLAND)

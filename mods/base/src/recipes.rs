@@ -74,6 +74,7 @@ pub fn register(r: &mut Registry) {
         ("tomato", "tomato_seeds"),
         ("cucumber", "cucumber_seeds"),
         // ("potato_berry", "potato_seeds"),
+        ("pepper", "pepper_seeds"),
     ] {
         r.shapeless(C, seed, 2, &[crop], 0);
     }

@@ -102,6 +102,9 @@ pub fn register(r: &mut Registry) {
     r.item(&CABBAGE_SEEDS)
         .places(&crate::blocks::CABBAGE)
         .tab(&crate::tabs::NATURAL);
+    r.item(&PEPPER_SEEDS)
+        .places(&crate::blocks::PEPPER)
+        .tab(&crate::tabs::NATURAL);
     r.item(&WHEAT)
         .tag("livestock_feed/grain")
         .tag("crops/wheat")
