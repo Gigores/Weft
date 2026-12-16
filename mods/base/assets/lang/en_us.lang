@@ -777,4 +777,6 @@ item.base.cucumber_seeds = Cucumber Seeds
 item.base.cabbage_seeds = Cabbage Seeds
 item.base.pepper_seeds = Bell Pepper Seeds
 item.uncooked_bread = Unbaked Bread
-item.base.watering_can = Watering Can
+item.base.watering_can = Iron Watering Can
+item.base.copper_watering_can = Copper Watering Can
+item.base.creative_watering_can = Creative Watering Can

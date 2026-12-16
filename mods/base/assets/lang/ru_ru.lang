@@ -737,4 +737,6 @@ item.base.cucumber_seeds = Семена огурца
 item.base.cabbage_seeds = Семена капусты
 item.base.pepper_seeds = Семена болгарского перца
 item.uncooked_bread = Сырой хлеб
-item.base.watering_can = Лейка
+item.base.watering_can = Железная лейка
+item.base.copper_watering_can = Медная лейка
+item.base.creative_watering_can = Творческая лейка
