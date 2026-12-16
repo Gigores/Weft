@@ -740,3 +740,6 @@ item.uncooked_bread = Сырой хлеб
 item.base.watering_can = Железная лейка
 item.base.copper_watering_can = Медная лейка
 item.base.creative_watering_can = Творческая лейка
+item.base.bowl = Миска
+
+item.base.vegetable_salad = Овощной салат

@@ -780,3 +780,6 @@ item.uncooked_bread = Unbaked Bread
 item.base.watering_can = Iron Watering Can
 item.base.copper_watering_can = Copper Watering Can
 item.base.creative_watering_can = Creative Watering Can
+item.base.bowl = Bowl
+
+item.base.vegetable_salad = Vegetable Salad

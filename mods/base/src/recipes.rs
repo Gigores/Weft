@@ -60,6 +60,8 @@ pub fn register(r: &mut Registry) {
     r.shaped(C, "glass_pane", 16, &["###", "###"], &[('#', "glass")]);
     r.shaped(C, "#stained_glass_pane/{m}", 16, &["###", "###"], &[('#', "#stained_glass/{m}")]);
     r.shaped(C, "#window_pane/{m}", 16, &["###", "###"], &[('#', "#window/{m}")]);
+    r.shaped(C, "glass_bottle", 2, &["# #", " # "], &[('#', "#glass")]);
+    r.shaped(C, "bowl", 2, &["# #", " # "], &[('#', "#planks")]);
 
     r.shapeless(C, "#flour/{m}", 1, &["#mortar", "{m}"], 0)
         .wear(0, 1);
@@ -68,6 +70,8 @@ pub fn register(r: &mut Registry) {
         .input_amounts(&[1, 4]);
     r.shaped(C, "uncooked_bread", 1, &["##"], &[('#', "dough")]);
     r.shapeless(S, "bread", 1, &["uncooked_bread"], 200);
+
+    r.shapeless(C, "vegetable_salad", 1, &["bowl", "cabbage", "cucumber", "tomato"], 0);
 
     for (crop, seed) in [
         ("wheat", "wheat_seeds"),

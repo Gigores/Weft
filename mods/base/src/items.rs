@@ -145,6 +145,8 @@ pub fn register(r: &mut Registry) {
     r.item(&GLASS_BOTTLE)
         .on_use(fill_bottle)
         .tab(&crate::tabs::INGREDIENTS);
+    r.item(&BOWL)
+        .tab(&crate::tabs::INGREDIENTS);
     // Filled buckets come with their liquids (blocks.rs); the engine fills and pours them.
     r.item(&BUCKET).max_stack(16).tab(&crate::tabs::TOOLS);
     r.set("lava_bucket", &FUEL, 20000);
@@ -219,6 +221,15 @@ pub fn register(r: &mut Registry) {
     //     .on_use(base_api::components::eat)
     //     .tag("dye_source/green")
     //     .tab(&crate::tabs::FOOD);
+    for (name, hunger, saturation, effect, secs) in [
+        ("vegetable_salad", 4, 3.5, &crate::effects::REGENERATION, 10.0)
+    ] {
+        r.item(Item::generated(name.into()))
+            .food(Food { hunger, saturation })
+            .gives_effect(effect, 1, secs)
+            .remainder(&BOWL)
+            .tab(&crate::tabs::FOOD);
+    }
     r.item(&WATER_BOTTLE)
         .max_stack(16)
         .use_ticks(32)
