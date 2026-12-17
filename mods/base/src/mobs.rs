@@ -200,7 +200,7 @@ pub fn register(r: &mut Registry) {
         let w = batch.world();
 
         for spawned in batch.iter() {
-            if spawned.kind != SHEEP.id() {
+            if spawned.kind != SHEEP.id() && spawned.kind != COW.id() && spawned.kind != PIG.id() && spawned.kind != CHICKEN.id() {
                 continue;
             }
 
@@ -239,6 +239,7 @@ pub fn register(r: &mut Registry) {
     r.entity(&CHICKEN)
         .attach(&BREEDING)
         .attach(&SEX)
+        .attach(&LIGHT)
         .on_interact(|e| feed(e, &CHICKEN, &SEEDS))
         .hitboxes(chicken_parts())
         .tag("livestock")
@@ -251,6 +252,7 @@ pub fn register(r: &mut Registry) {
     r.entity(&PIG)
         .attach(&BREEDING)
         .attach(&SEX)
+        .attach(&LIGHT)
         .on_interact(|e| feed(e, &PIG, &VEGETABLES))
         .hitboxes(pig_parts())
         .tag("livestock")
@@ -265,6 +267,7 @@ pub fn register(r: &mut Registry) {
     r.entity(&COW)
         .attach(&BREEDING)
         .attach(&SEX)
+        .attach(&LIGHT)
         .on_interact(|e| feed(e, &COW, &GRAIN))
         .hitboxes(Hitboxes::quadruped())
         .tag("livestock")
@@ -518,11 +521,11 @@ fn feed(e: &mut EntityEvent, kind: &'static EntityKind, food: &Tag) -> bool {
     if let Some(other) = partner {
         if !w.component(id, &SEX).unwrap().male {
             w.timer(id, 24000 * 3, &PREGNANCY, id);
-            w.set_component(other.id, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
         } else {
             w.timer(other.id, 24000 * 3, &PREGNANCY, other.id);
-            w.set_component(id, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
         }
+        w.set_component(id, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
+        w.set_component(other.id, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
     } else {
         w.set_component(id, &BREEDING, Breeding { fed_until: now + 600, ready_at: 0 });
     }
