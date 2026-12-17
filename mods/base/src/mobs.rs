@@ -10,10 +10,15 @@ use base_api::items::{ARROW as ARROW_ITEM, BOW, EGG};
 value! {
     struct Breeding { fed_until: u64, ready_at: u64 }
 }
+value! {
+    struct Sex { male: bool }
+}
+
 static BREEDING: Component<Breeding> = Component::named("base:breeding");
 static GRAIN: Tag = Tag::named("livestock_feed/grain");
 static VEGETABLES: Tag = Tag::named("vegetable");
 static SEEDS: Tag = Tag::named("livestock_feed/seeds");
+static SEX: Component<Sex> = Component::named("male");
 
 /// Ticks of whatever a mob counts: a skeleton's reload, a chicken's next egg.
 static FUSE: Component<u32> = Component::named("fuse");
@@ -24,9 +29,8 @@ static SHEARS: Tag = Tag::named("tools/shears");
 /// How long a sheared sheep wanders bald before it looks for grass (one minute).
 const GRAZE_DELAY_TICKS: u32 = 20 * 240;
 
+static PREGNANCY: Event<u64> = Event::named("pregnancy");
 static GROWUP: Event<u64> = Event::named("growup");
-
-use base_api::entities::COW;
 
 pub fn register(r: &mut Registry) {
     // The engine's player kind, drawn as the same humanoid as the zombie.
@@ -166,10 +170,52 @@ pub fn register(r: &mut Registry) {
         }
     });
 
+    // Timer for entities that get pregnant
+    r.on_event(&PREGNANCY, |events| {
+        let w = events.world();
+
+        for &id in events.iter() {
+            let s = w.entity(id).unwrap();
+
+            let child = w.spawn(s.kind, s.pos);
+            if child == 0 {
+                continue;
+            }
+            let s = w.entity(child).unwrap().size;
+            w.set_size(
+                child,
+                Some(abi::EntitySize { width: s.width / 2.0, height: s.height / 2.0, eye: s.eye / 2.0, ..Default::default() }),
+            );
+            w.timer(child, 6000, &GROWUP, child);
+            w.set_component(child, &BREEDING, Breeding { fed_until: 0, ready_at: w.game_time() + 24000 });
+            w.set_component(child, &SEX, Sex { male: w.random_below(2) != 0 });
+            w.set_component(id, &BREEDING, Breeding { fed_until: 0, ready_at: w.game_time() + 6000 });
+        }
+    });
+
+    // Sexes for animals
+    r.entity_component(&SEX, Sex { male: false }, component_flags::SAVE);
+
+    r.on_event(&actions::SPAWN, |batch| {
+        let w = batch.world();
+
+        for spawned in batch.iter() {
+            if spawned.kind != SHEEP.id() {
+                continue;
+            }
+
+            let random = w.random_below(2) != 0;
+            w.set_component(spawned.entity, &SEX, Sex { male: random });
+            w.set_component(spawned.entity, &LIGHT, if random { [15, 0, 0] } else { [0, 0, 15] });
+        }
+    });
+
     r.entity(&SHEEP)
         .attach(&SHEARED)
         .attach(&GRAZE_AT)
         .attach(&BREEDING)
+        .attach(&SEX)
+        .attach(&LIGHT)
         .on_interact(|e| {
             let w = e.world();
             let player = e.other();
@@ -192,6 +238,7 @@ pub fn register(r: &mut Registry) {
     });
     r.entity(&CHICKEN)
         .attach(&BREEDING)
+        .attach(&SEX)
         .on_interact(|e| feed(e, &CHICKEN, &SEEDS))
         .hitboxes(chicken_parts())
         .tag("livestock")
@@ -203,6 +250,7 @@ pub fn register(r: &mut Registry) {
         .brain(passive_chicken());
     r.entity(&PIG)
         .attach(&BREEDING)
+        .attach(&SEX)
         .on_interact(|e| feed(e, &PIG, &VEGETABLES))
         .hitboxes(pig_parts())
         .tag("livestock")
@@ -216,6 +264,7 @@ pub fn register(r: &mut Registry) {
         .brain(passive(&VEGETABLES));
     r.entity(&COW)
         .attach(&BREEDING)
+        .attach(&SEX)
         .on_interact(|e| feed(e, &COW, &GRAIN))
         .hitboxes(Hitboxes::quadruped())
         .tag("livestock")
@@ -464,18 +513,15 @@ fn feed(e: &mut EntityEvent, kind: &'static EntityKind, food: &Tag) -> bool {
             w.component(n.id, &BREEDING)
                 .is_some_and(|b| b.fed_until > now)
                 && w.block_path_clear(id, n.pos.offset(0.0, 0.25, 0.0))
+                && (w.component(id, &SEX).unwrap().male != w.component(n.id, &SEX).unwrap().male)
         });
     if let Some(other) = partner {
-        let child = w.spawn(kind, state.pos);
-        if child == 0 {
-            return false;
-        }
-        let s = w.entity(child).unwrap().size;
-        w.set_size(child, Some(abi::EntitySize { width: s.width / 2.0, height: s.height / 2.0, eye: s.eye / 2.0, ..Default::default() }));
-        w.timer(child, 6000, &GROWUP, child);
-        w.set_component(child, &BREEDING, Breeding { fed_until: 0, ready_at: now + 24000 });
-        for parent in [id, other.id] {
-            w.set_component(parent, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
+        if !w.component(id, &SEX).unwrap().male {
+            w.timer(id, 24000 * 3, &PREGNANCY, id);
+            w.set_component(other.id, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
+        } else {
+            w.timer(other.id, 24000 * 3, &PREGNANCY, other.id);
+            w.set_component(id, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
         }
     } else {
         w.set_component(id, &BREEDING, Breeding { fed_until: now + 600, ready_at: 0 });
