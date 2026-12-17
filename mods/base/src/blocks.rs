@@ -198,6 +198,7 @@ fn plant<'a>(r: &'a mut Registry, handle: &'static Block, tex: &str) -> BlockBui
         .random_height_scale(0.9, 1.1)
         .random_yaw(0.0, 90.0)
         .needs_below("#plant_soil")
+        .tag("plant")
         .tab(&crate::tabs::NATURAL);
     b
 }
@@ -216,6 +217,7 @@ fn glass<'a>(r: &'a mut Registry, block: &'static Block) -> BlockBuilder<'a> {
         .cull_same()
         .hardness(0.3)
         .drops_nothing()
+        .tag("plant")
 }
 fn full_block_face(state: u32) -> bool {
     block_info(state).is_some_and(|i| i.solid()) && !NON_FULL_BLOCK.on_block(state) && !BOARDS.on_block(state)
@@ -1141,6 +1143,7 @@ pub fn register(r: &mut Registry) {
             .replaceable()
             .needs_below("#plant_soil")
             .tint_kind(&tints::GRASS)
+            .tag("plant")
             .tab(&crate::tabs::NATURAL);
         if texture == "bluegrass" {
             b.tag("dye_source/blue");
@@ -1155,6 +1158,7 @@ pub fn register(r: &mut Registry) {
         // .state_where("half=upper", |s| s.texture("tall_tallgrass_top"))
         // .state_where("half=lower", |s| s.needs_below("#plant_6oil"))
         .tint_kind(&tints::GRASS)
+        .tag("plant")
         .tab(&crate::tabs::NATURAL);
     plant(r, &DANDELION, "flower_dandelion").tag("dye_source/yellow");
     plant(r, &ROSE, "flower_rose").tag("dye_source/red");
@@ -1208,6 +1212,7 @@ pub fn register(r: &mut Registry) {
         .hitbox([0.0; 3], [16.0, 4.0, 16.0])
         .tint_kind(&tints::GRASS)
         .not_solid()
+        .tag("plant")
         .tab(&crate::tabs::NATURAL);
 
     for (sapling, texture, tree_kind, shape) in [

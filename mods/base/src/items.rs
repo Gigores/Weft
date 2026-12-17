@@ -262,7 +262,7 @@ pub fn register(r: &mut Registry) {
     }
     fn is_crop(w: &World, pos: BlockPos) -> bool {
         let state = w.block(pos);
-        block_has_tag(state, "crop")
+        block_has_tag(state, "crop") || block_has_tag(state, "plant")
     }
     for m in &MATERIALS {
         // `.tool(kind)` tags it `tools/<kind>`; `<kind>s/<material>` picks its recipe.
