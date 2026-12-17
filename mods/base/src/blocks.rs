@@ -1278,6 +1278,7 @@ pub fn register(r: &mut Registry) {
             })
             .plant()
             .needs_below("#crop_soil")
+            .tag("crop")
             .no_item()
     }
     fn regular_growth(b: BlockBuilder, mean_step: f32) -> BlockBuilder {

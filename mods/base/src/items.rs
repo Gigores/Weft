@@ -260,12 +260,57 @@ pub fn register(r: &mut Registry) {
             .tint(tint)
             .tab(&crate::tabs::INGREDIENTS);
     }
-
+    fn is_crop(w: &World, pos: BlockPos) -> bool {
+        let state = w.block(pos);
+        block_has_tag(state, "crop")
+    }
     for m in &MATERIALS {
         // `.tool(kind)` tags it `tools/<kind>`; `<kind>s/<material>` picks its recipe.
         let tool = |r: &mut Registry, kind: &str, damage: f32, speed: f32| {
             if kind == "shears" && !m.is_metal {
                 return;
+            }
+            if kind == "sickle" {
+                r.item(Item::generated(format!("{}_sickle", m.name)))
+                    .durability(m.durability)
+                    .mining_speed(m.speed)
+                    .attack_damage(damage)
+                    .attack_speed(speed)
+                    .set(&WEAR_PER_HIT, 1)
+                    .handheld()
+                    .tag(&format!("{kind}s/{}", m.name))
+                    .tag(&format!("tools/{}", m.name))
+                    .on_attack(|u| {
+                        let w = u.world();
+                        let player = u.entity();
+                        let reach = w.attribute(player, &attribute::BLOCK_REACH) + 0.5;
+                        let Some(hit) = w.looked_at(player, reach, Ray::blocks()) else {
+                            return false
+                        };
+                        let center = hit.pos;
+                        if !is_crop(&w, center) {
+                            return false
+                        }
+                        let stack = u.stack();
+                        let drops = !w.creative(player);
+                        let mut broken = 0u32;
+                        for dx in -1..=1 {
+                            for dz in -1..=1 {
+                                let pos = center.offset(dx, 0, dz);
+                                if is_crop(&w, pos) && w.break_block(pos, stack, player, drops) {
+                                    broken += 1;
+                                }
+                            }
+                        }
+
+                        if broken > 0 {
+                            u.set_stack(stack.add_wear(broken));
+                        }
+
+                        broken > 0
+                    })
+                    .tab(&crate::tabs::TOOLS);
+                return
             }
             let b = r
                 .item(Item::generated(format!("{}_{kind}", m.name)))
@@ -303,6 +348,7 @@ pub fn register(r: &mut Registry) {
         if m.name == "wood" {
             continue;
         }
+        tool(r, "sickle", 2.0 + m.damage, 1.2);
         r.item(Item::generated(format!("{}_mortar", m.name)))
             .durability(m.durability)
             .tag("mortar")
