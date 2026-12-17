@@ -309,6 +309,19 @@ pub fn register(r: &mut Registry) {
                     })
                     .tab(&crate::tabs::TOOLS);
                 return
+            } else if kind == "knife" {
+                r.item(Item::generated(format!("{}_{kind}", m.name)))
+                    .durability(m.durability)
+                    .mining_speed(m.speed)
+                    .attack_damage(damage)
+                    .attack_speed(speed)
+                    .set(&WEAR_PER_HIT, 1)
+                    .handheld()
+                    .tag(&format!("{kind}s/{}", m.name))
+                    .tag(&format!("tools/{}", m.name))
+                    .sweeps().no_creative_break()
+                    .tab(&crate::tabs::TOOLS);
+                return
             }
             let b = r
                 .item(Item::generated(format!("{}_{kind}", m.name)))
@@ -342,6 +355,9 @@ pub fn register(r: &mut Registry) {
         };
         tool(r, "axe", axe_damage, axe_speed);
         tool(r, "hoe", 1.0, hoe_speed);
+        if m.name != "wood" {
+            tool(r, "knife", 2.0 + m.damage, 1.6);
+        }
         tool(r, "shears", 1.0, 1.0);
         tool(r, "sickle", 2.0 + m.damage, 1.2);
         if m.name == "wood" {

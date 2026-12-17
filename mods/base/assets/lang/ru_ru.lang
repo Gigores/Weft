@@ -747,4 +747,10 @@ item.base.iron_sickle = Железный серп
 item.base.gold_sickle = Золотой серп
 item.base.diamond_sickle = Алмазный серп
 
+item.base.stone_knife = Каменный нож
+item.base.copper_knife = Медный нож
+item.base.iron_knife = Железный нож
+item.base.gold_knife = Золотой нож
+item.base.diamond_knife = Алмазный нож
+
 item.base.vegetable_salad = Овощной салат

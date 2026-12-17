@@ -787,4 +787,10 @@ item.base.iron_sickle = Iron Sickle
 item.base.gold_sickle = Gold Sickle
 item.base.diamond_sickle = Diamond Sickle
 
+item.base.stone_knife = Stone Knife
+item.base.copper_knife = Copper Knife
+item.base.iron_knife = Iron Knife
+item.base.gold_knife = Gold Knife
+item.base.diamond_knife = Diamond Knife
+
 item.base.vegetable_salad = Vegetable Salad
