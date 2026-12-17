@@ -134,6 +134,7 @@ pub fn register(r: &mut Registry) {
         ("hoes", &["XX", " #", " #"]),
         ("swords", &["X", "X", "#"]),
         ("shearss", &[" X", "X "]),
+        ("sickles", &["XX", " X", "# "]),
     ] {
         r.shaped(C, &format!("#{tool}/{{m}}"), 1, pattern, &[('X', "#materials/{m}"), ('#', "#stick")]);
     }

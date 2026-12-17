@@ -782,4 +782,9 @@ item.base.copper_watering_can = Copper Watering Can
 item.base.creative_watering_can = Creative Watering Can
 item.base.bowl = Bowl
 
+item.base.copper_sickle = Copper Sickle
+item.base.iron_sickle = Iron Sickle
+item.base.gold_sickle = Gold Sickle
+item.base.diamond_sickle = Diamond Sickle
+
 item.base.vegetable_salad = Vegetable Salad

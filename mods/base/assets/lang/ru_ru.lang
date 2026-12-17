@@ -742,4 +742,9 @@ item.base.copper_watering_can = Медная лейка
 item.base.creative_watering_can = Творческая лейка
 item.base.bowl = Миска
 
+item.base.copper_sickle = Медный серп
+item.base.iron_sickle = Железный серп
+item.base.gold_sickle = Золотой серп
+item.base.diamond_sickle = Алмазный серп
+
 item.base.vegetable_salad = Овощной салат

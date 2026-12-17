@@ -267,7 +267,7 @@ pub fn register(r: &mut Registry) {
     for m in &MATERIALS {
         // `.tool(kind)` tags it `tools/<kind>`; `<kind>s/<material>` picks its recipe.
         let tool = |r: &mut Registry, kind: &str, damage: f32, speed: f32| {
-            if kind == "shears" && !m.is_metal {
+            if (kind == "shears" || kind == "sickle") && !m.is_metal {
                 return;
             }
             if kind == "sickle" {
@@ -302,11 +302,9 @@ pub fn register(r: &mut Registry) {
                                 }
                             }
                         }
-
                         if broken > 0 {
                             u.set_stack(stack.add_wear(broken));
                         }
-
                         broken > 0
                     })
                     .tab(&crate::tabs::TOOLS);
@@ -345,10 +343,10 @@ pub fn register(r: &mut Registry) {
         tool(r, "axe", axe_damage, axe_speed);
         tool(r, "hoe", 1.0, hoe_speed);
         tool(r, "shears", 1.0, 1.0);
+        tool(r, "sickle", 2.0 + m.damage, 1.2);
         if m.name == "wood" {
             continue;
         }
-        tool(r, "sickle", 2.0 + m.damage, 1.2);
         r.item(Item::generated(format!("{}_mortar", m.name)))
             .durability(m.durability)
             .tag("mortar")
