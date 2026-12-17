@@ -24,6 +24,8 @@ static SHEARS: Tag = Tag::named("tools/shears");
 /// How long a sheared sheep wanders bald before it looks for grass (one minute).
 const GRAZE_DELAY_TICKS: u32 = 20 * 240;
 
+static GROWUP: Event<u64> = Event::named("growup");
+
 use base_api::entities::COW;
 
 pub fn register(r: &mut Registry) {
@@ -153,6 +155,17 @@ pub fn register(r: &mut Registry) {
         .walk_speed(0.0)
         .attribute(&attribute::GRAVITY, 0.625)
         .projectile(Projectile::new().sticks(1200));
+
+    // Timer for entities that have children
+    r.on_event(&GROWUP, |events| {
+        let w = events.world();
+
+        for &id in events.iter() {
+            let s = w.entity(id).unwrap().size;
+            w.set_size(id, Some(abi::EntitySize { width: s.width * 2.0, height: s.height * 2.0, eye: s.eye * 2.0 }));
+        }
+    });
+
     r.entity(&SHEEP)
         .attach(&SHEARED)
         .attach(&GRAZE_AT)
@@ -457,6 +470,9 @@ fn feed(e: &mut EntityEvent, kind: &'static EntityKind, food: &Tag) -> bool {
         if child == 0 {
             return false;
         }
+        let s = w.entity(child).unwrap().size;
+        w.set_size(child, Some(abi::EntitySize { width: s.width / 2.0, height: s.height / 2.0, eye: s.eye / 2.0, ..Default::default() }));
+        w.timer(child, 6000, &GROWUP, child);
         w.set_component(child, &BREEDING, Breeding { fed_until: 0, ready_at: now + 24000 });
         for parent in [id, other.id] {
             w.set_component(parent, &BREEDING, Breeding { fed_until: 0, ready_at: now + 6000 });
