@@ -24,6 +24,7 @@ mod target_info;
 mod vehicles;
 mod woodcutter;
 mod worldgen;
+mod barrel;
 
 use weft_sdk::*;
 
@@ -75,6 +76,7 @@ fn init(r: &mut Registry) {
     storage::register(r);
     signs::register(r);
     target_info::register(r);
+    barrel::register(r);
     // Its terrain is described in `worldgen`.
     r.dimension(&OVERWORLD)
         .player_spawn()
