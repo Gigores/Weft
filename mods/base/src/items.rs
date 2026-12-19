@@ -160,12 +160,21 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::FOOD);
     for (name, hunger, saturation, tag) in [
         ("apple", 4, 2.4, ""),
-        ("tomato", 2, 1.4, "vegetable"),
-        ("carrot", 2, 1.4, "vegetable"),
-        ("cucumber", 2, 1.4, "vegetable"),
-        // ("potato", 2, 1.4, "vegetable"),
-        ("cabbage", 2, 1.4, "vegetable"),
-        ("pepper", 2, 1.4, "vegetable"),
+
+        ("tomato", 2, 1.4, "vegetable/tomato"),
+        ("carrot", 2, 1.4, "vegetable/carrot"),
+        ("cucumber", 2, 1.4, "vegetable/cucumber"),
+        // ("potato", 2, 1.4, "vegetable/potato"),
+        ("cabbage", 2, 1.4, "vegetable/cabbage"),
+        ("pepper", 2, 1.4, "vegetable/pepper"),
+
+        ("tomato_cut", 1, 0.7, "cut_vegetable/tomato"),
+        ("carrot_cut", 1, 0.7, "cut_vegetable/carrot"),
+        ("cucumber_cut", 1, 0.7, "cut_vegetable/cucumber"),
+        ("potato_cut", 1, 0.7, "cut_vegetable/potato"),
+        ("cabbage_cut", 1, 0.7, "cut_vegetable/cabbage"),
+        ("pepper_cut", 1, 0.7, "cut_vegetable/pepper"),
+
         ("bread", 5, 6.0, "bread/wheat"),
         ("porkchop", 3, 1.8, "raw_meat/pork"),
         ("cooked_porkchop", 8, 12.8, "cooked_meat/pork"),
@@ -319,6 +328,7 @@ pub fn register(r: &mut Registry) {
                     .handheld()
                     .tag(&format!("{kind}s/{}", m.name))
                     .tag(&format!("tools/{}", m.name))
+                    .tag(kind)
                     .sweeps().no_creative_break()
                     .tab(&crate::tabs::TOOLS);
                 return
