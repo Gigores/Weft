@@ -231,7 +231,7 @@ pub fn register(r: &mut Registry) {
     //     .tag("dye_source/green")
     //     .tab(&crate::tabs::FOOD);
     for (name, hunger, saturation, effect, secs) in [
-        ("vegetable_salad", 4, 3.5, &crate::effects::REGENERATION, 10.0)
+        ("vegetable_salad", 3, 3.5, &crate::effects::REGENERATION, 10.0)
     ] {
         r.item(Item::generated(name.into()))
             .food(Food { hunger, saturation })
