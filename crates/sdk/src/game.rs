@@ -415,20 +415,18 @@ impl World {
     pub fn swing_strength(&self, id: u64) -> f32 {
         unsafe { (host().entity_swing_strength)(self.raw(), id) }
     }
-    /// The value of `c` on any holder: an entity, a block's entity, a stack in a slot.
-    pub fn component<T: Value>(&self, h: impl Into<Holder>, c: &Component<T>) -> Option<T> {
+    pub fn component<T: Value, K>(&self, h: impl Into<Holder>, c: &Component<T, K>) -> Option<T> {
         let mut buf = vec![0u8; size_of::<T>()];
         let n = unsafe { (host().component_get)(self.raw(), &h.into(), c.id(), buf.as_mut_ptr(), buf.len() as u32) };
         (n as usize == buf.len()).then(|| unsafe { std::ptr::read_unaligned(buf.as_ptr() as *const T) })
     }
-    /// Sets `c` on any holder. An entity has it only if its kind attaches it; a stack takes any.
-    pub fn set_component<T: Value>(&self, h: impl Into<Holder>, c: &Component<T>, v: T) -> bool {
+
+    pub fn set_component<T: Value, K>(&self, h: impl Into<Holder>, c: &Component<T, K>, v: T) -> bool {
         let bytes = crate::component::value_bytes(&v);
         unsafe { (host().component_set)(self.raw(), &h.into(), c.id(), Slice::new(&bytes)) != 0 }
     }
-    /// An entity's component changed in place (a stack's is a value: `set_component`); changes
-    /// are saved and synced like any other.
-    pub fn component_mut<T: Value>(&self, id: u64, c: &Component<T>) -> Option<&mut T> {
+
+    pub fn component_mut<T: Value, K>(&self, id: u64, c: &Component<T, K>) -> Option<&mut T> {
         let p = unsafe { (host().component)(self.raw(), id, c.id()) };
         (!p.is_null()).then(|| unsafe { &mut *(p as *mut T) })
     }
