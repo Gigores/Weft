@@ -4,6 +4,8 @@
 use weft_sdk::attribute as a;
 use weft_sdk::*;
 
+use base_api::items::GLASS_BOTTLE;
+
 pub static SPEED: EntityEffect = EntityEffect::named("speed");
 pub static SLOWNESS: EntityEffect = EntityEffect::named("slowness");
 pub static HASTE: EntityEffect = EntityEffect::named("haste");
@@ -27,8 +29,6 @@ pub static INSTANT_DAMAGE: EntityEffect = EntityEffect::named("instant_damage");
 pub static HUNGER: EntityEffect = EntityEffect::named("hunger");
 pub static WATER_BREATHING: EntityEffect = EntityEffect::named("water_breathing");
 pub static NAUSEA: EntityEffect = EntityEffect::named("nausea");
-
-pub static GLASS_BOTTLE: Item = Item::named("glass_bottle");
 
 static MAGIC: DamageCause = DamageCause::named("magic");
 static POISONED: DamageCause = DamageCause::named("poison");
@@ -168,8 +168,6 @@ pub fn register(r: &mut Registry) {
         .color(0x94A061)
         // Lights up all around, a torch's light, as if held.
         .light_rgb(15, 13, 10);
-
-    r.item(&GLASS_BOTTLE).tab(&crate::tabs::INGREDIENTS);
     // A potion each: vanilla's three minutes, an instant one at once.
     for e in [
         &SPEED,

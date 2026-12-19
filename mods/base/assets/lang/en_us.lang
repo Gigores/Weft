@@ -761,3 +761,30 @@ block.base.seat = Seat
 storage.base.take_all = Take all
 storage.base.store_all = Store main inventory
 storage.base.sort_inventory = Sort main inventory
+
+item.base.tomato = Tomato
+item.base.carrot = Carrot
+item.base.cucumber = Cucumber
+item.base.potato = Potato
+item.base.cabbage = Cabbage
+item.base.pepper = Bell Pepper
+item.base.dough = Dough
+item.base.flour = Flour
+item.base.water_bottle = Bottle of Water
+item.base.tomato_seeds = Tomato Seeds
+item.base.carrot_seeds = Carrot Seeds
+item.base.cucumber_seeds = Cucumber Seeds
+item.base.cabbage_seeds = Cabbage Seeds
+item.base.pepper_seeds = Bell Pepper Seeds
+item.uncooked_bread = Unbaked Bread
+item.base.watering_can = Iron Watering Can
+item.base.copper_watering_can = Copper Watering Can
+item.base.creative_watering_can = Creative Watering Can
+item.base.bowl = Bowl
+
+item.base.copper_sickle = Copper Sickle
+item.base.iron_sickle = Iron Sickle
+item.base.gold_sickle = Gold Sickle
+item.base.diamond_sickle = Diamond Sickle
+
+item.base.vegetable_salad = Vegetable Salad

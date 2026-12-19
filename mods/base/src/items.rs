@@ -1,12 +1,12 @@
 use base_api::components::FoodItem as _;
 use weft_sdk::*;
 
-use crate::blocks::COLORS;
+use crate::blocks::{COLORS, FARMLAND, WATER, water_farmland};
 pub use base_api::items::*;
 
 pub use base_api::{
     attributes::{ARMOR, ARMOR_TOUGHNESS},
-    components::{FLAMMABLE, FOOD, FUEL, Food},
+    components::{CAN_WATER, FLAMMABLE, FOOD, FUEL, Food, WATER_CAPACITY},
     tags::ARMOR_PIECE,
 };
 /// Tags of armor pieces, head to feet; `<tag>/<material>` picks the recipe (see recipes.rs).
@@ -87,22 +87,86 @@ pub fn register(r: &mut Registry) {
         .tag("livestock_feed/seeds")
         .places(&crate::blocks::WHEAT)
         .tab(&crate::tabs::NATURAL);
+    r.item(&TOMATO_SEEDS)
+        .places(&crate::blocks::TOMATO)
+        .tab(&crate::tabs::NATURAL);
+    r.item(&CARROT_SEEDS)
+        .places(&crate::blocks::CARROT)
+        .tab(&crate::tabs::NATURAL);
+    r.item(&CUCUMBER_SEEDS)
+        .places(&crate::blocks::CUCUMBER)
+        .tab(&crate::tabs::NATURAL);
+    // r.item(&POTATO_SEEDS)
+    //     .places(&crate::blocks::POTATO)
+    //     .tab(&crate::tabs::NATURAL);
+    r.item(&CABBAGE_SEEDS)
+        .places(&crate::blocks::CABBAGE)
+        .tab(&crate::tabs::NATURAL);
+    r.item(&PEPPER_SEEDS)
+        .places(&crate::blocks::PEPPER)
+        .tab(&crate::tabs::NATURAL);
     r.item(&WHEAT)
         .tag("livestock_feed/grain")
         .tag("crops/wheat")
         .tab(&crate::tabs::INGREDIENTS);
+    r.item(&FLOUR)
+        .tag("flour")
+        .tag("flour/wheat")
+        .tab(&crate::tabs::INGREDIENTS);
+    r.item(&DOUGH)
+        .tag("dough")
+        .tag("dough/wheat")
+        .tab(&crate::tabs::INGREDIENTS);
+    r.item(&UNCOOKED_BREAD).tab(&crate::tabs::INGREDIENTS);
     // What gravel and clay drop.
     r.item(&FLINT).tab(&crate::tabs::INGREDIENTS);
     r.item(&CLAY_BALL).tab(&crate::tabs::INGREDIENTS);
+    fn fill_bottle(u: &mut ItemUse) -> bool {
+        let w = u.world();
+        let reach = w.attribute(u.entity(), &attribute::BLOCK_REACH) + 0.5;
+        let Some(hit) = w.looked_at(u.entity(), reach, Ray::blocks().liquids()) else {
+            return false;
+        };
+        if hit.state != WATER.with(&[("level", "0")]) {
+            return false;
+        }
+        let stack = u.stack();
+        let water = WATER_BOTTLE.stack(1);
+        if stack.count <= 1 {
+            u.set_stack(water);
+        } else {
+            if w.inventory(u.entity()).insert(water).count > 0 {
+                return false;
+            }
+            u.set_stack(stack.shrink(1));
+        }
+        true
+    }
+    r.item(&GLASS_BOTTLE)
+        .on_use(fill_bottle)
+        .tab(&crate::tabs::INGREDIENTS);
+    r.item(&BOWL)
+        .tab(&crate::tabs::INGREDIENTS);
     // Filled buckets come with their liquids (blocks.rs); the engine fills and pours them.
     r.item(&BUCKET).max_stack(16).tab(&crate::tabs::TOOLS);
     r.set("lava_bucket", &FUEL, 20000);
     r.tag("buckets/lava", &["lava_bucket"]);
     r.tag("bread", &["bread"]);
 
+    r.item(&POTATO)
+        .food(Food { hunger: 2, saturation: 1.4 })
+        .tag("vegetable")
+        .places(&crate::blocks::POTATO)
+        .tab(&crate::tabs::FOOD);
     for (name, hunger, saturation, tag) in [
         ("apple", 4, 2.4, ""),
-        ("bread", 5, 6.0, ""),
+        ("tomato", 2, 1.4, "vegetable"),
+        ("carrot", 2, 1.4, "vegetable"),
+        ("cucumber", 2, 1.4, "vegetable"),
+        // ("potato", 2, 1.4, "vegetable"),
+        ("cabbage", 2, 1.4, "vegetable"),
+        ("pepper", 2, 1.4, "vegetable"),
+        ("bread", 5, 6.0, "bread/wheat"),
         ("porkchop", 3, 1.8, "raw_meat/pork"),
         ("cooked_porkchop", 8, 12.8, "cooked_meat/pork"),
         ("beef", 3, 1.8, "raw_meat/beef"),
@@ -151,6 +215,27 @@ pub fn register(r: &mut Registry) {
         .on_use(base_api::components::eat)
         .tag("dye_source/red")
         .tab(&crate::tabs::FOOD);
+    // r.item(&POTATO_BERRY)
+    //     .set(&FOOD, Food { hunger: 1, saturation: 1.2 })
+    //     .use_ticks(16)
+    //     .on_use(base_api::components::eat)
+    //     .tag("dye_source/green")
+    //     .tab(&crate::tabs::FOOD);
+    for (name, hunger, saturation, effect, secs) in [
+        ("vegetable_salad", 4, 3.5, &crate::effects::REGENERATION, 10.0)
+    ] {
+        r.item(Item::generated(name.into()))
+            .food(Food { hunger, saturation })
+            .gives_effect(effect, 1, secs)
+            .remainder(&BOWL)
+            .tab(&crate::tabs::FOOD);
+    }
+    r.item(&WATER_BOTTLE)
+        .max_stack(16)
+        .use_ticks(32)
+        .remainder(&GLASS_BOTTLE)
+        .tag("potions")
+        .tab(&crate::tabs::FOOD);
     r.item(&DRYADS_SADDLE)
         .tag("mushrooms")
         .tab(&crate::tabs::INGREDIENTS);
@@ -175,12 +260,55 @@ pub fn register(r: &mut Registry) {
             .tint(tint)
             .tab(&crate::tabs::INGREDIENTS);
     }
-
+    fn is_crop(w: &World, pos: BlockPos) -> bool {
+        let state = w.block(pos);
+        block_has_tag(state, "crop") || block_has_tag(state, "plant")
+    }
     for m in &MATERIALS {
         // `.tool(kind)` tags it `tools/<kind>`; `<kind>s/<material>` picks its recipe.
         let tool = |r: &mut Registry, kind: &str, damage: f32, speed: f32| {
-            if kind == "shears" && !m.is_metal {
+            if (kind == "shears" || kind == "sickle") && !m.is_metal {
                 return;
+            }
+            if kind == "sickle" {
+                r.item(Item::generated(format!("{}_sickle", m.name)))
+                    .durability(m.durability)
+                    .mining_speed(m.speed)
+                    .attack_damage(damage)
+                    .attack_speed(speed)
+                    .set(&WEAR_PER_HIT, 1)
+                    .handheld()
+                    .tag(&format!("{kind}s/{}", m.name))
+                    .tag(&format!("tools/{}", m.name))
+                    .on_attack(|u| {
+                        let w = u.world();
+                        let player = u.entity();
+                        let reach = w.attribute(player, &attribute::BLOCK_REACH) + 0.5;
+                        let Some(hit) = w.looked_at(player, reach, Ray::blocks()) else {
+                            return false
+                        };
+                        let center = hit.pos;
+                        if !is_crop(&w, center) {
+                            return false
+                        }
+                        let stack = u.stack();
+                        let drops = !w.creative(player);
+                        let mut broken = 0u32;
+                        for dx in -1..=1 {
+                            for dz in -1..=1 {
+                                let pos = center.offset(dx, 0, dz);
+                                if is_crop(&w, pos) && w.break_block(pos, stack, player, drops) {
+                                    broken += 1;
+                                }
+                            }
+                        }
+                        if broken > 0 {
+                            u.set_stack(stack.add_wear(broken));
+                        }
+                        broken > 0
+                    })
+                    .tab(&crate::tabs::TOOLS);
+                return
             }
             let b = r
                 .item(Item::generated(format!("{}_{kind}", m.name)))
@@ -215,6 +343,7 @@ pub fn register(r: &mut Registry) {
         tool(r, "axe", axe_damage, axe_speed);
         tool(r, "hoe", 1.0, hoe_speed);
         tool(r, "shears", 1.0, 1.0);
+        tool(r, "sickle", 2.0 + m.damage, 1.2);
         if m.name == "wood" {
             continue;
         }
@@ -224,7 +353,73 @@ pub fn register(r: &mut Registry) {
             .tag(&format!("mortar/{}", m.name))
             .tab(&crate::tabs::TOOLS);
     }
-
+    r.stack_component(&CAN_WATER, abi::stack_flags::VISUAL);
+    fn apply_water(u: &mut ItemUse) -> bool
+    {
+        let w = u.world();
+        let Some((pos, _)) = u.target_block() else { return false };
+        let soil = if FARMLAND.is(w.block(pos)) {
+            Some(pos)
+        } else if FARMLAND.is(w.block(pos.below())) && block_info(w.block(pos)).is_some_and(|i| !i.solid()) {
+            Some(pos.below())
+        } else {
+            None
+        };
+        let Some(soil) = soil else { return false };
+        water_farmland(&w, soil);
+        true
+    }
+    fn water(u: &mut ItemUse, capacity: u32) -> bool
+    {
+        let w = u.world();
+        let stack = u.stack();
+        let charges = CAN_WATER.on_stack(&stack).unwrap_or(0);
+        let reach = w.attribute(u.entity(), &attribute::BLOCK_REACH) + 0.5;
+        if let Some(hit) = w.looked_at(u.entity(), reach, Ray::blocks().liquids())
+            && WATER.is(hit.state)
+        {
+            if charges == capacity {
+                return false;
+            }
+            u.set_stack(stack.with(&CAN_WATER, capacity));
+            return true;
+        }
+        if charges == 0 {
+            return false;
+        }
+        if !apply_water(u) {
+            return false
+        }
+        u.set_stack(stack.with(&CAN_WATER, charges - 1));
+        true
+    }
+    r.item(&COPPER_WATERING_CAN)
+        .set(&CAN_WATER, 0u32)
+        .bar(&CAN_WATER, WATER_CAPACITY / 4, 0x3FA9F5)
+        .texture("copper_watering_can_empty")
+        .condition(|stack, looks| {
+            let empty = CAN_WATER.on_stack(stack).unwrap_or(0) == 0;
+            looks.texture(if empty { "copper_watering_can_empty" } else { "copper_watering_can_filled" });
+        })
+        .max_stack(1)
+        .on_use(|u| water(u, WATER_CAPACITY / 4))
+        .tab(&crate::tabs::TOOLS);
+    r.item(&WATERING_CAN)
+        .set(&CAN_WATER, 0u32)
+        .bar(&CAN_WATER, WATER_CAPACITY, 0x3FA9F5)
+        .texture("watering_can_empty")
+        .condition(|stack, looks| {
+            let empty = CAN_WATER.on_stack(stack).unwrap_or(0) == 0;
+            looks.texture(if empty { "watering_can_empty" } else { "watering_can_filled" });
+        })
+        .max_stack(1)
+        .on_use(|u| water(u, WATER_CAPACITY))
+        .tab(&crate::tabs::TOOLS);
+    r.item(&CREATIVE_WATERING_CAN)
+        .texture("creative_watering_can_filled")
+        .max_stack(1)
+        .on_use(|u| apply_water(u))
+        .tab(&crate::tabs::TOOLS);
     // Points per piece, head to feet, as in modern.
     for (mat, points, toughness, durability) in [
         ("leather", [1u32, 3, 2, 1], 0.0f32, 5u32),

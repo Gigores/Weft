@@ -3642,6 +3642,18 @@ impl Dim {
                     }
                 }
             },
+            Then::Call(i) => {
+                let Some(&(owner, cb)) = c.rule_callbacks.get(i as usize) else { return };
+                self.as_part(space_id, p, part, |d| {
+                    d.call(space_id, owner, cb, |w| abi::BlockEventArgs {
+                        world: w,
+                        pos: p.to_array().into(),
+                        state: part,
+                        other: [0; 3].into(),
+                        entity: 0,
+                    });
+                });
+            }
             Then::Break => self.break_off(space_id, c, p, part),
             Then::Shed(into) => {
                 // Pieces already name air as the remainder after the last side comes off.
@@ -4143,9 +4155,11 @@ impl Dim {
     /// What time does to `p` next, in `mean` ticks on average from `from` (an exponential wait
     /// drawn from the place and time, like a random tick would come).
     fn schedule_at(&mut self, space_id: u64, p: IVec3, mean: f64, from: u64) {
+        const WAIT_SPREAD: f64 = 0.1;
         let h = hash(0x6F0 ^ from ^ (self.id as u64) << 48, p.x as i64, p.y as i64, p.z as i64);
         let u = ((h >> 11) as f64 + 1.0) / (1u64 << 53) as f64;
-        let at = from + (-u.ln() * mean).max(1.0) as u64;
+        let jitter = 1.0 - WAIT_SPREAD + 2.0 * WAIT_SPREAD * u;
+        let at = from + (jitter * mean).max(1.0) as u64;
         self.space_mut(space_id).growth.insert(p, at);
         self.space_mut(space_id)
             .growth_queue

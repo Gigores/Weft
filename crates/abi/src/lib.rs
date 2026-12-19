@@ -261,6 +261,23 @@ pub struct Callback {
 unsafe impl Send for Callback {}
 unsafe impl Sync for Callback {}
 
+impl core::fmt::Debug for Callback {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Callback")
+            .field("func", &self.func.map(|f| f as usize))
+            .field("data", &(self.data as usize))
+            .finish()
+    }
+}
+
+impl PartialEq for Callback {
+    fn eq(&self, other: &Self) -> bool {
+        self.func.map(|f| f as usize) == other.func.map(|f| f as usize) && self.data == other.data
+    }
+}
+
+impl Eq for Callback {}
+
 impl Default for Callback {
     fn default() -> Callback {
         Callback::NONE
@@ -1572,6 +1589,9 @@ pub mod comp {
     }
     pub const MAX_STACK: &str = "max_stack";
     pub const DURABILITY: &str = "durability";
+    pub const BAR_VALUE: &str = "bar_value";
+    pub const BAR_MAX: &str = "bar_max";
+    pub const BAR_COLOR: &str = "bar_color";
     pub const ATTACK_DAMAGE: &str = "attack_damage";
     /// Item: ticks of holding the use button before it takes effect (food 32); slows while held.
     /// `USE_HOLD`: it never does by itself, only its `ON_RELEASE` when let go (a bow).
@@ -1942,6 +1962,9 @@ pub mod rule_then {
     /// A piece of it comes off: it becomes `into` (properties, `north=false`), dropping what
     /// the piece left so drops alone (a side of a vine or of wire); with nothing left, air.
     pub const SHED: u32 = 4;
+    /// It calls `call` with the block's world args; for rule-driven side effects that don't fit a
+    /// state change, like wetting farmland in the rain.
+    pub const CALL: u32 = 5;
 }
 
 crate::data! {
@@ -1956,6 +1979,8 @@ crate::data! {
         pub conditions: alloc::vec::Vec<alloc::string::String>,
         pub then: u32,
         pub into: alloc::string::String,
+        /// The function `rule_then::CALL` runs.
+        pub call: Callback,
     }
 }
 

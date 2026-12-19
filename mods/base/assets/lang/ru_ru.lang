@@ -721,3 +721,30 @@ block.base.seat = Сиденье
 storage.base.take_all = Забрать всё
 storage.base.store_all = Переложить основной инвентарь
 storage.base.sort_inventory = Сортировать основной инвентарь
+
+item.base.tomato = Помидор
+item.base.carrot = Морковь
+item.base.cucumber = Огурец
+item.base.potato = Картофель
+item.base.cabbage = Капуста
+item.base.pepper = Болгарский перец
+item.base.dough = Тесто
+item.base.flour = Мука
+item.base.water_bottle = Бутылка воды
+item.base.tomato_seeds = Семена помидора
+item.base.carrot_seeds = Семена моркови
+item.base.cucumber_seeds = Семена огурца
+item.base.cabbage_seeds = Семена капусты
+item.base.pepper_seeds = Семена болгарского перца
+item.uncooked_bread = Сырой хлеб
+item.base.watering_can = Железная лейка
+item.base.copper_watering_can = Медная лейка
+item.base.creative_watering_can = Творческая лейка
+item.base.bowl = Миска
+
+item.base.copper_sickle = Медный серп
+item.base.iron_sickle = Железный серп
+item.base.gold_sickle = Золотой серп
+item.base.diamond_sickle = Алмазный серп
+
+item.base.vegetable_salad = Овощной салат

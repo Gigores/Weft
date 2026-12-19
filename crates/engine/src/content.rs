@@ -272,6 +272,7 @@ pub enum Then {
     Break,
     Fall,
     Shed(u32),
+    Call(u32),
 }
 
 /// A piece of a state: in `bounds` (block units), leaving `left` and dropping what `alone` does.
@@ -954,6 +955,9 @@ pub struct ModMeta {
 pub struct Ids {
     pub max_stack: Option<u32>,
     pub durability: Option<u32>,
+    pub bar_value: Option<u32>,
+    pub bar_max: Option<u32>,
+    pub bar_color: Option<u32>,
     pub attack_damage: Option<u32>,
     pub mining_speed: Option<u32>,
     pub tool_level: Option<u32>,
@@ -1062,6 +1066,8 @@ pub struct Content {
     pub(crate) client_records: FxHashMap<String, Vec<RawValue>>,
     pub mods: Vec<ModMeta>,
     pub states: Vec<StateInfo>,
+    /// Callbacks of `Then::Call` block rules, by index: the mod that registered them and what to run.
+    pub rule_callbacks: Vec<(ModId, Callback)>,
     /// `states`, the parts read per block (`Tight`).
     pub tight: Vec<Tight>,
     /// Per state, the sides a liquid in its cell can't pass (`abi::comp::block::LIQUID_WALLS`).
@@ -1127,6 +1133,8 @@ pub struct Content {
     pub fluid_items: Vec<u32>,
     /// Item -> the liquid it is.
     pub item_fluid: FxHashMap<u32, u16>,
+    /// Item -> the bar drawn under its icon, fed by a stack component.
+    pub item_bar: FxHashMap<u32, BarDef>,
     pub loot: FxHashMap<String, crate::loot::Table>,
     /// `abi::stack_flags` of stack components by component id.
     pub stack_flags: FxHashMap<u32, u32>,
@@ -1314,6 +1322,7 @@ impl Content {
     pub fn acts(&self, state: u32, then: Then) -> bool {
         match then {
             Then::Grow => self.block_of(state).cb.on_grow.is_some() || self.grown(state).is_some(),
+            Then::Call(i) => (i as usize) < self.rule_callbacks.len(),
             // Becoming what it is changes nothing, and leaves the next rule its turn.
             Then::Become(s) | Then::TryBecome(s) | Then::Shed(s) => s != state,
             _ => true,
@@ -2154,8 +2163,9 @@ pub fn freeze(
     let DimTables { mut dim_defs, dim_names, spawn_dim, void_dim, .. } = dim_tables;
     let ids = component_ids(&components);
     let mut conds = crate::conditions::Texts::default();
+    let mut rule_callbacks = Vec::new();
     flatten_components(&mut states, &components, &ids, &mut conds);
-    resolve_rules(&mut states, &block_defs, &block_names, raw_rules, &mut conds, &mut errors);
+    resolve_rules(&mut states, &block_defs, &block_names, raw_rules, &mut conds, &mut rule_callbacks, &mut errors);
     for b in &block_defs {
         let grows = (b.first_state..b.first_state + b.states).any(|s| {
             states[s as usize]
@@ -2215,6 +2225,7 @@ pub fn freeze(
     }
     let (item_liquid, containers) = item_containers(&item_defs, &liquids, &components, &mut errors);
     let (fluid_items, item_fluid) = fluid_items(&item_defs, &liquids, &components, &mut errors);
+    let item_bar = bar_items(&item_defs, &components, &ids, &mut errors);
     let tabs = entries_of(&mut games, abi::entry_kind::CREATIVE_TAB);
     let creative_tabs = creative_tabs(&mods, tabs, &item_defs, &item_names, &shapes, &components, &mut tables, &mod_name, &mut errors);
     let loot = freeze_loot(&mut games, drops, &item_defs, &item_names, look, &mut tables, &mut conds, &mod_name, &mut errors);
@@ -2381,6 +2392,7 @@ pub fn freeze(
         mods,
         tight,
         states,
+        rule_callbacks,
         blocks: block_defs,
         items: item_defs,
         biomes: biome_defs,
@@ -2413,6 +2425,7 @@ pub fn freeze(
         item_liquid,
         fluid_items,
         item_fluid,
+        item_bar,
         containers,
         loot,
         stack_flags,
@@ -2957,6 +2970,9 @@ fn component_ids(components: &Components) -> Ids {
     Ids {
         max_stack: id(abi::comp::MAX_STACK),
         durability: id(abi::comp::DURABILITY),
+        bar_value: id(abi::comp::BAR_VALUE),
+        bar_max: id(abi::comp::BAR_MAX),
+        bar_color: id(abi::comp::BAR_COLOR),
         attack_damage: id(abi::comp::ATTACK_DAMAGE),
         modifiers: id(abi::comp::MODIFIERS),
         mining_speed: id(abi::comp::MINING_SPEED),
@@ -3745,6 +3761,57 @@ fn fluid_items(
     (by_liquid, of_item)
 }
 
+/// One item's bar under its icon: the stack component it reads and how it is drawn.
+#[derive(Clone, Copy)]
+pub struct BarDef {
+    pub value: u32,
+    pub max: u32,
+    /// A component holding the full value (durability is overridable per stack).
+    pub max_value: Option<u32>,
+    pub color: u32,
+    pub invert: bool,
+    pub hide_full: bool,
+}
+
+/// Every item's bar: durability items first, then an explicit `.bar(..)` (which wins).
+fn bar_items(item_defs: &[ItemDef], components: &Components, ids: &Ids, errors: &mut Vec<String>) -> FxHashMap<u32, BarDef> {
+    let mut out = FxHashMap::default();
+    // A damageable item shows the same bar it always did, from wear out of durability.
+    if let (Some(wear), Some(durability)) = (ids.damage, ids.durability) {
+        for i in 1..item_defs.len() as u32 {
+            let Some(max) = components
+                .get::<u32>(comps::ITEM, i, durability)
+                .filter(|&d| d > 0)
+            else {
+                continue;
+            };
+            out.insert(i, BarDef { value: wear, max, max_value: Some(durability), color: 0, invert: true, hide_full: true });
+        }
+    }
+    let (Some(value_c), Some(max_c)) = (ids.bar_value, ids.bar_max) else { return out };
+    let color_c = ids.bar_color;
+    for i in 1..item_defs.len() as u32 {
+        let Some(name) = components.text(comps::ITEM, i, value_c) else { continue };
+        let Some(value) = components.id(name) else {
+            errors.push(format!("item {}: bar component {name} is unknown", item_defs[i as usize].name));
+            continue;
+        };
+        if components.schemas.get(value as usize).map(String::as_str) != Some("u32") {
+            errors.push(format!("item {}: bar component {name} is not a u32", item_defs[i as usize].name));
+            continue;
+        }
+        let max = components
+            .get::<u32>(comps::ITEM, i, max_c)
+            .unwrap_or(0)
+            .max(1);
+        let color = color_c
+            .and_then(|c| components.get::<u32>(comps::ITEM, i, c))
+            .unwrap_or(0);
+        out.insert(i, BarDef { value, max, max_value: None, color, invert: false, hide_full: false });
+    }
+    out
+}
+
 fn item_containers(
     item_defs: &[ItemDef],
     liquids: &[LiquidDef],
@@ -3770,13 +3837,15 @@ fn item_containers(
 }
 
 /// Every state's rules (`blocks::Blocks::rules`) with their conditions and what they become
-/// resolved: `into` sets properties of the state (`age=0`) or names a block (`base:dirt`).
+/// resolved: `into` sets properties of the state (`age=0`) or names a block (`base:dirt`), while a
+/// `CALL` rule keeps the callback it runs.
 fn resolve_rules(
     states: &mut [StateInfo],
     blocks: &[BlockDef],
     names: &FxHashMap<String, u32>,
     raw: Vec<(usize, Vec<abi::BlockRule>)>,
     conds: &mut crate::conditions::Texts,
+    callbacks: &mut Vec<(ModId, Callback)>,
     errors: &mut Vec<String>,
 ) {
     for (state, rules) in raw {
@@ -3792,6 +3861,12 @@ fn resolve_rules(
                 abi::rule_then::GROW => Ok(Then::Grow),
                 abi::rule_then::BREAK => Ok(Then::Break),
                 abi::rule_then::FALL => Ok(Then::Fall),
+                abi::rule_then::CALL if r.call.is_some() => {
+                    let i = callbacks.len() as u32;
+                    callbacks.push((def.owner, r.call));
+                    Ok(Then::Call(i))
+                }
+                abi::rule_then::CALL => Err("a call rule has no callback".into()),
                 t => Err(format!("no rule_then {t}")),
             };
             let ticks = r.secs.max(0.0) as f64 * crate::world::TPS as f64;

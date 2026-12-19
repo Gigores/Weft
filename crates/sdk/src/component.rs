@@ -888,6 +888,12 @@ impl StackData for ItemStack {
 // The components the engine reads itself.
 pub static MAX_STACK: Component<u32> = Component::named(abi::comp::MAX_STACK);
 pub static DURABILITY: Component<u32> = Component::named(abi::comp::DURABILITY);
+/// Item: name (`str`) of the stack component whose value a bar under its icon shows.
+pub static BAR_VALUE: Component<Text> = Component::named(abi::comp::BAR_VALUE);
+/// Item: the bar's full value. Missing or 0: no bar.
+pub static BAR_MAX: Component<u32> = Component::named(abi::comp::BAR_MAX);
+/// Item: the bar's `0xRRGGBB` color. 0: the green-to-red ramp durability uses.
+pub static BAR_COLOR: Component<u32> = Component::named(abi::comp::BAR_COLOR);
 pub static ATTACK_DAMAGE: Component<f32> = Component::named(abi::comp::ATTACK_DAMAGE);
 pub static ATTACK_SPEED: Component<f32> = Component::named(abi::comp::ATTACK_SPEED);
 pub static USE_TICKS: Component<u32> = Component::named(abi::comp::USE_TICKS);

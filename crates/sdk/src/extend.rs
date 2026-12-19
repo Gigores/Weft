@@ -618,6 +618,26 @@ impl Cond {
     pub fn light(min: u32, max: u32) -> Cond {
         Cond(format!("light({min}..{max})"))
     }
+    /// Sky light there, inclusive (0..15), whatever the time of day.
+    pub fn sky(min: u32, max: u32) -> Cond {
+        Cond(format!("sky({min}..{max})"))
+    }
+    /// At least this much sky light (0..15), whatever the time of day: `sky_min(15)` is open sky.
+    pub fn sky_min(min: u32) -> Cond {
+        Cond(format!("sky({min}..)"))
+    }
+    /// At most this much sky light (0..15): `sky_max(0)` is fully enclosed.
+    pub fn sky_max(max: u32) -> Cond {
+        Cond(format!("sky(..{max})"))
+    }
+    /// The weather shelters from the sun: rain or thunder, not clear or another dry weather.
+    pub fn raining() -> Cond {
+        Cond::new("sheltered")
+    }
+    /// Nothing opaque is on top of the block asked about.
+    pub fn uncovered() -> Cond {
+        !Cond::covered()
+    }
     /// The block asked about is one `what` takes (a block matcher): one broken, one under a spawn.
     pub fn block(what: &str) -> Cond {
         Cond(format!("block({})", crate::qualify_matcher(crate::mod_id(), what)))
@@ -713,14 +733,21 @@ impl std::ops::Not for Cond {
 /// (`Rule::random(mean_secs)` now and then, `Rule::neighbor()` as soon as something next to it
 /// changes, `Rule::after(secs)` that much later), if (`.when(..)`, again for more, about its
 /// own cell and state), then (`.becomes("age=0")` or `.becomes("base:dirt")`, `.grows()`,
-/// `.breaks()`, `.falls()`). Time goes on in unloaded areas and is caught up when they load.
-/// `grows`, `smothered_into`, `needs`, `falling` are rules.
+/// `.call(..)`, `.breaks()`, `.falls()`). Time goes on in unloaded areas and is caught up when
+/// they load. `grows`, `smothered_into`, `needs`, `falling` are rules.
 #[derive(Clone)]
 pub struct Rule(pub(crate) abi::BlockRule);
 
 impl Rule {
     fn of(when: u32, secs: f32) -> Rule {
-        Rule(abi::BlockRule { when, secs, conditions: Vec::new(), then: abi::rule_then::GROW, into: String::new() })
+        Rule(abi::BlockRule {
+            when,
+            secs,
+            conditions: Vec::new(),
+            then: abi::rule_then::GROW,
+            into: String::new(),
+            call: abi::Callback::NONE,
+        })
     }
     pub fn random(mean_secs: f32) -> Rule {
         Rule::of(abi::rule_when::RANDOM, mean_secs)
@@ -745,6 +772,14 @@ impl Rule {
     /// Its `on_grow`, else its `age` one higher.
     pub fn grows(mut self) -> Rule {
         self.0.then = abi::rule_then::GROW;
+        self
+    }
+    /// Call `f` when the rule's conditions hold, for side effects that aren't a state change.
+    /// Unlike `grows`, this doesn't need or use a block's `on_grow` callback. It runs as the
+    /// block's owner.
+    pub fn call(mut self, f: impl Fn(&mut crate::BlockEvent) + Send + Sync + 'static) -> Rule {
+        self.0.then = abi::rule_then::CALL;
+        self.0.call = callback(move |a: &mut abi::BlockEventArgs| f(crate::BlockEvent::wrap(a)));
         self
     }
     /// A piece comes off: it becomes `into` (`north=false`), dropping what the piece drops.
