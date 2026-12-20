@@ -168,12 +168,16 @@ pub fn register(r: &mut Registry) {
         ("cabbage", 2, 1.4, "vegetable/cabbage"),
         ("pepper", 2, 1.4, "vegetable/pepper"),
 
+        ("pickle", 2, 2.0, "vegetable/pickle"),
+
         ("tomato_cut", 1, 0.7, "cut_vegetable/tomato"),
         ("carrot_cut", 1, 0.7, "cut_vegetable/carrot"),
         ("cucumber_cut", 1, 0.7, "cut_vegetable/cucumber"),
         ("potato_cut", 1, 0.7, "cut_vegetable/potato"),
         ("cabbage_cut", 1, 0.7, "cut_vegetable/cabbage"),
         ("pepper_cut", 1, 0.7, "cut_vegetable/pepper"),
+
+        ("pickle_cut", 1, 1.0, "cut_vegetable/pickle"),
 
         ("bread", 5, 6.0, "bread/wheat"),
         ("porkchop", 3, 1.8, "raw_meat/pork"),

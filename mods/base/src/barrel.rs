@@ -1,17 +1,31 @@
 use weft_sdk::*;
 
 pub use base_api::blocks::BARREL;
-// pub use base_api::recipes::WOODCUTTING;
+pub use base_api::recipes::FERMENTING;
 
 static BARREL_PULL: Component<u32> = Component::named("base:barrel_pull");
+
+value! {
+    struct BarrelProcess {
+        progress: u32,
+        input: u32,
+        input_data: u32,
+        input_count: u32,
+    }
+}
+static PROCESS: Component<BarrelProcess> = Component::named("base:barrell_process");
 
 pub fn register(r: &mut Registry) {
     r.instance_component(&BARREL_PULL, 0u32, 0);
     r.system(&BARREL_PULL, pull_barrel_items);
 
+    r.instance_component(&PROCESS, BarrelProcess { progress: 0, input: 0, input_data: 0, input_count: 0 }, component_flags::SAVE);
+    r.system(&PROCESS, tick_barrels);
+
     r.block(&BARREL)
         .inventory(1)
         .attach(&BARREL_PULL)
+        .attach(&PROCESS)
         .display_slot("content", 0)
         .display_anchor("content", DisplayAnchor::new([8.0, 3.0, 4.0]).rotated([90.0, 0.0, 0.0]))
         .display_fill(
@@ -21,11 +35,8 @@ pub fn register(r: &mut Registry) {
                 rounding: FillRounding::Ceil,
                 min_nonempty: 1,
                 cap_by_max_stack: true,
-                step: StackStep::new(
-                    /* translation */ [0.0, 0.03, 0.0],
-                    /* rotation */ [0.0, 0.0, 0.0],
-                    /* scale */ 1.0
-                ).rotation_factor([0.0, 0.0, -180.0], [0.0, 0.0, 180.0]),
+                step: StackStep::new(/* translation */ [0.0, 0.03, 0.0], /* rotation */ [0.0, 0.0, 0.0], /* scale */ 1.0)
+                    .rotation_factor([0.0, 0.0, -180.0], [0.0, 0.0, 180.0]),
             },
         )
         .prop("open", ["false", "true"])
@@ -116,12 +127,12 @@ pub fn register(r: &mut Registry) {
                 return w.prop_cycle(pos, "open");
             }
             if w.prop(pos, "open") != Some("true") {
-                return false
+                return false;
             }
             let barrel = w.inventory(pos);
             let stack = barrel.get(0);
             if stack.is_empty() {
-                return false
+                return false;
             }
             let player = u.player();
             let inventory = w.inventory(player);
@@ -131,7 +142,7 @@ pub fn register(r: &mut Registry) {
                 let after = if held.is_empty() { stack } else { held.merged(stack, 1) };
                 inventory.set(selected, after);
                 barrel.set(0, ItemStack::EMPTY);
-                return true
+                return true;
             }
             let before: Vec<ItemStack> = (0..inventory.len())
                 .map(|slot| inventory.get(slot))
@@ -148,18 +159,64 @@ pub fn register(r: &mut Registry) {
             }
         })
         .tab(&crate::tabs::FUNCTIONAL);
+    r.recipe_kind(&FERMENTING).inputs(1, 1).outputs(1, 1);
 }
 
+fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
+    let w = batch.world();
+    for (owner, p, ticks) in batch.iter_mut() {
+        let Some(pos) = w.block_location(owner.entity) else { continue };
+        let inv = w.inventory(owner);
+        let stack = inv.get(0);
+        let open = w.prop(pos, "open") == Some("true");
+
+        let recipe = (!open && !stack.is_empty())
+            .then(|| recipe_process(&FERMENTING, stack.item))
+            .flatten();
+        let Some((out, time)) = recipe else {
+            p.progress = 0;
+            p.input = 0;
+            p.input_data = 0;
+            p.input_count = 0;
+            continue;
+        };
+
+        let total = out.count.saturating_mul(stack.count);
+        let max = MAX_STACK.on_stack(&out).unwrap_or(64).max(1);
+        if total == 0 || total > max {
+            p.progress = 0;
+            continue;
+        }
+
+        if p.input != stack.item || p.input_data != stack.data || p.input_count != stack.count {
+            p.progress = 0;
+            p.input = stack.item;
+            p.input_data = stack.data;
+            p.input_count = stack.count;
+        }
+
+        p.progress = p.progress.saturating_add(ticks);
+        if p.progress < time {
+            continue;
+        }
+
+        inv.set(0, ItemStack { count: total, ..out });
+        p.progress = 0;
+        p.input = 0;
+        p.input_data = 0;
+        p.input_count = 0;
+    }
+}
 fn pull_barrel_items(batch: &mut SystemBatch<u32>) {
     let w = batch.world();
     for (owner, _, _) in batch.iter_mut() {
         let Some(pos) = w.block_location(owner.entity) else { continue };
         if w.prop(pos, "open") != Some("true") {
-            continue
+            continue;
         }
         let barrel = w.inventory(owner);
         if barrel.is_empty() {
-            continue
+            continue;
         }
         let min = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
         let max = [min[0] + 1.0, min[1] + 1.0, min[2] + 1.0];
@@ -168,11 +225,11 @@ fn pull_barrel_items(batch: &mut SystemBatch<u32>) {
             let drop = w.inventory(item);
             let stack = drop.get(0);
             if stack.is_empty() {
-                continue
+                continue;
             }
             let left = barrel.insert(stack);
             if left.count == stack.count {
-                continue
+                continue;
             }
             drop.set(0, left);
         }

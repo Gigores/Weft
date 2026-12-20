@@ -4,9 +4,10 @@
 use weft_sdk::*;
 
 use crate::blocks::COLORS;
-pub use base_api::recipes::{CRAFTING, SMELTING};
+pub use base_api::recipes::{CRAFTING, SMELTING, FERMENTING};
 const C: &RecipeKind = &CRAFTING;
 const S: &RecipeKind = &SMELTING;
+const F: &RecipeKind = &FERMENTING;
 
 pub fn register(r: &mut Registry) {
     // A crafting table's grid is 3 x 3 in the recipe viewer, whatever a recipe fills of it.
@@ -74,6 +75,7 @@ pub fn register(r: &mut Registry) {
         .wear(0, 1);
 
     r.shapeless(C, "vegetable_salad", 1, &["bowl", "cabbage_cut", "cucumber_cut", "tomato_cut"], 0);
+    r.shapeless(F, "pickle", 1, &["cucumber"], 20);
 
     for (crop, seed) in [
         ("wheat", "wheat_seeds"),
