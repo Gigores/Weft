@@ -4,7 +4,6 @@ use weft_sdk::{damage_causes::FIRE, *};
 pub static CAMPFIRE: Block = Block::named("campfire");
 pub static CAMPFIRE_MENU: Menu = Menu::named("campfire");
 static WATER_TAG: Tag = Tag::named("water");
-pub static FIRE_STARTER: Component<u32> = Component::named("base:fire_starter");
 
 value! {
     pub struct CampfireCooking { pub burn: u32, pub cook: u32, pub cook_max: u32, pub cooking_item: u32, pub was_lit: bool, pub ash: bool }
@@ -16,10 +15,6 @@ pub fn register(r: &mut Registry) {
     r.recipe_kind(&CAMPFIRE_RECIPE).inputs(1, 1).outputs(1, 1);
     r.shapeless(&CAMPFIRE_RECIPE, "#cooked_meat/{m}", 1, &["#raw_meat/{m}"], 600);
     r.shapeless(&CAMPFIRE_RECIPE, "base:cooked_dryads_saddle", 1, &["base:dryads_saddle"], 1000);
-
-    r.edit(&FLINT)
-        .set(&FIRE_STARTER, 6000)
-        .tag("campfire_starter");
 
     r.instance_component(
         &CAMPFIRE_STATE,
@@ -55,7 +50,7 @@ pub fn register(r: &mut Registry) {
 
     r.menu(&CAMPFIRE_MENU)
         .group("input", Slots::single().holder())
-        .group("fuel", Slots::single().accepts("#fuel #campfire_starter").holder())
+        .group("fuel", Slots::single().accepts("#fuel").holder())
         .group("output", Slots::single().output().holder())
         .recipes(&CAMPFIRE_RECIPE)
         .player_inventory()
@@ -168,20 +163,10 @@ fn tick_furnaces(b: &mut SystemBatch<CampfireCooking>) {
             .then(|| recipe_process(&CAMPFIRE_RECIPE, input.item))
             .flatten();
         let fits = recipe.is_some_and(|(out, _)| output.room_for(out) > 0);
-        if s.burn > 0 {
+        if s.burn == 0 {
             if let Some(ticks) = FUEL.on_stack_item(&fuel) {
                 s.burn += ticks * fuel.count;
                 fuel_slot.set(0, ItemStack { item: 0, count: 0, data: 0 });
-            }
-        } else if s.burn == 0 {
-            // Must use fire starter to begin a fire, then use fuel to kindle it
-            if let Some(ticks) = FIRE_STARTER.on_stack_item(&fuel) {
-                s.burn += ticks;
-                if !s.ash {
-                    s.ash = true;
-                    w.prop_set(pos, "ash", "true");
-                }
-                fuel_slot.set(0, consume_one(fuel));
             }
         }
         if s.burn > 0 && fits {
