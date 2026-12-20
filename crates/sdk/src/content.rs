@@ -1903,6 +1903,51 @@ macro_rules! state_setters {
             self.set(&bc::LIQUID_WALLS, sides.iter().fold(0u8, |m, d| m | 1 << d.face()))
         }
 
+        /// Where an item stack bound to `socket` is placed in the block model. On a block it
+        /// applies to every state; on a state it overrides the block's anchor.
+        pub fn display_anchor(self, socket: &str, anchor: DisplayAnchor) -> Self {
+            self.push(&DISPLAY_ANCHORS, abi::DisplayAnchorEntry { socket: socket.to_string(), anchor: anchor.to_abi() })
+        }
+        /// Whether a display binding is shown in this state.
+        pub fn display_visible(self, socket: &str, visible: bool) -> Self {
+            self.push(
+                &DISPLAY_STATE,
+                abi::DisplayOverride {
+                    socket: socket.to_string(),
+                    flags: abi::comp::block::DISPLAY_SET_VISIBLE,
+                    visible: visible as u8,
+                    stacked: 0,
+                    fill: default_display_fill(),
+                },
+            )
+        }
+        /// Whether this state draws the stack as a fill of several item models. False draws at
+        /// most one model for a non-empty stack.
+        pub fn display_stack(self, socket: &str, stacked: bool) -> Self {
+            self.push(
+                &DISPLAY_STATE,
+                abi::DisplayOverride {
+                    socket: socket.to_string(),
+                    flags: abi::comp::block::DISPLAY_SET_STACK,
+                    visible: 0,
+                    stacked: stacked as u8,
+                    fill: default_display_fill(),
+                },
+            )
+        }
+        /// This state's fill count and stacking step for a display binding.
+        pub fn display_fill(self, socket: &str, fill: FillStack) -> Self {
+            self.push(
+                &DISPLAY_STATE,
+                abi::DisplayOverride {
+                    socket: socket.to_string(),
+                    flags: abi::comp::block::DISPLAY_SET_FILL,
+                    visible: 0,
+                    stacked: 0,
+                    fill: fill.to_abi(),
+                },
+            )
+        }
         /// A writable block's text area, in model pixels and before its orientation is applied.
         pub fn sign_surface(self, center: [f32; 3], size: [f32; 2], front: crate::Dir) -> Self {
             const SIGN_SURFACE: Component<[f32; 6]> = Component::named(abi::comp::SIGN_SURFACE);
@@ -2085,6 +2130,118 @@ impl Props {
     }
 }
 
+/// A place in a block's model where an item stack can be shown: model pixels and degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DisplayAnchor {
+    pub position: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: [f32; 3],
+    /// A bone of an `animated_part` model that moves the anchor, if any.
+    pub bone: &'static str,
+}
+
+impl Default for DisplayAnchor {
+    fn default() -> Self {
+        Self { position: [8.0; 3], rotation: [0.0; 3], scale: [1.0; 3], bone: "" }
+    }
+}
+
+impl DisplayAnchor {
+    pub fn new(position: [f32; 3]) -> Self {
+        Self { position, ..Self::default() }
+    }
+    pub fn rotated(mut self, rotation: [f32; 3]) -> Self {
+        self.rotation = rotation;
+        self
+    }
+    pub fn scaled(mut self, scale: [f32; 3]) -> Self {
+        self.scale = scale;
+        self
+    }
+    pub fn on_bone(mut self, bone: &'static str) -> Self {
+        self.bone = bone;
+        self
+    }
+    fn to_abi(self) -> abi::DisplayAnchor {
+        abi::DisplayAnchor { position: self.position, rotation: self.rotation, scale: self.scale, bone: self.bone.to_string() }
+    }
+}
+
+/// How rounding turns a stack's fill into a number of item models.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillRounding {
+    Ceil,
+    Round,
+    Floor,
+}
+
+impl FillRounding {
+    fn code(self) -> u8 {
+        match self {
+            Self::Ceil => 0,
+            Self::Round => 1,
+            Self::Floor => 2,
+        }
+    }
+}
+
+/// The transform added for each extra item model in a filled display.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StackStep {
+    /// Offset per copy in blocks, in block-model space: the block's state orientation turns it,
+    /// but the display anchor's own rotation and scale do not.
+    pub translation: [f32; 3],
+    /// Rotation per copy in degrees, in the anchor's local frame, around the item's geometric
+    /// center.
+    pub rotation: [f32; 3],
+    /// Scale multiplier per copy (`scale^n`), around the item's geometric center.
+    pub scale: f32,
+}
+
+impl Default for StackStep {
+    fn default() -> Self {
+        Self { translation: [0.0; 3], rotation: [0.0; 3], scale: 1.0 }
+    }
+}
+
+/// How a stack is shown as one or more item models to visualize its fill.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FillStack {
+    pub max_models: u32,
+    pub rounding: FillRounding,
+    pub min_nonempty: u32,
+    pub cap_by_max_stack: bool,
+    pub step: StackStep,
+}
+
+impl Default for FillStack {
+    fn default() -> Self {
+        Self { max_models: 1, rounding: FillRounding::Ceil, min_nonempty: 1, cap_by_max_stack: true, step: StackStep::default() }
+    }
+}
+
+impl FillStack {
+    fn to_abi(self) -> abi::DisplayFill {
+        abi::DisplayFill {
+            max_models: self.max_models,
+            rounding: self.rounding.code(),
+            min_nonempty: self.min_nonempty,
+            cap_by_max_stack: self.cap_by_max_stack as u8,
+            translation: self.step.translation,
+            rotation: self.step.rotation,
+            scale: self.step.scale,
+        }
+    }
+}
+
+const DISPLAY_BINDINGS: Component<Vec<abi::BlockDisplay>> = Component::named(abi::comp::block::INSTANCE_DISPLAYS);
+const DISPLAY_ANCHORS: Component<Vec<abi::DisplayAnchorEntry>> = Component::named(abi::comp::block::DISPLAY_ANCHORS);
+const DISPLAY_STATE: Component<Vec<abi::DisplayOverride>> = Component::named(abi::comp::block::DISPLAY_STATE);
+
+fn default_display_fill() -> abi::DisplayFill {
+    FillStack::default().to_abi()
+}
+
 /// Every combination of property values, the last property changing fastest.
 fn state_combinations(props: &[(String, Vec<String>)]) -> Vec<Props> {
     let mut out = vec![Props { values: Vec::new() }];
@@ -2105,6 +2262,43 @@ fn state_combinations(props: &[(String, Vec<String>)]) -> Vec<Props> {
 
 impl<'a> BlockBuilder<'a> {
     state_setters!();
+
+    /// Bind `socket` to the stack in inventory `slot`, shown with the default one-model fill.
+    pub fn display_slot(self, socket: &str, slot: u32) -> Self {
+        self.push(
+            &DISPLAY_BINDINGS,
+            abi::BlockDisplay {
+                socket: socket.to_string(),
+                source: 0,
+                slot,
+                component: String::new(),
+                anchor: DisplayAnchor::default().to_abi(),
+                anchor_set: 0,
+                fill: default_display_fill(),
+                visible: 1,
+                stacked: 1,
+            },
+        )
+    }
+
+    /// Bind `socket` to a synced per-block `ItemStack` component. Declare it with
+    /// `instance_component(..., SYNC_WATCHERS)` and attach it to the block.
+    pub fn display_component<K>(self, socket: &str, component: &Component<abi::ItemStack, K>) -> Self {
+        self.push(
+            &DISPLAY_BINDINGS,
+            abi::BlockDisplay {
+                socket: socket.to_string(),
+                source: 1,
+                slot: 0,
+                component: component.name().to_string(),
+                anchor: DisplayAnchor::default().to_abi(),
+                anchor_set: 0,
+                fill: default_display_fill(),
+                visible: 1,
+                stacked: 1,
+            },
+        )
+    }
 
     /// A named property with its values, the first being the default: `.prop("lit", ["false",
     /// "true"])`, `.prop("age", 0..=7)`. The block has a state for every combination of its

@@ -2193,6 +2193,7 @@ pub(crate) struct RawBlockData {
     pub slots: u32,
     pub attach: Vec<abi::Attach>,
     pub shown: Vec<u32>,
+    pub displays: Vec<Vec<abi::BlockDisplay>>,
     pub animation: Option<BlockAnimation>,
 }
 
@@ -2210,7 +2211,7 @@ pub(crate) fn freeze_block_data(
     errors: &mut Vec<String>,
 ) {
     use crate::components::BLOCK;
-    for (block, RawBlockData { slots, attach, shown, animation }) in raw {
+    for (block, RawBlockData { slots, attach, shown, displays, animation }) in raw {
         let def = &blocks[block as usize];
         if slots >= u32::from(u16::MAX) {
             errors.push(format!("block {}: inventory has too many slots ({slots})", def.name));
@@ -2250,8 +2251,17 @@ pub(crate) fn freeze_block_data(
         if !shown.is_empty() && !watched.contains(&g.fields.shown) {
             watched.push(g.fields.shown);
         }
+        for display in displays.iter().flatten() {
+            if display.source == 0 && display.slot >= slots {
+                errors.push(format!(
+                    "block {}: display {} uses slot {}, but the inventory has {slots} slots",
+                    def.name, display.socket, display.slot
+                ));
+                break;
+            }
+        }
         g.block_data
-            .insert(block, BlockDataDef { slots, values, shown_slots: shown, animation, watched });
+            .insert(block, BlockDataDef { slots, values, shown_slots: shown, displays, animation, watched });
     }
 }
 
@@ -2259,6 +2269,7 @@ pub struct BlockDataDef {
     pub slots: u32,
     pub values: Vec<(u32, Box<[u8]>)>,
     pub shown_slots: Vec<u32>,
+    pub displays: Vec<Vec<abi::BlockDisplay>>,
     pub animation: Option<BlockAnimation>,
     pub watched: Vec<u32>,
 }

@@ -1296,6 +1296,12 @@ pub mod comp {
         pub const ANIMATE_MENU: &str = "block.animate_menu";
         pub const ANIMATION_PROGRESS: &str = "core:block_animation_progress";
         pub const INSTANCE_SHOWN: &str = "block.instance_shown";
+        pub const INSTANCE_DISPLAYS: &str = "block.instance_displays";
+        pub const DISPLAY_ANCHORS: &str = "block.display_anchors";
+        pub const DISPLAY_STATE: &str = "block.display_state";
+        pub const DISPLAY_SET_VISIBLE: u32 = 1;
+        pub const DISPLAY_SET_STACK: u32 = 2;
+        pub const DISPLAY_SET_FILL: u32 = 4;
         /// Mass per full block relative to a block of water (`f32`).
         pub const DENSITY: &str = "density";
         /// Fraction of a sound's amplitude lost at a reflection (`f32`, 0..1).
@@ -2331,6 +2337,63 @@ crate::data! {
     /// The texture a block puts where its model file says `#name` (`comp::block::MODEL_TEXTURES`):
     /// one model, each block its own pictures.
     pub struct ModelTexture { pub name: alloc::string::String, pub texture: alloc::string::String }
+}
+
+crate::data! {
+    /// A place in a block's model where an item stack is shown, in model pixels and degrees.
+    pub struct DisplayAnchor {
+        pub position: [f32; 3],
+        pub rotation: [f32; 3],
+        pub scale: [f32; 3],
+        pub bone: alloc::string::String,
+    }
+}
+
+crate::data! {
+    /// How a stack becomes several item models to show its fill.
+    pub struct DisplayFill {
+        pub max_models: u32,
+        pub rounding: u8,
+        pub min_nonempty: u32,
+        pub cap_by_max_stack: u8,
+        pub translation: [f32; 3],
+        pub rotation: [f32; 3],
+        pub scale: f32,
+    }
+}
+
+crate::data! {
+    /// One item display bound to a block and an inventory slot.
+    pub struct BlockDisplay {
+        pub socket: alloc::string::String,
+        pub source: u8,
+        pub slot: u32,
+        pub component: alloc::string::String,
+        pub anchor: DisplayAnchor,
+        pub anchor_set: u8,
+        pub fill: DisplayFill,
+        pub visible: u8,
+        pub stacked: u8,
+    }
+}
+
+crate::data! {
+    /// A socket's anchor declared for a block or one of its states.
+    pub struct DisplayAnchorEntry {
+        pub socket: alloc::string::String,
+        pub anchor: DisplayAnchor,
+    }
+}
+
+crate::data! {
+    /// A state's override of a display's visibility, stack fill, or both.
+    pub struct DisplayOverride {
+        pub socket: alloc::string::String,
+        pub flags: u32,
+        pub visible: u8,
+        pub stacked: u8,
+        pub fill: DisplayFill,
+    }
 }
 
 crate::data! {

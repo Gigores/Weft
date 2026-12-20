@@ -51,6 +51,51 @@ pub struct FileModel {
     pub sprite: Option<String>,
     /// Where it goes in the hand, if the model or a parent says.
     pub display: Option<Display>,
+    /// Named places in the model for displayed item stacks.
+    pub locators: Vec<(String, Locator)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Locator {
+    pub position: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: [f32; 3],
+    pub bone: String,
+}
+
+fn read_locators(root: &Value) -> Vec<(String, Locator)> {
+    let three = |v: &Value, default: f32| -> [f32; 3] {
+        std::array::from_fn(|i| {
+            v.as_array()
+                .and_then(|a| a.get(i))
+                .and_then(Value::as_f64)
+                .map_or(default, |v| v as f32)
+        })
+    };
+    root.get("locators")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, v)| {
+            let obj = v.as_object()?;
+            let field = |key: &str| obj.get(key);
+            let position = field("position").map_or([0.0; 3], |v| three(v, 0.0));
+            let rotation = field("rotation").map_or([0.0; 3], |v| three(v, 0.0));
+            let scale = field("scale").map_or([1.0; 3], |v| {
+                if v.is_number() {
+                    let s = v.as_f64().unwrap_or(1.0) as f32;
+                    [s; 3]
+                } else {
+                    three(v, 1.0)
+                }
+            });
+            let bone = field("bone")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            Some((name.clone(), Locator { position, rotation, scale, bone }))
+        })
+        .collect()
 }
 
 /// An item model's place in the hand, as Blockbench's Display tab writes it: degrees, pixels.
@@ -96,12 +141,16 @@ pub fn load_with(name: &str, read: &dyn Fn(&str) -> Option<String>, own: &[(Stri
     let mut elements: Option<Vec<Value>> = None;
     let mut builtin: Option<String> = None;
     let mut display = None;
+    let mut locators = Vec::new();
     let (mut src, mut current) = (src, name.to_string());
     // Child first: its textures win, its elements replace the parent's.
     for _ in 0..16 {
         let root: Value = serde_json::from_str(&src).map_err(|e| format!("model {current}: {e}"))?;
         let ns = current.split_once(':').map_or("", |x| x.0).to_string();
         display = display.or_else(|| read_display(&root));
+        if locators.is_empty() {
+            locators = read_locators(&root);
+        }
         for (k, v) in root
             .get("textures")
             .and_then(Value::as_object)
@@ -147,7 +196,7 @@ pub fn load_with(name: &str, read: &dyn Fn(&str) -> Option<String>, own: &[(Stri
         }
         String::new()
     };
-    let mut out = FileModel { display, ..FileModel::default() };
+    let mut out = FileModel { display, locators, ..FileModel::default() };
     if let Some(list) = elements {
         for (i, e) in list.iter().enumerate() {
             let v3 = |k: &str| -> Result<[f32; 3], String> {

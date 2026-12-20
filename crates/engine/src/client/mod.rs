@@ -3922,6 +3922,7 @@ impl Client {
             self.ticks(),
             &self.entities,
             &mut self.showing_blocks,
+            &self.entity_components,
             body_tick,
             me,
             hand,

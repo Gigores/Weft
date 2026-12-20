@@ -161,6 +161,8 @@ pub struct StateInfo {
     /// Texture ids (`Content::textures`) per face.
     pub textures: [u32; 6],
     pub boxes: Vec<ModelBox>,
+    /// Named places in the state's model file where item displays can sit.
+    pub locators: Vec<(String, crate::block_model::Locator)>,
     /// In block units.
     pub collision: Vec<[f32; 6]>,
     pub cylinder: Option<crate::physics::Cylinder>,
