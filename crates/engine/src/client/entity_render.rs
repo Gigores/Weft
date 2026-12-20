@@ -2042,17 +2042,32 @@ impl EntityRenderer {
                 let item = static_item_transform(solid);
                 let pivot = static_item_center(solid);
                 let anchor_scale = Mat4::from_scale(Vec3::from_array(scale));
+                let seed = display_seed(block, &display.socket);
                 for i in 0..models {
                     let n = i as f32;
+                    let jitter = |channel: u32, min: f32, max: f32| display_jitter(seed, i, channel, min, max);
+                    let offset = Vec3::from_array(display.fill.translation) * n
+                        + Vec3::new(
+                            jitter(0, display.fill.translation_factor_min[0], display.fill.translation_factor_max[0]),
+                            jitter(1, display.fill.translation_factor_min[1], display.fill.translation_factor_max[1]),
+                            jitter(2, display.fill.translation_factor_min[2], display.fill.translation_factor_max[2]),
+                        );
+                    let rotation = [
+                        display.fill.rotation[0] * n + jitter(3, display.fill.rotation_factor_min[0], display.fill.rotation_factor_max[0]),
+                        display.fill.rotation[1] * n + jitter(4, display.fill.rotation_factor_min[1], display.fill.rotation_factor_max[1]),
+                        display.fill.rotation[2] * n + jitter(5, display.fill.rotation_factor_min[2], display.fill.rotation_factor_max[2]),
+                    ];
+                    let scale_here = (display.fill.scale.powi(i as i32)
+                        + jitter(6, display.fill.scale_factor_min, display.fill.scale_factor_max))
+                    .max(0.001);
                     // The stack offset lives in block-model space: the block's orientation turns it,
                     // but the anchor's own rotation and scale do not.
-                    let offset = Vec3::from_array(display.fill.translation) * n;
                     let socket = Mat4::from_translation(base) * turn * Mat4::from_translation(at + offset) * rot * anchor_scale;
                     let step = Mat4::from_translation(pivot)
-                        * Mat4::from_rotation_y(display.fill.rotation[1].to_radians() * n)
-                        * Mat4::from_rotation_x(display.fill.rotation[0].to_radians() * n)
-                        * Mat4::from_rotation_z(display.fill.rotation[2].to_radians() * n)
-                        * Mat4::from_scale(Vec3::splat(display.fill.scale.powi(i as i32)))
+                        * Mat4::from_rotation_y(rotation[1].to_radians())
+                        * Mat4::from_rotation_x(rotation[0].to_radians())
+                        * Mat4::from_rotation_z(rotation[2].to_radians())
+                        * Mat4::from_scale(Vec3::splat(scale_here))
                         * Mat4::from_translation(-pivot);
                     instances.push((run_key(boxes), item_instance(socket * step * item, boxes.0, 0.0, lit, false)));
                 }
@@ -2861,6 +2876,34 @@ fn static_item_transform(solid: bool) -> Mat4 {
 /// The geometric center of a displayed item in its local space, after `static_item_transform`.
 fn static_item_center(solid: bool) -> Vec3 {
     if solid { Vec3::ZERO } else { Vec3::new(0.0, 0.25, 0.0) }
+}
+
+fn display_seed(block: &ClientBlock, socket: &str) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let local = block.view.local;
+    for v in [local.x.to_bits(), local.y.to_bits(), local.z.to_bits(), block.view.frame] {
+        h = (h ^ v).wrapping_mul(0x0100_0000_01b3);
+    }
+    for b in socket.bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+fn display_rand(seed: u64, copy: u32, channel: u32) -> f32 {
+    let mut z = seed ^ u64::from(copy).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ u64::from(channel).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    ((z >> 40) as f32) / 16_777_216.0
+}
+
+fn display_jitter(seed: u64, copy: u32, channel: u32, min: f32, max: f32) -> f32 {
+    let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+    if lo == hi {
+        return lo;
+    }
+    lo + (hi - lo) * display_rand(seed, copy, channel)
 }
 
 /// Dropped items spin and bob: a block a quarter of a block across, a sprite half a block

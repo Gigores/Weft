@@ -1475,6 +1475,12 @@ mod tests {
             translation: [0.0, 0.02, 0.0],
             rotation: [0.0, 10.0, 0.0],
             scale: 1.0,
+            translation_factor_min: [0.0; 3],
+            translation_factor_max: [0.0; 3],
+            rotation_factor_min: [0.0; 3],
+            rotation_factor_max: [0.0; 3],
+            scale_factor_min: 0.0,
+            scale_factor_max: 0.0,
         };
         let bindings = [abi::BlockDisplay {
             socket: "contents".into(),

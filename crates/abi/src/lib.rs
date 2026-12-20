@@ -2359,6 +2359,12 @@ crate::data! {
         pub translation: [f32; 3],
         pub rotation: [f32; 3],
         pub scale: f32,
+        pub translation_factor_min: [f32; 3],
+        pub translation_factor_max: [f32; 3],
+        pub rotation_factor_min: [f32; 3],
+        pub rotation_factor_max: [f32; 3],
+        pub scale_factor_min: f32,
+        pub scale_factor_max: f32,
     }
 }
 

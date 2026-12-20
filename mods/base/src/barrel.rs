@@ -7,10 +7,7 @@ pub fn register(r: &mut Registry) {
     r.block(&BARREL)
         .inventory(1)
         .display_slot("content", 0)
-        .display_anchor("content",
-            DisplayAnchor::new([8.0, 3.0, 4.0])
-                .rotated([90.0, 0.0, 0.0])
-        )
+        .display_anchor("content", DisplayAnchor::new([8.0, 3.0, 4.0]).rotated([90.0, 0.0, 0.0]))
         .display_fill(
             "content",
             FillStack {
@@ -18,11 +15,11 @@ pub fn register(r: &mut Registry) {
                 rounding: FillRounding::Ceil,
                 min_nonempty: 1,
                 cap_by_max_stack: true,
-                step: StackStep {
-                    translation: [0.0, 0.03, 0.0],
-                    rotation: [0.0, 0.0, 4.0],
-                    scale: 1.0,
-                },
+                step: StackStep::new(
+                    /* translation */ [0.0, 0.03, 0.0],
+                    /* rotation */    [0.0, 0.0, 0.0],
+                    /* scale */       1.0,
+                ).rotation_factor([0.0, 0.0, -180.0], [0.0, 0.0, 180.0]),
             },
         )
         .prop("open", ["false", "true"])
@@ -48,8 +45,9 @@ pub fn register(r: &mut Registry) {
                         ("barrel_bottom", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
-                    ]
-                ).model_box_faces(
+                    ],
+                )
+                .model_box_faces(
                     [0.0, 3.0, 0.0],
                     [3.0, 16.0, 16.0],
                     [
@@ -59,8 +57,9 @@ pub fn register(r: &mut Registry) {
                         ("", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
-                    ]
-                ).model_box_faces(
+                    ],
+                )
+                .model_box_faces(
                     [13.0, 3.0, 0.0],
                     [16.0, 16.0, 16.0],
                     [
@@ -70,8 +69,9 @@ pub fn register(r: &mut Registry) {
                         ("", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
-                    ]
-                ).model_box_faces(
+                    ],
+                )
+                .model_box_faces(
                     [3.0, 3.0, 0.0],
                     [13.0, 16.0, 3.0],
                     [
@@ -81,8 +81,9 @@ pub fn register(r: &mut Registry) {
                         ("", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
                         ("barrel_inside", UV_FROM_BOX),
-                    ]
-                ).model_box_faces(
+                    ],
+                )
+                .model_box_faces(
                     [3.0, 3.0, 13.0],
                     [13.0, 16.0, 16.0],
                     [
@@ -92,8 +93,9 @@ pub fn register(r: &mut Registry) {
                         ("", UV_FROM_BOX),
                         ("barrel_inside", UV_FROM_BOX),
                         ("", UV_FROM_BOX),
-                    ]
-                ).display_visible("content", true)
+                    ],
+                )
+                .display_visible("content", true)
             } else {
                 s.sides("barrel_side")
                     .top("barrel_top")

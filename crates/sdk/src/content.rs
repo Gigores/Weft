@@ -2191,16 +2191,57 @@ pub struct StackStep {
     /// Offset per copy in blocks, in block-model space: the block's state orientation turns it,
     /// but the display anchor's own rotation and scale do not.
     pub translation: [f32; 3],
+    /// Minimum and maximum deterministic random addition per translation axis, in blocks.
+    pub translation_factor_min: [f32; 3],
+    pub translation_factor_max: [f32; 3],
     /// Rotation per copy in degrees, in the anchor's local frame, around the item's geometric
     /// center.
     pub rotation: [f32; 3],
+    /// Minimum and maximum deterministic random addition per rotation axis, in degrees.
+    pub rotation_factor_min: [f32; 3],
+    pub rotation_factor_max: [f32; 3],
     /// Scale multiplier per copy (`scale^n`), around the item's geometric center.
     pub scale: f32,
+    /// Minimum and maximum deterministic random addition to the copy's scale.
+    pub scale_factor_min: f32,
+    pub scale_factor_max: f32,
 }
 
 impl Default for StackStep {
     fn default() -> Self {
-        Self { translation: [0.0; 3], rotation: [0.0; 3], scale: 1.0 }
+        Self::new([0.0; 3], [0.0; 3], 1.0)
+    }
+}
+
+impl StackStep {
+    /// A step with no random factors (all `*_factor_min/max` are `0.0`).
+    pub const fn new(translation: [f32; 3], rotation: [f32; 3], scale: f32) -> Self {
+        Self {
+            translation,
+            translation_factor_min: [0.0; 3],
+            translation_factor_max: [0.0; 3],
+            rotation,
+            rotation_factor_min: [0.0; 3],
+            rotation_factor_max: [0.0; 3],
+            scale,
+            scale_factor_min: 0.0,
+            scale_factor_max: 0.0,
+        }
+    }
+    pub const fn translation_factor(mut self, min: [f32; 3], max: [f32; 3]) -> Self {
+        self.translation_factor_min = min;
+        self.translation_factor_max = max;
+        self
+    }
+    pub const fn rotation_factor(mut self, min: [f32; 3], max: [f32; 3]) -> Self {
+        self.rotation_factor_min = min;
+        self.rotation_factor_max = max;
+        self
+    }
+    pub const fn scale_factor(mut self, min: f32, max: f32) -> Self {
+        self.scale_factor_min = min;
+        self.scale_factor_max = max;
+        self
     }
 }
 
@@ -2230,6 +2271,12 @@ impl FillStack {
             translation: self.step.translation,
             rotation: self.step.rotation,
             scale: self.step.scale,
+            translation_factor_min: self.step.translation_factor_min,
+            translation_factor_max: self.step.translation_factor_max,
+            rotation_factor_min: self.step.rotation_factor_min,
+            rotation_factor_max: self.step.rotation_factor_max,
+            scale_factor_min: self.step.scale_factor_min,
+            scale_factor_max: self.step.scale_factor_max,
         }
     }
 }
