@@ -808,4 +808,5 @@ item.base.vegetable_salad = Vegetable Salad
 
 recipe.base.fermenting = Fermenting
 block.base.barrel = Barrel
+recipe.base.cutting = Cutting
 block.base.cutting_board = Cutting Board
