@@ -19,14 +19,6 @@ static GRAIN: Tag = Tag::named("livestock_feed/grain");
 static VEGETABLES: Tag = Tag::named("vegetable");
 static SEEDS: Tag = Tag::named("livestock_feed/seeds");
 static SEX: Component<Sex> = Component::named("male");
-/// Server-only marker: 0 until a loaded cow has had its sexed look applied.
-static COW_LOOK: Component<u32> = Component::named("base:cow_look");
-/// Server-only marker: 0 until a loaded sheep has had its sexed look applied.
-static SHEEP_LOOK: Component<u32> = Component::named("base:sheep_look");
-/// Server-only marker: 0 until a loaded pig has had its sexed look applied.
-static PIG_LOOK: Component<u32> = Component::named("base:pig_look");
-/// Server-only marker: 0 until a loaded chicken has had its sexed look applied.
-static CHICKEN_LOOK: Component<u32> = Component::named("base:chicken_look");
 
 /// Ticks of whatever a mob counts: a skeleton's reload, a chicken's next egg.
 static FUSE: Component<u32> = Component::named("fuse");
@@ -39,30 +31,6 @@ const GRAZE_DELAY_TICKS: u32 = 20 * 240;
 
 static PREGNANCY: Event<u64> = Event::named("pregnancy");
 static GROWUP: Event<u64> = Event::named("growup");
-static COW_MALE: EntityKind = EntityKind::named("base:cow_male");
-static COW_FEMALE: EntityKind = EntityKind::named("base:cow_female");
-static SHEEP_MALE: EntityKind = EntityKind::named("base:sheep_male");
-static SHEEP_FEMALE: EntityKind = EntityKind::named("base:sheep_female");
-static PIG_MALE: EntityKind = EntityKind::named("base:pig_male");
-static PIG_FEMALE: EntityKind = EntityKind::named("base:pig_female");
-static CHICKEN_MALE: EntityKind = EntityKind::named("base:chicken_male");
-static CHICKEN_FEMALE: EntityKind = EntityKind::named("base:chicken_female");
-
-fn set_cow_look(w: &World, id: u64, male: bool) {
-    w.set_appearance(id, Some(if male { COW_MALE.name() } else { COW_FEMALE.name() }));
-}
-
-fn set_sheep_look(w: &World, id: u64, male: bool) {
-    w.set_appearance(id, Some(if male { SHEEP_MALE.name() } else { SHEEP_FEMALE.name() }));
-}
-
-fn set_pig_look(w: &World, id: u64, male: bool) {
-    w.set_appearance(id, Some(if male { PIG_MALE.name() } else { PIG_FEMALE.name() }));
-}
-
-fn set_chicken_look(w: &World, id: u64, male: bool) {
-    w.set_appearance(id, Some(if male { CHICKEN_MALE.name() } else { CHICKEN_FEMALE.name() }));
-}
 
 pub fn register(r: &mut Registry) {
     // The engine's player kind, drawn as the same humanoid as the zombie.
@@ -227,58 +195,6 @@ pub fn register(r: &mut Registry) {
 
     // Sexes for animals
     r.entity_component(&SEX, Sex { male: false }, component_flags::SAVE);
-    r.entity_component(&COW_LOOK, 0u32, 0);
-    r.system(&COW_LOOK, |batch| {
-        let w = batch.world();
-        for (owner, done, _) in batch.iter_mut() {
-            if *done != 0 {
-                continue;
-            }
-            if let Some(sex) = w.component(owner.entity, &SEX) {
-                set_cow_look(&w, owner.entity, sex.male);
-                *done = 1;
-            }
-        }
-    });
-    r.entity_component(&SHEEP_LOOK, 0u32, 0);
-    r.system(&SHEEP_LOOK, |batch| {
-        let w = batch.world();
-        for (owner, done, _) in batch.iter_mut() {
-            if *done != 0 {
-                continue;
-            }
-            if let Some(sex) = w.component(owner.entity, &SEX) {
-                set_sheep_look(&w, owner.entity, sex.male);
-                *done = 1;
-            }
-        }
-    });
-    r.entity_component(&PIG_LOOK, 0u32, 0);
-    r.system(&PIG_LOOK, |batch| {
-        let w = batch.world();
-        for (owner, done, _) in batch.iter_mut() {
-            if *done != 0 {
-                continue;
-            }
-            if let Some(sex) = w.component(owner.entity, &SEX) {
-                set_pig_look(&w, owner.entity, sex.male);
-                *done = 1;
-            }
-        }
-    });
-    r.entity_component(&CHICKEN_LOOK, 0u32, 0);
-    r.system(&CHICKEN_LOOK, |batch| {
-        let w = batch.world();
-        for (owner, done, _) in batch.iter_mut() {
-            if *done != 0 {
-                continue;
-            }
-            if let Some(sex) = w.component(owner.entity, &SEX) {
-                set_chicken_look(&w, owner.entity, sex.male);
-                *done = 1;
-            }
-        }
-    });
 
     r.on_event(&actions::SPAWN, |batch| {
         let w = batch.world();
@@ -290,20 +206,7 @@ pub fn register(r: &mut Registry) {
 
             let random = w.random_below(2) != 0;
             w.set_component(spawned.entity, &SEX, Sex { male: random });
-
-            if spawned.kind == COW.id() {
-                set_cow_look(&w, spawned.entity, random);
-                w.set_component(spawned.entity, &COW_LOOK, 1u32);
-            } else if spawned.kind == SHEEP.id() {
-                set_sheep_look(&w, spawned.entity, random);
-                w.set_component(spawned.entity, &SHEEP_LOOK, 1u32);
-            } else if spawned.kind == PIG.id() {
-                set_pig_look(&w, spawned.entity, random);
-                w.set_component(spawned.entity, &PIG_LOOK, 1u32);
-            } else if spawned.kind == CHICKEN.id() {
-                set_chicken_look(&w, spawned.entity, random);
-                w.set_component(spawned.entity, &CHICKEN_LOOK, 1u32);
-            }
+            w.set_component(spawned.entity, &LIGHT, if random { [15, 0, 0] } else { [0, 0, 15] });
         }
     });
 
@@ -312,7 +215,7 @@ pub fn register(r: &mut Registry) {
         .attach(&GRAZE_AT)
         .attach(&BREEDING)
         .attach(&SEX)
-        .attach(&SHEEP_LOOK)
+        .attach(&LIGHT)
         .on_interact(|e| {
             let w = e.world();
             let player = e.other();
@@ -336,8 +239,7 @@ pub fn register(r: &mut Registry) {
     r.entity(&CHICKEN)
         .attach(&BREEDING)
         .attach(&SEX)
-        .attach(&CHICKEN_LOOK)
-        .texture("chicken")
+        .attach(&LIGHT)
         .on_interact(|e| feed(e, &CHICKEN, &SEEDS))
         .hitboxes(chicken_parts())
         .tag("livestock")
@@ -350,7 +252,7 @@ pub fn register(r: &mut Registry) {
     r.entity(&PIG)
         .attach(&BREEDING)
         .attach(&SEX)
-        .attach(&PIG_LOOK)
+        .attach(&LIGHT)
         .on_interact(|e| feed(e, &PIG, &VEGETABLES))
         .hitboxes(pig_parts())
         .tag("livestock")
@@ -365,7 +267,7 @@ pub fn register(r: &mut Registry) {
     r.entity(&COW)
         .attach(&BREEDING)
         .attach(&SEX)
-        .attach(&COW_LOOK)
+        .attach(&LIGHT)
         .on_interact(|e| feed(e, &COW, &GRAIN))
         .hitboxes(Hitboxes::quadruped())
         .tag("livestock")
@@ -377,23 +279,6 @@ pub fn register(r: &mut Registry) {
         .walk_speed(2.2)
         .passive()
         .brain(passive(&GRAIN));
-    // Look-only kinds for sexed livestock models; the animals keep their own kinds and behavior.
-    r.set_model(&COW, "base:cow_male");
-    r.set_model(&SHEEP, "base:sheep_male");
-    r.set_model(&PIG, "base:pig_male");
-    for (kind, model, texture) in [
-        (&COW_MALE, "base:cow_male", "cow"),
-        (&COW_FEMALE, "base:cow_female", "cow"),
-        (&SHEEP_MALE, "base:sheep_male", "sheep"),
-        (&SHEEP_FEMALE, "base:sheep_female", "sheep"),
-        (&PIG_MALE, "base:pig_male", "pig"),
-        (&PIG_FEMALE, "base:pig_female", "pig"),
-        (&CHICKEN_MALE, "base:chicken", "rooster"),
-        (&CHICKEN_FEMALE, "base:chicken", "chicken"),
-    ] {
-        r.entity(kind).no_egg().texture(texture);
-        r.set_model(kind, model);
-    }
     // Vanilla amounts; meat comes out cooked when the animal burns.
     r.loot(&ZOMBIE)
         .pool(Pool::new().items("rotten_flesh", 0, 2));

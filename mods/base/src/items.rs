@@ -160,25 +160,12 @@ pub fn register(r: &mut Registry) {
         .tab(&crate::tabs::FOOD);
     for (name, hunger, saturation, tag) in [
         ("apple", 4, 2.4, ""),
-
-        ("tomato", 2, 1.4, "vegetable/tomato"),
-        ("carrot", 2, 1.4, "vegetable/carrot"),
-        ("cucumber", 2, 1.4, "vegetable/cucumber"),
-        // ("potato", 2, 1.4, "vegetable/potato"),
-        ("cabbage", 2, 1.4, "vegetable/cabbage"),
-        ("pepper", 2, 1.4, "vegetable/pepper"),
-
-        ("pickle", 2, 2.0, "vegetable/pickle"),
-
-        ("tomato_cut", 1, 0.7, "cut_vegetable/tomato"),
-        ("carrot_cut", 1, 0.7, "cut_vegetable/carrot"),
-        ("cucumber_cut", 1, 0.7, "cut_vegetable/cucumber"),
-        ("potato_cut", 1, 0.7, "cut_vegetable/potato"),
-        ("cabbage_cut", 1, 0.7, "cut_vegetable/cabbage"),
-        ("pepper_cut", 1, 0.7, "cut_vegetable/pepper"),
-
-        ("pickle_cut", 1, 1.0, "cut_vegetable/pickle"),
-
+        ("tomato", 2, 1.4, "vegetable"),
+        ("carrot", 2, 1.4, "vegetable"),
+        ("cucumber", 2, 1.4, "vegetable"),
+        // ("potato", 2, 1.4, "vegetable"),
+        ("cabbage", 2, 1.4, "vegetable"),
+        ("pepper", 2, 1.4, "vegetable"),
         ("bread", 5, 6.0, "bread/wheat"),
         ("porkchop", 3, 1.8, "raw_meat/pork"),
         ("cooked_porkchop", 8, 12.8, "cooked_meat/pork"),
@@ -235,7 +222,7 @@ pub fn register(r: &mut Registry) {
     //     .tag("dye_source/green")
     //     .tab(&crate::tabs::FOOD);
     for (name, hunger, saturation, effect, secs) in [
-        ("vegetable_salad", 3, 3.5, &crate::effects::REGENERATION, 10.0)
+        ("vegetable_salad", 4, 3.5, &crate::effects::REGENERATION, 10.0)
     ] {
         r.item(Item::generated(name.into()))
             .food(Food { hunger, saturation })
@@ -322,20 +309,6 @@ pub fn register(r: &mut Registry) {
                     })
                     .tab(&crate::tabs::TOOLS);
                 return
-            } else if kind == "knife" {
-                r.item(Item::generated(format!("{}_{kind}", m.name)))
-                    .durability(m.durability)
-                    .mining_speed(m.speed)
-                    .attack_damage(damage)
-                    .attack_speed(speed)
-                    .set(&WEAR_PER_HIT, 1)
-                    .handheld()
-                    .tag(&format!("{kind}s/{}", m.name))
-                    .tag(&format!("tools/{}", m.name))
-                    .tag(kind)
-                    .sweeps().no_creative_break()
-                    .tab(&crate::tabs::TOOLS);
-                return
             }
             let b = r
                 .item(Item::generated(format!("{}_{kind}", m.name)))
@@ -369,9 +342,6 @@ pub fn register(r: &mut Registry) {
         };
         tool(r, "axe", axe_damage, axe_speed);
         tool(r, "hoe", 1.0, hoe_speed);
-        if m.name != "wood" {
-            tool(r, "knife", 2.0 + m.damage, 1.6);
-        }
         tool(r, "shears", 1.0, 1.0);
         tool(r, "sickle", 2.0 + m.damage, 1.2);
         if m.name == "wood" {

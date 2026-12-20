@@ -4,10 +4,9 @@
 use weft_sdk::*;
 
 use crate::blocks::COLORS;
-pub use base_api::recipes::{CRAFTING, SMELTING, FERMENTING};
+pub use base_api::recipes::{CRAFTING, SMELTING};
 const C: &RecipeKind = &CRAFTING;
 const S: &RecipeKind = &SMELTING;
-const F: &RecipeKind = &FERMENTING;
 
 pub fn register(r: &mut Registry) {
     // A crafting table's grid is 3 x 3 in the recipe viewer, whatever a recipe fills of it.
@@ -35,7 +34,6 @@ pub fn register(r: &mut Registry) {
 
     r.shaped(C, "woodcutter", 1, &[" i ", "###"], &[('i', "#ingots/iron"), ('#', "#planks")]);
     r.shaped(C, "crafting_table", 1, &["##", "##"], &[('#', "#planks")]);
-    r.shaped(C, "barrel", 1, &["#-#", "# #", "#-#"], &[('#', "#planks"), ('-', "#board")]);
     r.shaped(C, "furnace", 1, &["###", "# #", "###"], &[('#', "#cobblestone")]);
     r.shaped(C, "chest", 1, &["###", "# #", "###"], &[('#', "#planks")]);
     r.shaped(C, "torch", 4, &["c", "s"], &[('c', "#gems/coal"), ('s', "#stick")]);
@@ -72,11 +70,8 @@ pub fn register(r: &mut Registry) {
         .input_amounts(&[1, 4]);
     r.shaped(C, "uncooked_bread", 1, &["##"], &[('#', "dough")]);
     r.shapeless(S, "bread", 1, &["uncooked_bread"], 200);
-    r.shapeless(C, "#cut_vegetable/{m}", 2, &["#knife", "{m}"], 0)
-        .wear(0, 1);
 
-    r.shapeless(C, "vegetable_salad", 1, &["bowl", "cabbage_cut", "cucumber_cut", "tomato_cut"], 0);
-    r.shapeless(F, "pickle", 1, &["cucumber"], 24000);
+    r.shapeless(C, "vegetable_salad", 1, &["bowl", "cabbage", "cucumber", "tomato"], 0);
 
     for (crop, seed) in [
         ("wheat", "wheat_seeds"),
@@ -140,7 +135,6 @@ pub fn register(r: &mut Registry) {
         ("swords", &["X", "X", "#"]),
         ("shearss", &[" X", "X "]),
         ("sickles", &["XXX", "  X", " # "]),
-        ("knifes", &["X", "#"]),
     ] {
         r.shaped(C, &format!("#{tool}/{{m}}"), 1, pattern, &[('X', "#materials/{m}"), ('#', "#stick")]);
     }

@@ -5,3 +5,4 @@ pub static SMELTING: RecipeKind = RecipeKind::named("base:smelting");
 /// What the woodcutter cuts: one input into smaller pieces of it.
 pub static WOODCUTTING: RecipeKind = RecipeKind::named("base:woodcutting");
 pub static FERMENTING: RecipeKind = RecipeKind::named("base:fermenting");
+pub static CAMPFIRE: RecipeKind = RecipeKind::named("base:campfire");
