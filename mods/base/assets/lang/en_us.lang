@@ -808,3 +808,7 @@ item.base.vegetable_salad = Vegetable Salad
 
 recipe.base.fermenting = Fermenting
 block.base.barrel = Barrel
+
+block.base.campfire = Campfire
+menu.base.campfire = Campfire
+recipe.base.campfire_recipe = Campfire Cooking
