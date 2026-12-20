@@ -69,7 +69,6 @@ pub fn register(r: &mut Registry) {
         )
         .prop("open", ["false", "true"])
         .sound_group("wood")
-        .default_facing(Dir::North)
         .hardness(2.5)
         .mined_by("axe", tool_tier::HAND)
         .facing(Facings::ALL, Toward::Face)
