@@ -2266,6 +2266,14 @@ pub(crate) fn freeze_block_data(
         if !pulls.is_empty() && slots == 0 {
             errors.push(format!("block {}: item pulling needs an inventory", def.name));
         }
+        for pull in &pulls {
+            for &slot in &pull.slots {
+                if slot >= slots {
+                    errors.push(format!("block {}: item pull uses slot {slot}, but the inventory has {slots} slots", def.name));
+                    break;
+                }
+            }
+        }
         g.block_data
             .insert(block, BlockDataDef { slots, values, shown_slots: shown, displays, pulls, animation, watched });
     }

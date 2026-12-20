@@ -31,7 +31,6 @@ impl Dim {
             let place = self.space_pose(block.frame);
             let center = block.center();
             let center_world = place.to_world(center);
-            let barrel = Inv::own(At::Block(block_id));
 
             for pull in &data.pulls {
                 if pull.every > 1 && (self.time.wrapping_add(block_id)) % u64::from(pull.every) != 0 {
@@ -89,7 +88,7 @@ impl Dim {
                     let before = (pull.require_all != 0)
                         .then(|| self.entities.inventories.get(&block_id).cloned())
                         .flatten();
-                    let left = holder::insert(self, c, barrel, moving);
+                    let left = insert_into_slots(self, c, block_id, moving, &pull.slots);
                     if left.count == moving.count {
                         continue;
                     }
@@ -109,6 +108,41 @@ impl Dim {
             }
         }
     }
+}
+
+fn insert_into_slots(d: &mut Dim, c: &Content, block_id: u64, stack: ItemStack, slots: &[u32]) -> ItemStack {
+    let Some(list) = d.entities.inventories.get_mut(&block_id) else { return stack };
+    let allowed: Vec<usize> = if slots.is_empty() {
+        (0..list.len()).collect()
+    } else {
+        let mut out = Vec::new();
+        for &slot in slots {
+            let slot = slot as usize;
+            if slot < list.len() && !out.contains(&slot) {
+                out.push(slot);
+            }
+        }
+        out
+    };
+    if allowed.is_empty() {
+        return stack;
+    }
+    let max = c.max_stack(&stack);
+    let rest = crate::stack::insert_into(
+        stack,
+        allowed.iter().copied(),
+        |i, value| {
+            if let Some(value) = value {
+                list[i] = value;
+            }
+            list[i]
+        },
+        |_, _| max,
+    );
+    if rest != stack {
+        d.entities.dirty_inv.insert(block_id);
+    }
+    rest
 }
 
 fn accepts(c: &Content, pull: &abi::BlockPull, item: u32) -> bool {

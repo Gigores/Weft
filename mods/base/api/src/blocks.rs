@@ -211,3 +211,4 @@ pub static MOSSY_GRANITE_TILES: Block = Block::named("base:mossy_granite_tiles")
 pub static GRANITE_PILLAR: Block = Block::named("base:granite_pillar");
 
 pub static BARREL: Block = Block::named("base:barrel");
+pub static CUTTING_BOARD: Block = Block::named("base:cutting_board");

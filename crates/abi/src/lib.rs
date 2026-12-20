@@ -2421,6 +2421,8 @@ crate::data! {
         pub amount: u32,
         /// Require the whole moved stack to fit instead of leaving a remainder on the item.
         pub require_all: u8,
+        /// Inventory slots to insert into; empty means every slot.
+        pub slots: alloc::vec::Vec<u32>,
     }
 }
 

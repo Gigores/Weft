@@ -2291,11 +2291,21 @@ pub struct PullItems {
     every: u32,
     amount: u32,
     require_all: bool,
+    slots: Vec<u32>,
 }
 
 impl Default for PullItems {
     fn default() -> Self {
-        Self { min: [0.0; 3], max: [1.0; 3], condition: String::new(), filter: String::new(), every: 1, amount: 0, require_all: false }
+        Self {
+            min: [0.0; 3],
+            max: [1.0; 3],
+            condition: String::new(),
+            filter: String::new(),
+            every: 1,
+            amount: 0,
+            require_all: false,
+            slots: Vec::new(),
+        }
     }
 }
 
@@ -2365,6 +2375,22 @@ impl PullItems {
         self.require_all = true;
         self
     }
+    /// Limit insertion to these inventory slots, in this order. Accepts ranges and iterators:
+    /// `.slots(0..=1)`, `.slots(0..3)`, `.slots([0, 2])`, `.slots(vec![0, 2])`.
+    pub fn slots<I>(mut self, slots: I) -> Self
+    where
+        I: IntoIterator<Item = u32>,
+    {
+        self.slots = slots.into_iter().collect();
+        self
+    }
+    /// Limit insertion to one inventory slot (added to the current slot list).
+    pub fn slot(mut self, slot: u32) -> Self {
+        if !self.slots.contains(&slot) {
+            self.slots.push(slot);
+        }
+        self
+    }
     /// Move items into the block's inventory (the default destination).
     pub fn into_inventory(self) -> Self {
         self
@@ -2378,6 +2404,7 @@ impl PullItems {
             every: self.every,
             amount: self.amount,
             require_all: self.require_all as u8,
+            slots: self.slots.clone(),
         }
     }
 }
