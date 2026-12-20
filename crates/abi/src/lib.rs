@@ -1303,6 +1303,7 @@ pub mod comp {
         pub const DISPLAY_SET_VISIBLE: u32 = 1;
         pub const DISPLAY_SET_STACK: u32 = 2;
         pub const DISPLAY_SET_FILL: u32 = 4;
+        pub const PULL_ITEMS: &str = "block.pull_items";
         /// Mass per full block relative to a block of water (`f32`).
         pub const DENSITY: &str = "density";
         /// Fraction of a sound's amplitude lost at a reflection (`f32`, 0..1).
@@ -2400,6 +2401,26 @@ crate::data! {
         pub visible: u8,
         pub stacked: u8,
         pub fill: DisplayFill,
+    }
+}
+
+crate::data! {
+    /// An item-pulling rule on a block: where it looks, when it runs, what it accepts and how
+    /// much it moves per pulse.
+    pub struct BlockPull {
+        /// Local cuboid in block units (0..1), turned with the state's orientation.
+        pub min: [f32; 3],
+        pub max: [f32; 3],
+        /// Condition at the block's position/state; empty always runs.
+        pub condition: alloc::string::String,
+        /// Item name or `#tag`; empty accepts any item.
+        pub filter: alloc::string::String,
+        /// Ticks between pulses.
+        pub every: u32,
+        /// Most items moved per pulse; 0 moves the whole stack.
+        pub amount: u32,
+        /// Require the whole moved stack to fit instead of leaving a remainder on the item.
+        pub require_all: u8,
     }
 }
 

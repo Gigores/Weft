@@ -2281,6 +2281,108 @@ impl FillStack {
     }
 }
 
+/// A block's item-pulling rule: dropped items in a local area are moved into its inventory.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PullItems {
+    min: [f32; 3],
+    max: [f32; 3],
+    condition: String,
+    filter: String,
+    every: u32,
+    amount: u32,
+    require_all: bool,
+}
+
+impl Default for PullItems {
+    fn default() -> Self {
+        Self { min: [0.0; 3], max: [1.0; 3], condition: String::new(), filter: String::new(), every: 1, amount: 0, require_all: false }
+    }
+}
+
+impl PullItems {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Local cuboid in block units (`0..1`), turned with the state's orientation.
+    pub fn area(mut self, min: [f32; 3], max: [f32; 3]) -> Self {
+        self.min = min;
+        self.max = max;
+        self
+    }
+    /// The block's own cell: the default area.
+    pub fn cell(mut self) -> Self {
+        self.min = [0.0; 3];
+        self.max = [1.0; 3];
+        self
+    }
+    /// Run only when this condition holds at the block's position and state.
+    pub fn when(mut self, condition: crate::Cond) -> Self {
+        self.condition = condition.text().to_string();
+        self
+    }
+    /// Accept items with `name` (qualified by this mod if needed) or `#tag`.
+    pub fn filter(mut self, name: &str) -> Self {
+        self.filter = if name.starts_with('#') { name.to_string() } else { crate::full_name(name) };
+        self
+    }
+    /// Accept only this item.
+    pub fn item(mut self, item: &crate::Item) -> Self {
+        self.filter = item.name().to_string();
+        self
+    }
+    /// Accept only items carrying this tag (`"ingredients"` or `"#ingredients"`).
+    pub fn tag(mut self, tag: &str) -> Self {
+        self.filter = if tag.starts_with('#') { tag.to_string() } else { format!("#{tag}") };
+        self
+    }
+    /// Accept every item.
+    pub fn any(mut self) -> Self {
+        self.filter.clear();
+        self
+    }
+    /// Run once every `ticks` ticks.
+    pub fn every(mut self, ticks: u32) -> Self {
+        self.every = ticks.max(1);
+        self
+    }
+    /// Move at most `amount` items per pulse; 0 moves whole stacks.
+    pub fn amount(mut self, amount: u32) -> Self {
+        self.amount = amount;
+        self
+    }
+    /// Move whole stacks per pulse (the default).
+    pub fn whole_stack(mut self) -> Self {
+        self.amount = 0;
+        self
+    }
+    /// Move as much as fits, leaving the remainder on the dropped item (the default).
+    pub fn partial(mut self) -> Self {
+        self.require_all = false;
+        self
+    }
+    /// Only pull when the entire chosen stack fits in the inventory.
+    pub fn require_all(mut self) -> Self {
+        self.require_all = true;
+        self
+    }
+    /// Move items into the block's inventory (the default destination).
+    pub fn into_inventory(self) -> Self {
+        self
+    }
+    fn to_abi(&self) -> abi::BlockPull {
+        abi::BlockPull {
+            min: self.min,
+            max: self.max,
+            condition: self.condition.clone(),
+            filter: self.filter.clone(),
+            every: self.every,
+            amount: self.amount,
+            require_all: self.require_all as u8,
+        }
+    }
+}
+
+const BLOCK_PULL_ITEMS: Component<Vec<abi::BlockPull>> = Component::named(abi::comp::block::PULL_ITEMS);
 const DISPLAY_BINDINGS: Component<Vec<abi::BlockDisplay>> = Component::named(abi::comp::block::INSTANCE_DISPLAYS);
 const DISPLAY_ANCHORS: Component<Vec<abi::DisplayAnchorEntry>> = Component::named(abi::comp::block::DISPLAY_ANCHORS);
 const DISPLAY_STATE: Component<Vec<abi::DisplayOverride>> = Component::named(abi::comp::block::DISPLAY_STATE);
@@ -2309,6 +2411,12 @@ fn state_combinations(props: &[(String, Vec<String>)]) -> Vec<Props> {
 
 impl<'a> BlockBuilder<'a> {
     state_setters!();
+
+    /// Pull dropped items in an area into this block's inventory, using the engine's standard
+    /// item-pull system. The block must have an `.inventory(...)`.
+    pub fn pull_items(self, pull: PullItems) -> Self {
+        self.push(&BLOCK_PULL_ITEMS, pull.to_abi())
+    }
 
     /// Bind `socket` to the stack in inventory `slot`, shown with the default one-model fill.
     pub fn display_slot(self, socket: &str, slot: u32) -> Self {

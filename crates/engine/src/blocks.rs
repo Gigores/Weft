@@ -259,6 +259,7 @@ pub(crate) fn freeze(
         }
         let slots = e.or(b::INSTANCE_SLOTS, 0u32);
         let attach = e.or::<Vec<abi::Attach>>(b::INSTANCE_ATTACH, Vec::new());
+        let pulls = e.or::<Vec<abi::BlockPull>>(b::PULL_ITEMS, Vec::new());
         let mut shown = e.or::<Vec<u32>>(b::INSTANCE_SHOWN, Vec::new());
         for display in &bindings {
             if display.source == 0 && !shown.contains(&display.slot) {
@@ -274,9 +275,16 @@ pub(crate) fn freeze(
                 menu: e.has(b::ANIMATE_MENU),
             });
         let has_displays = displays.iter().any(|d| !d.is_empty());
-        if slots != 0 || !attach.is_empty() || !shown.is_empty() || has_displays || animation.is_some() || e.has(b::INSTANCE_DATA) {
+        if slots != 0
+            || !attach.is_empty()
+            || !shown.is_empty()
+            || has_displays
+            || !pulls.is_empty()
+            || animation.is_some()
+            || e.has(b::INSTANCE_DATA)
+        {
             out.instance_data
-                .insert(index, crate::registry::RawBlockData { slots, attach, shown, displays, animation });
+                .insert(index, crate::registry::RawBlockData { slots, attach, shown, displays, pulls, animation });
         }
         out.block_values.push((e.owner, state_values));
         out.opens_names
@@ -473,6 +481,7 @@ const BLOCK_ONLY: &[&str] = &[
     b::INSTANCE_SLOTS,
     b::INSTANCE_SHOWN,
     b::INSTANCE_DISPLAYS,
+    b::PULL_ITEMS,
     b::INSTANCE_MODEL,
     b::INSTANCE_CLIP,
     b::ANIMATE_MENU,

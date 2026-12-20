@@ -3,8 +3,6 @@ use weft_sdk::*;
 pub use base_api::blocks::{BARREL, WATER};
 pub use base_api::recipes::FERMENTING;
 
-static BARREL_PULL: Component<u32> = Component::named("base:barrel_pull");
-
 value! {
     struct BarrelProcess {
         progress: u32,
@@ -17,9 +15,6 @@ value! {
 static PROCESS: Component<BarrelProcess> = Component::named("base:barrell_process");
 
 pub fn register(r: &mut Registry) {
-    r.instance_component(&BARREL_PULL, 0u32, 0);
-    r.system(&BARREL_PULL, pull_barrel_items);
-
     r.instance_component(
         &PROCESS,
         BarrelProcess { progress: 0, time: 0, input: 0, input_data: 0, input_count: 0 },
@@ -48,14 +43,16 @@ pub fn register(r: &mut Registry) {
             out.set("hud.base.barrel.progress", &[Arg::Int(percent)]);
         });
     });
-
     r.block(&BARREL)
         .inventory(1)
-        .attach(&BARREL_PULL)
+        .pull_items(
+            PullItems::new()
+                .when(Cond::state("open=true") & Cond::state("facing=up"))
+                .into_inventory(),
+        )
         .attach(&PROCESS)
         .display_slot("content", 0)
         .display_anchor("content", DisplayAnchor::new([8.0, 3.0, 4.0]).rotated([90.0, 0.0, 0.0]))
-        .shares_cell_with("water")
         .display_fill(
             "content",
             FillStack {
@@ -67,6 +64,7 @@ pub fn register(r: &mut Registry) {
                     .rotation_factor([0.0, 0.0, -180.0], [0.0, 0.0, 180.0]),
             },
         )
+        .shares_cell_with("water")
         .prop("open", ["false", "true"])
         .sound_group("wood")
         .hardness(2.5)
@@ -239,33 +237,5 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
         p.input = 0;
         p.input_data = 0;
         p.input_count = 0;
-    }
-}
-fn pull_barrel_items(batch: &mut SystemBatch<u32>) {
-    let w = batch.world();
-    for (owner, _, _) in batch.iter_mut() {
-        let Some(pos) = w.block_location(owner.entity) else { continue };
-        if w.prop(pos, "open") != Some("true") || w.prop(pos, "facing") != Some("up") {
-            continue;
-        }
-        let barrel = w.inventory(owner);
-        if barrel.is_empty() {
-            continue;
-        }
-        let min = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
-        let max = [min[0] + 1.0, min[1] + 1.0, min[2] + 1.0];
-        let inside = Shape::cuboid(min, max);
-        for item in w.entities_in(&inside, EntityFilter::kind(&ITEM).touching()) {
-            let drop = w.inventory(item);
-            let stack = drop.get(0);
-            if stack.is_empty() {
-                continue;
-            }
-            let left = barrel.insert(stack);
-            if left.count == stack.count {
-                continue;
-            }
-            drop.set(0, left);
-        }
     }
 }

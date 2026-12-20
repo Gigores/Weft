@@ -2887,6 +2887,7 @@ impl Dim {
             }
         }
         self.run_systems(c);
+        self.pull_items(c);
         for &(owner, cb) in &c.game.world_ticks {
             self.call(0, owner, cb, |w| abi::WorldTickArgs { world: w });
         }
