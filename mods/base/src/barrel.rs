@@ -214,7 +214,7 @@ fn pull_barrel_items(batch: &mut SystemBatch<u32>) {
     let w = batch.world();
     for (owner, _, _) in batch.iter_mut() {
         let Some(pos) = w.block_location(owner.entity) else { continue };
-        if w.prop(pos, "open") != Some("true") {
+        if w.prop(pos, "open") != Some("true") || w.prop(pos, "facing") != Some("up") {
             continue;
         }
         let barrel = w.inventory(owner);
