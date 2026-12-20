@@ -26,7 +26,6 @@ mod target_info;
 mod vehicles;
 mod woodcutter;
 mod worldgen;
-mod barrel;
 mod cutting_board;
 
 use weft_sdk::*;
