@@ -3503,6 +3503,8 @@ pub struct GazeState {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Target {
     pub entity: u64,
+    /// For a block target, its stable block-instance ID; 0 when not a block or no instance data.
+    pub id: u64,
     pub body: u64,
     pub pos: BlockPos,
     pub state: u32,

@@ -690,7 +690,19 @@ pub unsafe extern "C" fn client_target(c: *mut abi::ClientCtx, out: *mut abi::Ta
     let target = if let Some(entity) = cl.target_entity {
         abi::Target { entity, ..Default::default() }
     } else if let Some(h) = cl.target {
-        abi::Target { pos: h.block.to_array().into(), state: h.state, body: h.frame, ..Default::default() }
+        let id = cl
+            .showing_blocks
+            .iter()
+            .find_map(|(&id, block)| {
+                let view = block.view;
+                (view.frame == h.frame
+                    && view.local.x == f64::from(h.block.x) + 0.5
+                    && view.local.y == f64::from(h.block.y) + 0.5
+                    && view.local.z == f64::from(h.block.z) + 0.5)
+                    .then_some(id)
+            })
+            .unwrap_or(0);
+        abi::Target { id, pos: h.block.to_array().into(), state: h.state, body: h.frame, ..Default::default() }
     } else {
         return 0;
     };

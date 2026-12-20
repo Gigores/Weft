@@ -8,6 +8,7 @@ static BARREL_PULL: Component<u32> = Component::named("base:barrel_pull");
 value! {
     struct BarrelProcess {
         progress: u32,
+        time: u32,
         input: u32,
         input_data: u32,
         input_count: u32,
@@ -19,8 +20,34 @@ pub fn register(r: &mut Registry) {
     r.instance_component(&BARREL_PULL, 0u32, 0);
     r.system(&BARREL_PULL, pull_barrel_items);
 
-    r.instance_component(&PROCESS, BarrelProcess { progress: 0, input: 0, input_data: 0, input_count: 0 }, component_flags::SAVE);
+    r.instance_component(
+        &PROCESS,
+        BarrelProcess { progress: 0, time: 0, input: 0, input_data: 0, input_count: 0 },
+        component_flags::SAVE | component_flags::SYNC_WATCHERS,
+    );
     r.system(&PROCESS, tick_barrels);
+    r.screen_part(&base_api::hud::TARGET_INFO, "details", 0, |ui| {
+        ui.text_bind(|c, out| {
+            let Some(target) = c.target() else {
+                out.text("");
+                return;
+            };
+            if target.id == 0 || !BARREL.is(target.state) {
+                out.text("");
+                return;
+            }
+            let Some(p) = c.component_of(target.id, &PROCESS) else {
+                out.text("");
+                return;
+            };
+            if p.input == 0 || p.time == 0 {
+                out.text("");
+                return;
+            }
+            let percent = (u64::from(p.progress.min(p.time)) * 100 / u64::from(p.time)) as i64;
+            out.set("hud.base.barrel.progress", &[Arg::Int(percent)]);
+        });
+    });
 
     r.block(&BARREL)
         .inventory(1)
@@ -178,6 +205,7 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
             .flatten();
         let Some((out, time)) = recipe else {
             p.progress = 0;
+            p.time = 0;
             p.input = 0;
             p.input_data = 0;
             p.input_count = 0;
@@ -188,6 +216,7 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
         let max = MAX_STACK.on_stack(&out).unwrap_or(64).max(1);
         if total == 0 || total > max {
             p.progress = 0;
+            p.time = 0;
             continue;
         }
 
@@ -197,6 +226,7 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
             p.input_data = stack.data;
             p.input_count = stack.count;
         }
+        p.time = time;
 
         p.progress = p.progress.saturating_add(ticks);
         if p.progress < time {
@@ -205,6 +235,7 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
 
         inv.set(0, ItemStack { count: total, ..out });
         p.progress = 0;
+        p.time = 0;
         p.input = 0;
         p.input_data = 0;
         p.input_count = 0;
