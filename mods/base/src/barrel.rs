@@ -3,9 +3,15 @@ use weft_sdk::*;
 pub use base_api::blocks::BARREL;
 // pub use base_api::recipes::WOODCUTTING;
 
+static BARREL_PULL: Component<u32> = Component::named("base:barrel_pull");
+
 pub fn register(r: &mut Registry) {
+    r.instance_component(&BARREL_PULL, 0u32, 0);
+    r.system(&BARREL_PULL, pull_barrel_items);
+
     r.block(&BARREL)
         .inventory(1)
+        .attach(&BARREL_PULL)
         .display_slot("content", 0)
         .display_anchor("content", DisplayAnchor::new([8.0, 3.0, 4.0]).rotated([90.0, 0.0, 0.0]))
         .display_fill(
@@ -17,8 +23,8 @@ pub fn register(r: &mut Registry) {
                 cap_by_max_stack: true,
                 step: StackStep::new(
                     /* translation */ [0.0, 0.03, 0.0],
-                    /* rotation */    [0.0, 0.0, 0.0],
-                    /* scale */       1.0,
+                    /* rotation */ [0.0, 0.0, 0.0],
+                    /* scale */ 1.0
                 ).rotation_factor([0.0, 0.0, -180.0], [0.0, 0.0, 180.0]),
             },
         )
@@ -106,46 +112,69 @@ pub fn register(r: &mut Registry) {
         .on_use(|u| {
             let w = u.world();
             let pos = u.pos();
-            let player = u.player();
-
-            // Sneak + right click: only toggle the lid.
             if u.sneaking() {
-                w.prop_cycle(pos, "open");
-                return true;
+                return w.prop_cycle(pos, "open");
             }
-
+            if w.prop(pos, "open") != Some("true") {
+                return false
+            }
             let barrel = w.inventory(pos);
-            if barrel.is_empty() {
-                return false;
+            let stack = barrel.get(0);
+            if stack.is_empty() {
+                return false
             }
-
-            let player_inv = w.inventory(player);
+            let player = u.player();
+            let inventory = w.inventory(player);
             let selected = w.selected_slot(player);
-            let held = player_inv.get(selected);
-
-            if !held.is_empty() {
-                // Insert one item from the held stack.
-                let one = ItemStack { count: 1, ..held };
-                if !barrel.insert(one).is_empty() {
-                    return false; // no room
-                }
-                player_inv.set(selected, held.shrink(1));
+            let held = inventory.get(selected);
+            if held.is_empty() || held.room_for(stack) >= 1 {
+                let after = if held.is_empty() { stack } else { held.merged(stack, 1) };
+                inventory.set(selected, after);
+                barrel.set(0, ItemStack::EMPTY);
+                return true
+            }
+            let before: Vec<ItemStack> = (0..inventory.len())
+                .map(|slot| inventory.get(slot))
+                .collect();
+            let left = inventory.insert(stack);
+            if left.is_empty() {
+                barrel.set(0, ItemStack::EMPTY);
                 true
             } else {
-                // Empty hand: take one item from the first non-empty barrel slot.
-                for slot in 0..barrel.len() {
-                    let stack = barrel.get(slot);
-                    if stack.is_empty() {
-                        continue;
-                    }
-
-                    let one = ItemStack { count: 1, ..stack };
-                    player_inv.set(selected, one);
-                    barrel.set(slot, stack.shrink(1));
-                    return true;
+                for (slot, stack) in before.into_iter().enumerate() {
+                    inventory.set(slot as u32, stack);
                 }
                 false
             }
         })
         .tab(&crate::tabs::FUNCTIONAL);
+}
+
+fn pull_barrel_items(batch: &mut SystemBatch<u32>) {
+    let w = batch.world();
+    for (owner, _, _) in batch.iter_mut() {
+        let Some(pos) = w.block_location(owner.entity) else { continue };
+        if w.prop(pos, "open") != Some("true") {
+            continue
+        }
+        let barrel = w.inventory(owner);
+        if barrel.is_empty() {
+            continue
+        }
+        let min = [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)];
+        let max = [min[0] + 1.0, min[1] + 1.0, min[2] + 1.0];
+        let inside = Shape::cuboid(min, max);
+        for item in w.entities_in(&inside, EntityFilter::kind(&ITEM).touching()) {
+            let drop = w.inventory(item);
+            let stack = drop.get(0);
+            if stack.is_empty() {
+                continue
+            }
+            let left = barrel.insert(stack);
+            if left.count == stack.count {
+                continue
+            }
+            drop.set(0, left);
+        }
+    }
 }
