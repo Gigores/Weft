@@ -1,6 +1,6 @@
 use weft_sdk::*;
 
-pub use base_api::blocks::BARREL;
+pub use base_api::blocks::{BARREL, WATER};
 pub use base_api::recipes::FERMENTING;
 
 static BARREL_PULL: Component<u32> = Component::named("base:barrel_pull");
@@ -55,6 +55,7 @@ pub fn register(r: &mut Registry) {
         .attach(&PROCESS)
         .display_slot("content", 0)
         .display_anchor("content", DisplayAnchor::new([8.0, 3.0, 4.0]).rotated([90.0, 0.0, 0.0]))
+        .shares_cell_with("water")
         .display_fill(
             "content",
             FillStack {
@@ -199,8 +200,8 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
         let inv = w.inventory(owner);
         let stack = inv.get(0);
         let open = w.prop(pos, "open") == Some("true");
-
-        let recipe = (!open && !stack.is_empty())
+        let has_water = w.parts(pos).iter().any(|&state| WATER.is(state));
+        let recipe = (!open && has_water && !stack.is_empty())
             .then(|| recipe_process(&FERMENTING, stack.item))
             .flatten();
         let Some((out, time)) = recipe else {
