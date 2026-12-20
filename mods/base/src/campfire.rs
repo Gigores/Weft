@@ -167,6 +167,11 @@ fn tick_furnaces(b: &mut SystemBatch<CampfireCooking>) {
             if let Some(ticks) = FUEL.on_stack_item(&fuel) {
                 s.burn += ticks * fuel.count;
                 fuel_slot.set(0, ItemStack { item: 0, count: 0, data: 0 });
+
+                if !s.ash {
+                    s.ash = true;
+                    w.prop_set(pos, "ash", "true");
+                }
             }
         }
         if s.burn > 0 && fits {
