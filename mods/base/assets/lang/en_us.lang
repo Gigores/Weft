@@ -810,3 +810,6 @@ recipe.base.fermenting = Fermenting
 block.base.barrel = Barrel
 recipe.base.cutting = Cutting
 block.base.cutting_board = Cutting Board
+recipe.base.campfire_recipe = Campfire Cooking
+block.base.campfire = Campfire
+menu.base.campfire = Campfire

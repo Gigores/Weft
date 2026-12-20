@@ -6,3 +6,4 @@ pub static SMELTING: RecipeKind = RecipeKind::named("base:smelting");
 pub static WOODCUTTING: RecipeKind = RecipeKind::named("base:woodcutting");
 pub static FERMENTING: RecipeKind = RecipeKind::named("base:fermenting");
 pub static CUTTING: RecipeKind = RecipeKind::named("base:cutting");
+pub static CAMPFIRE: RecipeKind = RecipeKind::named("base:campfire");

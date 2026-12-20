@@ -3,10 +3,12 @@
 
 mod advancements;
 mod assembly;
+mod barrel;
 mod beds;
 mod block_entities;
 mod blocks;
 mod camera;
+mod campfire;
 mod commands;
 mod doors;
 mod effects;
@@ -79,6 +81,7 @@ fn init(r: &mut Registry) {
     target_info::register(r);
     barrel::register(r);
     cutting_board::register(r);
+    campfire::register(r);
     // Its terrain is described in `worldgen`.
     r.dimension(&OVERWORLD)
         .player_spawn()
