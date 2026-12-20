@@ -762,18 +762,6 @@ storage.base.take_all = Take all
 storage.base.store_all = Store main inventory
 storage.base.sort_inventory = Sort main inventory
 
-item.base.tomato = Tomato
-item.base.carrot = Carrot
-item.base.cucumber = Cucumber
-item.base.potato = Potato
-item.base.cabbage = Cabbage
-item.base.pepper = Bell Pepper
-item.base.tomato_cut = Chopped tomato
-item.base.carrot_cut = Sliced carrot
-item.base.cucumber_cut = Sliced cucumber
-item.base.potato_cut = Diced potato
-item.base.cabbage_cut = Cabbage leaf
-item.base.pepper_cut = Sliced pepper
 item.base.dough = Dough
 item.base.flour = Flour
 item.base.water_bottle = Bottle of Water
@@ -788,6 +776,22 @@ item.base.copper_watering_can = Copper Watering Can
 item.base.creative_watering_can = Creative Watering Can
 item.base.bowl = Bowl
 
+item.base.tomato = Tomato
+item.base.carrot = Carrot
+item.base.cucumber = Cucumber
+item.base.potato = Potato
+item.base.cabbage = Cabbage
+item.base.pepper = Bell Pepper
+item.base.pickle = Pickle
+
+item.base.tomato_cut = Chopped tomato
+item.base.carrot_cut = Sliced carrot
+item.base.cucumber_cut = Sliced cucumber
+item.base.potato_cut = Diced potato
+item.base.cabbage_cut = Cabbage leaf
+item.base.pepper_cut = Sliced pepper
+item.base.pickle_cut = Sliced pickle
+
 item.base.copper_sickle = Copper Sickle
 item.base.iron_sickle = Iron Sickle
 item.base.gold_sickle = Gold Sickle
@@ -800,3 +804,5 @@ item.base.gold_knife = Gold Knife
 item.base.diamond_knife = Diamond Knife
 
 item.base.vegetable_salad = Vegetable Salad
+
+recipe.base.fermenting = Fermenting

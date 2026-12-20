@@ -159,7 +159,10 @@ pub fn register(r: &mut Registry) {
             }
         })
         .tab(&crate::tabs::FUNCTIONAL);
-    r.recipe_kind(&FERMENTING).inputs(1, 1).outputs(1, 1);
+    r.recipe_kind(&FERMENTING)
+        .inputs(1, 1)
+        .outputs(1, 1)
+        .station(&BARREL);
 }
 
 fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {

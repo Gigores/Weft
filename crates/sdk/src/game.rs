@@ -2113,6 +2113,11 @@ impl RecipeKindBuilder<'_> {
         });
         self.set(&crate::comps::recipe_kind::LAYOUT, cb)
     }
+    /// A block shown as a station of this recipe kind in the recipe viewer. Explicit stations
+    /// come before stations inferred from menus, and the first station is the kind's icon.
+    pub fn station(self, block: &crate::Block) -> Self {
+        self.push(&crate::comps::recipe_kind::STATIONS, block.name().to_string())
+    }
 }
 
 /// An equipment slot being registered (`Registry::equipment_slot`).

@@ -4168,6 +4168,43 @@ fn link_menus(
             )),
         }
     }
+
+    let explicit: Vec<(String, Vec<String>)> = game
+        .recipe_kind_defs
+        .iter()
+        .filter(|(_, def)| !def.stations.is_empty())
+        .map(|(kind, def)| (kind.clone(), def.stations.clone()))
+        .collect();
+    for (kind, names) in explicit {
+        let mut stations = Vec::new();
+        for name in names {
+            let Some(block) = block_defs.iter().find(|b| b.name == name) else {
+                errors.push(format!("recipe kind {kind}: station block {name} is unknown"));
+                continue;
+            };
+            let Some(item) = item_defs
+                .iter()
+                .position(|i| i.block == Some(block.first_state))
+            else {
+                errors.push(format!("recipe kind {kind}: station block {name} has no item"));
+                continue;
+            };
+            if !stations.contains(&(item as u32)) {
+                stations.push(item as u32);
+            }
+        }
+        if stations.is_empty() {
+            continue;
+        }
+        let existing = game.recipe_stations.entry(kind).or_default();
+        let old = std::mem::take(existing);
+        for item in old {
+            if !stations.contains(&item) {
+                stations.push(item);
+            }
+        }
+        *existing = stations;
+    }
 }
 
 fn check_loot_smelting(loot: &FxHashMap<String, crate::loot::Table>, game: &crate::registry::Game, errors: &mut Vec<String>) {

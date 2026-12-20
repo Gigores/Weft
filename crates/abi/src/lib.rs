@@ -867,6 +867,7 @@ pub mod comp {
         pub const INFO: &str = "recipe_kind.info";
         pub const INFO_VALUES: &str = "recipe_kind.info_values";
         pub const LAYOUT: &str = "recipe_kind.layout";
+        pub const STATIONS: &str = "recipe_kind.stations";
     }
 
     /// An attribute's `DEFAULT` (`f64`, 0) and `RANGE` (`[f64;2]`, unbounded) its value stays in.

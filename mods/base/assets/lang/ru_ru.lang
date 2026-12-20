@@ -722,16 +722,10 @@ storage.base.take_all = Забрать всё
 storage.base.store_all = Переложить основной инвентарь
 storage.base.sort_inventory = Сортировать основной инвентарь
 
-item.base.tomato = Помидор
-item.base.carrot = Морковь
-item.base.cucumber = Огурец
-item.base.potato = Картофель
-item.base.cabbage = Капуста
-item.base.pepper = Болгарский перец
 item.base.dough = Тесто
 item.base.flour = Мука
 item.base.water_bottle = Бутылка воды
-item.base.tomato_seeds = Семена помидора
+item.base.tomato_seeds = Семена томата
 item.base.carrot_seeds = Семена моркови
 item.base.cucumber_seeds = Семена огурца
 item.base.cabbage_seeds = Семена капусты
@@ -741,6 +735,22 @@ item.base.watering_can = Железная лейка
 item.base.copper_watering_can = Медная лейка
 item.base.creative_watering_can = Творческая лейка
 item.base.bowl = Миска
+
+item.base.tomato = Томат
+item.base.carrot = Морковь
+item.base.cucumber = Огурец
+item.base.potato = Картофель
+item.base.cabbage = Капуста
+item.base.pepper = Болгарский перец
+item.base.pickle = Солёный огурец
+
+item.base.tomato_cut = Нарезанный томат
+item.base.carrot_cut = Нарезанная морковка
+item.base.cucumber_cut = Нарезанный огурец
+item.base.potato_cut = Нарезанный картофель
+item.base.cabbage_cut = Лист капусты
+item.base.pepper_cut = Нарезанный болгарский перец
+item.base.pickle_cut = Нарезанный солёный огурец
 
 item.base.copper_sickle = Медный серп
 item.base.iron_sickle = Железный серп
@@ -754,3 +764,5 @@ item.base.gold_knife = Золотой нож
 item.base.diamond_knife = Алмазный нож
 
 item.base.vegetable_salad = Овощной салат
+
+recipe.base.fermenting = Ферментация

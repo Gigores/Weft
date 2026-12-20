@@ -211,6 +211,7 @@ pub mod recipe_kind {
     pub static INFO: Component<Text, RecipeKind> = Component::named(r::INFO);
     pub static INFO_VALUES: Component<Vec<String>, RecipeKind> = Component::named(r::INFO_VALUES);
     pub static LAYOUT: Component<crate::abi::Callback, RecipeKind> = Component::named(r::LAYOUT);
+    pub static STATIONS: Component<Vec<String>, RecipeKind> = Component::named(r::STATIONS);
 }
 
 /// What an attribute is made of.

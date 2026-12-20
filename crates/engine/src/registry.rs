@@ -450,6 +450,8 @@ pub struct RecipeKindDef {
     pub info: Option<String>,
     pub info_values: Vec<String>,
     pub display: Option<Callback>,
+    /// Blocks explicitly attached with `RecipeKindBuilder::station`.
+    pub stations: Vec<String>,
 }
 
 #[derive(Default)]
@@ -2545,6 +2547,7 @@ pub fn freeze(
                 .map(str::to_string),
             info_values: e.or(r::INFO_VALUES, Vec::new()),
             display: layout.map(|l| l.1),
+            stations: e.or(r::STATIONS, Vec::new()),
         };
         (e.name.clone(), def)
     });
