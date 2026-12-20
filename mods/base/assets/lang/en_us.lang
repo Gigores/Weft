@@ -806,3 +806,4 @@ item.base.diamond_knife = Diamond Knife
 item.base.vegetable_salad = Vegetable Salad
 
 recipe.base.fermenting = Fermenting
+block.base.barrel = Barrel

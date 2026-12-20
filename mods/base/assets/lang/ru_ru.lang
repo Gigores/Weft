@@ -766,3 +766,4 @@ item.base.diamond_knife = Алмазный нож
 item.base.vegetable_salad = Овощной салат
 
 recipe.base.fermenting = Ферментация
+block.base.barrel = Бочка
