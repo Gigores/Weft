@@ -35,6 +35,7 @@ pub static BIRCH_LEAVES: Block = Block::named("base:birch_leaves");
 pub static SPRUCE_LEAVES: Block = Block::named("base:spruce_leaves");
 pub static WATER: Block = Block::named("base:water");
 pub static LAVA: Block = Block::named("base:lava");
+pub static MILK: Block = Block::named("base:milk");
 pub static TALL_GRASS: Block = Block::named("base:tall_grass");
 pub static SHORT_GRASS: Block = Block::named("base:short_grass");
 pub static DANDELION: Block = Block::named("base:dandelion");

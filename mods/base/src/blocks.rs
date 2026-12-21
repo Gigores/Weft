@@ -1135,6 +1135,19 @@ pub fn register(r: &mut Registry) {
         .source_turns_into("obsidian")
         .flowing_turns_into("cobbled_limestone")
         .below_turns_into("limestone");
+    r.liquid(&MILK)
+        .block(|b| {
+            b.tag("water")
+                .drag(0.4)
+        })
+        .fog(0xE3E0D7, -8.0, 96.0)
+        .persistent_overlay("", 0.1)
+        .environment(
+            Environment::new("milk_acoustics")
+                .priority(-700)
+                .acoustics(900.0, 0.0, 1.0),
+        )
+        .bucket(Item::generated("milk_bucket".into()), &crate::items::BUCKET, &crate::tabs::TOOLS);
 
     for (block, texture) in [(&TALL_GRASS, "tallgrass"), (&SHORT_GRASS, "short_grass"), (&BLUEGRASS, "bluegrass")] {
         let b = r
