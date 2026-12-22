@@ -22,15 +22,15 @@ pub fn register(r: &mut Registry) {
     );
     r.system(&PROCESS, tick_barrels);
     r.screen_part(&base_api::hud::TARGET_INFO, "details", 0, |ui| {
+        let Some(target) = ui.view().target() else { return };
+        if target.id == 0 || !BARREL.is(target.state) {
+            return;
+        }
         ui.text_bind(|c, out| {
             let Some(target) = c.target() else {
                 out.text("");
                 return;
             };
-            if target.id == 0 || !BARREL.is(target.state) {
-                out.text("");
-                return;
-            }
             let Some(p) = c.component_of(target.id, &PROCESS) else {
                 out.text("");
                 return;
