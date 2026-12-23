@@ -1,9 +1,7 @@
 {
 	"format_version": "26.3",
-	"credit": "Made with Blockbench",
 	"textures": {
-		"0": "slow_start:block/ash",
-		"particle": "block/texture"
+		"0": "base:block/ash"
 	},
 	"elements": [
 		{

@@ -1,10 +1,8 @@
 {
 	"format_version": "26.3",
-	"credit": "Made with Blockbench",
 	"textures": {
-		"0": "slow_start:block/ash",
-		"1": "slow_start:block/campfire_fire",
-		"particle": "block/texture"
+		"0": "base:block/ash",
+		"1": "base:block/campfire_fire"
 	},
 	"elements": [
 		{
