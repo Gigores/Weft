@@ -3,9 +3,9 @@
 use weft_sdk::ai;
 use weft_sdk::*;
 
-use crate::blocks::{DIRT, GRASS};
+use crate::blocks::{DIRT, GRASS, MILK_BUCKET};
 use base_api::entities::*;
-use base_api::items::{ARROW as ARROW_ITEM, BOW, EGG};
+use base_api::items::{ARROW as ARROW_ITEM, BOW, BUCKET, EGG};
 
 value! {
     struct Breeding { fed_until: u64, ready_at: u64 }
@@ -390,6 +390,7 @@ pub fn register(r: &mut Registry) {
         .attach(&COW_LOOK)
         .attach(&COW_MILK_COUNT)
         .on_interact(|e| feed(e, &COW, &GRAIN))
+        .on_interact(|e| milk(e))
         .hitboxes(Hitboxes::quadruped())
         .tag("livestock")
         .sound("ambient")
@@ -670,6 +671,35 @@ fn feed(e: &mut EntityEvent, kind: &'static EntityKind, food: &Tag) -> bool {
     if !w.creative(player) {
         inv.set(slot, consume_one(held));
     }
+    true
+}
+
+fn milk(e: &mut EntityEvent) -> bool {
+    let (w, id, player) = (e.world(), e.entity(), e.other());
+    let slot = w.selected_slot(player);
+    let inv = w.inventory(player);
+    let mut held = inv.get(slot);
+    if held.is_empty() || held.item != BUCKET.id() {
+        return false;
+    }
+    if let Some(milk) = w.component(id, &COW_MILK_COUNT) {
+        if milk > 0 {
+            w.set_component(id, &COW_MILK_COUNT, milk - 1);
+            if held.count == 1 {
+                inv.set(slot, ItemStack { item: MILK_BUCKET.id(), count: 1, data: 0});
+            } else {
+                held.count -= 1;
+                inv.set(slot, held);
+                let remainder = inv.insert(ItemStack { item: MILK_BUCKET.id(), count: 1, data: 0 });
+                if remainder.count != 0 {
+                    w.spawn_item(w.entity(player).unwrap().pos, remainder);
+                }
+            }
+        } else {
+            return false;
+        }
+    }
+
     true
 }
 

@@ -21,6 +21,8 @@ static SEAT_ENTITY: EntityKind = EntityKind::named("seat");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 static CROP_SOIL_WATERED: Condition = Condition::named("base:crop_soil_watered");
 
+pub(super) static MILK_BUCKET: Item = Item::named("base:milk_bucket");
+
 #[derive(PartialEq)]
 enum LogType {
     Regular,
@@ -1147,7 +1149,7 @@ pub fn register(r: &mut Registry) {
                 .priority(-700)
                 .acoustics(900.0, 0.0, 1.0),
         )
-        .bucket(Item::generated("milk_bucket".into()), &crate::items::BUCKET, &crate::tabs::TOOLS);
+        .bucket(&MILK_BUCKET, &crate::items::BUCKET, &crate::tabs::TOOLS);
 
     for (block, texture) in [(&TALL_GRASS, "tallgrass"), (&SHORT_GRASS, "short_grass"), (&BLUEGRASS, "bluegrass")] {
         let b = r
