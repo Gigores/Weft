@@ -11,14 +11,14 @@ value! {
     struct Breeding { fed_until: u64, ready_at: u64 }
 }
 value! {
-    struct Sex { male: bool }
+    pub struct Sex { pub male: bool }
 }
 
 static BREEDING: Component<Breeding> = Component::named("base:breeding");
 static GRAIN: Tag = Tag::named("livestock_feed/grain");
 static VEGETABLES: Tag = Tag::named("vegetable");
 static SEEDS: Tag = Tag::named("livestock_feed/seeds");
-static SEX: Component<Sex> = Component::named("male");
+pub(super) static SEX: Component<Sex> = Component::named("male");
 /// Server-only marker: 0 until a loaded cow has had its sexed look applied.
 static COW_LOOK: Component<u32> = Component::named("base:cow_look");
 /// Server-only marker: 0 until a loaded sheep has had its sexed look applied.
@@ -27,6 +27,7 @@ static SHEEP_LOOK: Component<u32> = Component::named("base:sheep_look");
 static PIG_LOOK: Component<u32> = Component::named("base:pig_look");
 /// Server-only marker: 0 until a loaded chicken has had its sexed look applied.
 static CHICKEN_LOOK: Component<u32> = Component::named("base:chicken_look");
+pub(super) static COW_MILK_COUNT: Component<u32> = Component::named("base:cow_milk_count");
 
 /// Ticks of whatever a mob counts: a skeleton's reload, a chicken's next egg.
 static FUSE: Component<u32> = Component::named("fuse");
@@ -39,6 +40,7 @@ const GRAZE_DELAY_TICKS: u32 = 20 * 240;
 
 static PREGNANCY: Event<u64> = Event::named("pregnancy");
 static GROWUP: Event<u64> = Event::named("growup");
+static COW_MILK_INCREASE: Event<u64> = Event::named("base:cow_milk_increase");
 static COW_MALE: EntityKind = EntityKind::named("base:cow_male");
 static COW_FEMALE: EntityKind = EntityKind::named("base:cow_female");
 static SHEEP_MALE: EntityKind = EntityKind::named("base:sheep_male");
@@ -225,8 +227,23 @@ pub fn register(r: &mut Registry) {
         }
     });
 
+    r.on_event(&COW_MILK_INCREASE, |events| {
+        let w = events.world();
+
+        for &id in events.iter() {
+            let Some(current_count) = w.component(id, &COW_MILK_COUNT) else {
+                continue;
+            };
+            if current_count <= 4 {
+                w.set_component(id, &COW_MILK_COUNT, current_count + 1);
+            }
+            w.timer(id, 24000 / 2, &COW_MILK_INCREASE, id);
+        }
+    });
+    r.entity_component(&COW_MILK_COUNT, 0, component_flags::SAVE | component_flags::SYNC_WATCHERS);
+
     // Sexes for animals
-    r.entity_component(&SEX, Sex { male: false }, component_flags::SAVE);
+    r.entity_component(&SEX, Sex { male: false }, component_flags::SAVE | component_flags::SYNC_WATCHERS);
     r.entity_component(&COW_LOOK, 0u32, 0);
     r.system(&COW_LOOK, |batch| {
         let w = batch.world();
@@ -288,20 +305,25 @@ pub fn register(r: &mut Registry) {
                 continue;
             }
 
-            let random = w.random_below(2) != 0;
-            w.set_component(spawned.entity, &SEX, Sex { male: random });
+            let is_male = w.random_below(2) != 0;
+            w.set_component(spawned.entity, &SEX, Sex { male: is_male });
 
             if spawned.kind == COW.id() {
-                set_cow_look(&w, spawned.entity, random);
+                set_cow_look(&w, spawned.entity, is_male);
                 w.set_component(spawned.entity, &COW_LOOK, 1u32);
+
+                if is_male == false {
+                    w.timer(spawned.entity, 24000 / 2, &COW_MILK_INCREASE, spawned.entity);
+                    w.set_component(spawned.entity, &COW_MILK_COUNT, w.random_below(4));
+                }
             } else if spawned.kind == SHEEP.id() {
-                set_sheep_look(&w, spawned.entity, random);
+                set_sheep_look(&w, spawned.entity, is_male);
                 w.set_component(spawned.entity, &SHEEP_LOOK, 1u32);
             } else if spawned.kind == PIG.id() {
-                set_pig_look(&w, spawned.entity, random);
+                set_pig_look(&w, spawned.entity, is_male);
                 w.set_component(spawned.entity, &PIG_LOOK, 1u32);
             } else if spawned.kind == CHICKEN.id() {
-                set_chicken_look(&w, spawned.entity, random);
+                set_chicken_look(&w, spawned.entity, is_male);
                 w.set_component(spawned.entity, &CHICKEN_LOOK, 1u32);
             }
         }
@@ -366,6 +388,7 @@ pub fn register(r: &mut Registry) {
         .attach(&BREEDING)
         .attach(&SEX)
         .attach(&COW_LOOK)
+        .attach(&COW_MILK_COUNT)
         .on_interact(|e| feed(e, &COW, &GRAIN))
         .hitboxes(Hitboxes::quadruped())
         .tag("livestock")

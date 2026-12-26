@@ -3,6 +3,7 @@ hud.element.base.target_info = Target information
 hud.base.target.name = {0}
 hud.base.target.tool = Tool: {0} (level {1})
 hud.base.target.health = Health: {0} / {1}
+hud.base.target.milk_count = Milk: {0}
 hud.base.barrel.progress = Fermenting: {0}%
 tool.pickaxe = Pickaxe
 tool.axe = Axe

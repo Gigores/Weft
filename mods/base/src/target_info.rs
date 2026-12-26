@@ -1,6 +1,9 @@
 use std::hash::{Hash, Hasher};
 
+use base_api::entities::COW;
 use weft_sdk::*;
+
+use crate::mobs::{COW_MILK_COUNT, SEX};
 
 static HARVEST_LEVEL: Component<u32> = Component::named(abi::comp::HARVEST_LEVEL);
 
@@ -34,9 +37,25 @@ pub fn register(r: &mut Registry) {
                     }
                 }
             } else {
+                let entity = target.entity;
+
                 ui.text_bind(move |c, out| {
-                    if let Some(e) = c.client().entity(target.entity) {
+                    if let Some(e) = c.client().entity(entity) {
                         out.set("hud.base.target.health", &[Arg::Float(e.health as f64, 0), Arg::Float(e.max_health as f64, 0)]);
+                    }
+                });
+
+                ui.text_bind(move |c, out| {
+                    out.text("");
+
+                    if c.client()
+                        .entity(entity)
+                        .is_some_and(|e| e.kind == COW.id())
+                        && c.component_of(entity, &SEX).is_some_and(|s| !s.male)
+                    {
+                        if let Some(count) = c.component_of(entity, &COW_MILK_COUNT) {
+                            out.set("hud.base.target.milk_count", &[Arg::Int(count as i64)]);
+                        }
                     }
                 });
             }

@@ -3,6 +3,7 @@ hud.element.base.target_info = Информация о цели
 hud.base.target.name = {0}
 hud.base.target.tool = Инструмент: {0} (уровень {1})
 hud.base.target.health = Здоровье: {0} / {1}
+hud.base.target.milk_count = Молоко: {0}
 hud.base.barrel.progress = Ферментация: {0}%
 tool.pickaxe = Кирка
 tool.axe = Топор
