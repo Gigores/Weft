@@ -3,6 +3,8 @@ hud.element.base.target_info = Target information
 hud.base.target.name = {0}
 hud.base.target.tool = Tool: {0} (level {1})
 hud.base.target.health = Health: {0} / {1}
+hud.base.target.milk_count = Milk: {0}
+hud.base.barrel.progress = Fermenting: {0}%
 tool.pickaxe = Pickaxe
 tool.axe = Axe
 tool.shovel = Shovel
@@ -71,6 +73,7 @@ block.base.oak_leaves = Oak Leaves
 block.base.birch_leaves = Birch Leaves
 block.base.spruce_leaves = Spruce Leaves
 block.base.water = Water
+block.base.milk = Milk
 block.base.lava = Lava
 block.base.tall_grass = Grass
 block.base.dandelion = Dandelion
@@ -212,6 +215,7 @@ item.base.wheat_seeds = Seeds
 item.base.wheat = Wheat
 item.base.bucket = Bucket
 item.base.water_bucket = Water Bucket
+item.base.milk_bucket = Milk Bucket
 item.base.lava_bucket = Lava Bucket
 item.base.apple = Apple
 item.base.bread = Bread
@@ -762,12 +766,6 @@ storage.base.take_all = Take all
 storage.base.store_all = Store main inventory
 storage.base.sort_inventory = Sort main inventory
 
-item.base.tomato = Tomato
-item.base.carrot = Carrot
-item.base.cucumber = Cucumber
-item.base.potato = Potato
-item.base.cabbage = Cabbage
-item.base.pepper = Bell Pepper
 item.base.dough = Dough
 item.base.flour = Flour
 item.base.water_bottle = Bottle of Water
@@ -782,9 +780,39 @@ item.base.copper_watering_can = Copper Watering Can
 item.base.creative_watering_can = Creative Watering Can
 item.base.bowl = Bowl
 
+item.base.tomato = Tomato
+item.base.carrot = Carrot
+item.base.cucumber = Cucumber
+item.base.potato = Potato
+item.base.cabbage = Cabbage
+item.base.pepper = Bell Pepper
+item.base.pickle = Pickle
+
+item.base.tomato_cut = Chopped tomato
+item.base.carrot_cut = Sliced carrot
+item.base.cucumber_cut = Sliced cucumber
+item.base.potato_cut = Diced potato
+item.base.cabbage_cut = Cabbage leaf
+item.base.pepper_cut = Sliced pepper
+item.base.pickle_cut = Sliced pickle
+
 item.base.copper_sickle = Copper Sickle
 item.base.iron_sickle = Iron Sickle
 item.base.gold_sickle = Gold Sickle
 item.base.diamond_sickle = Diamond Sickle
 
+item.base.stone_knife = Stone Knife
+item.base.copper_knife = Copper Knife
+item.base.iron_knife = Iron Knife
+item.base.gold_knife = Gold Knife
+item.base.diamond_knife = Diamond Knife
+
 item.base.vegetable_salad = Vegetable Salad
+
+recipe.base.fermenting = Fermenting
+block.base.barrel = Barrel
+recipe.base.cutting = Cutting
+block.base.cutting_board = Cutting Board
+recipe.base.campfire_recipe = Campfire Cooking
+block.base.campfire = Campfire
+menu.base.campfire = Campfire

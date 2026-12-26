@@ -3,10 +3,12 @@
 
 mod advancements;
 mod assembly;
+mod barrel;
 mod beds;
 mod block_entities;
 mod blocks;
 mod camera;
+mod campfire;
 mod commands;
 mod doors;
 mod effects;
@@ -24,6 +26,7 @@ mod target_info;
 mod vehicles;
 mod woodcutter;
 mod worldgen;
+mod cutting_board;
 
 use weft_sdk::*;
 
@@ -75,6 +78,9 @@ fn init(r: &mut Registry) {
     storage::register(r);
     signs::register(r);
     target_info::register(r);
+    barrel::register(r);
+    cutting_board::register(r);
+    campfire::register(r);
     // Its terrain is described in `worldgen`.
     r.dimension(&OVERWORLD)
         .player_spawn()

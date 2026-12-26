@@ -684,7 +684,14 @@ impl EntityRenderer {
 
     /// Prepares changed displayed stacks before recording draws, including models and textures
     /// supplied by stack data. The local player's presentation follows prediction each frame.
-    pub fn preload(&mut self, gpu: &mut dyn Backend, assets: &Assets, entities: &FxHashMap<u64, ClientEntity>, me: &ClientEntity) {
+    pub(crate) fn preload(
+        &mut self,
+        gpu: &mut dyn Backend,
+        assets: &Assets,
+        entities: &FxHashMap<u64, ClientEntity>,
+        me: &ClientEntity,
+        blocks: &FxHashMap<u64, ClientBlock>,
+    ) {
         let c = content();
         self.frame_count = self.frame_count.wrapping_add(1);
         for (id, sent) in std::mem::take(&mut self.avatar_pending) {
@@ -757,6 +764,13 @@ impl EntityRenderer {
                     self.load(gpu, assets, texture);
                 }
                 self.models.prepare_worn(assets, drawn, stack);
+            }
+        }
+        for block in blocks.values() {
+            for &stack in &block.shown {
+                if !stack.is_empty() {
+                    self.load_sprite(assets, &stack);
+                }
             }
         }
         changed.clear();
@@ -1473,6 +1487,7 @@ impl EntityRenderer {
         now: u64,
         entities: &FxHashMap<u64, ClientEntity>,
         blocks: &mut FxHashMap<u64, ClientBlock>,
+        components: &FxHashMap<(u64, u32), Vec<u8>>,
         body_tick: f64,
         me: Option<&ClientEntity>,
         hand: Option<Hand>,
@@ -1766,6 +1781,7 @@ impl EntityRenderer {
         let own_index = own_hand.as_ref().map(|o| o.0);
         let (mut firsts, own_first) = self.pose_bones(&posed, aim_root, own_index, hand.as_ref(), steady, dt, moved);
         self.pose_block_parts(blocks, entities, body_tick, cam, &planes, sun.as_ref().map(|(view, ..)| *view), light, dt);
+        self.pose_block_displays(blocks, entities, components, body_tick, cam, light, biome, textures, &mut instances);
         let shadow_holder = own_shadow.map(|(owner, hide_hand, shadow)| {
             let holder = posed.len();
             let visible = carried.len();
@@ -1917,6 +1933,146 @@ impl EntityRenderer {
             self.draw_own_hand(gpu, list, frame, cam, hand_bob, scene, own, own_first, own_items, &hand_items, boxes.len(), buf, glow);
         }
         self.instances = instances;
+    }
+
+    /// Displays bound to inventory slots, drawn at their block-state sockets without any
+    /// dropped-item spin or bob.
+    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
+    fn pose_block_displays(
+        &mut self,
+        blocks: &FxHashMap<u64, ClientBlock>,
+        entities: &FxHashMap<u64, ClientEntity>,
+        components: &FxHashMap<(u64, u32), Vec<u8>>,
+        body_tick: f64,
+        cam: &Camera,
+        light: &impl Fn(IVec3) -> u32,
+        biome: &impl Fn(IVec3) -> Option<u16>,
+        textures: &GameTextures,
+        instances: &mut Vec<(u64, GpuBox)>,
+    ) {
+        let c = content();
+        for block in blocks.values() {
+            let Some(state_id) = block.view.animation_state else { continue };
+            let Some(state) = c.states.get(state_id as usize) else { continue };
+            let Some(data) = c.game.block_data.get(&state.block) else { continue };
+            let Some(displays) = data
+                .displays
+                .get((state_id - c.blocks[state.block as usize].first_state) as usize)
+            else {
+                continue;
+            };
+            if displays.is_empty() {
+                continue;
+            }
+            let center = if block.view.frame == 0 {
+                block.view.local
+            } else {
+                let Some(body) = entities.get(&block.view.frame) else { continue };
+                body.place_at(body_tick).to_world(block.view.local)
+            };
+            let base = (center - cam.pos).as_vec3();
+            let axis = |v| Vec3::from_array(state.turn.vector_f(v));
+            let turn = Mat4::from_cols(
+                axis([1.0, 0.0, 0.0]).extend(0.0),
+                axis([0.0, 1.0, 0.0]).extend(0.0),
+                axis([0.0, 0.0, 1.0]).extend(0.0),
+                Vec4::W,
+            );
+            let lit = light(center.floor().as_ivec3());
+            let here = biome(center.floor().as_ivec3());
+            for display in displays {
+                if display.visible == 0 {
+                    continue;
+                }
+                let stack = if display.source == 1 {
+                    c.components
+                        .id(&display.component)
+                        .and_then(|id| components.get(&(block.view.id, id)))
+                        .and_then(|bytes| weft_abi::data::from_bytes::<ItemStack>(bytes))
+                        .unwrap_or_default()
+                } else {
+                    let Some(slot) = data.shown_slots.iter().position(|&s| s == display.slot) else { continue };
+                    block.shown.get(slot).copied().unwrap_or_default()
+                };
+                if stack.is_empty() || stack.count == 0 {
+                    continue;
+                }
+                let max_stack = c.max_stack(&stack).max(1);
+                let models = if display.stacked == 0 {
+                    1
+                } else {
+                    let effective =
+                        if display.fill.cap_by_max_stack != 0 { display.fill.max_models.min(max_stack) } else { display.fill.max_models };
+                    if effective == 0 {
+                        0
+                    } else {
+                        let fill = stack.count as f32 / max_stack as f32;
+                        let raw = fill * effective as f32;
+                        let rounded = match display.fill.rounding {
+                            1 => raw.round(),
+                            2 => raw.floor(),
+                            _ => raw.ceil(),
+                        } as u32;
+                        rounded.clamp(display.fill.min_nonempty.min(effective), effective)
+                    }
+                };
+                let models = models.min(32);
+                if models == 0 {
+                    continue;
+                }
+                let Some(ItemModel { boxes, solid }) = self.item_model(textures, &stack, here) else { continue };
+                let locator = (display.anchor_set == 0)
+                    .then(|| {
+                        state
+                            .locators
+                            .iter()
+                            .find(|(name, _)| name == &display.socket)
+                            .map(|(_, l)| l)
+                    })
+                    .flatten();
+                let (position, rotation, scale) = match locator {
+                    Some(l) => (l.position, l.rotation, l.scale),
+                    None => (display.anchor.position, display.anchor.rotation, display.anchor.scale),
+                };
+                let at = Vec3::new(position[0] / 16.0 - 0.5, position[1] / 16.0 - 0.5, position[2] / 16.0 - 0.5);
+                let rot = Mat4::from_rotation_y(rotation[1].to_radians())
+                    * Mat4::from_rotation_x(rotation[0].to_radians())
+                    * Mat4::from_rotation_z(rotation[2].to_radians());
+                let item = static_item_transform(solid);
+                let pivot = static_item_center(solid);
+                let anchor_scale = Mat4::from_scale(Vec3::from_array(scale));
+                let seed = display_seed(block, &display.socket);
+                for i in 0..models {
+                    let n = i as f32;
+                    let jitter = |channel: u32, min: f32, max: f32| display_jitter(seed, i, channel, min, max);
+                    let offset = Vec3::from_array(display.fill.translation) * n
+                        + Vec3::new(
+                            jitter(0, display.fill.translation_factor_min[0], display.fill.translation_factor_max[0]),
+                            jitter(1, display.fill.translation_factor_min[1], display.fill.translation_factor_max[1]),
+                            jitter(2, display.fill.translation_factor_min[2], display.fill.translation_factor_max[2]),
+                        );
+                    let rotation = [
+                        display.fill.rotation[0] * n + jitter(3, display.fill.rotation_factor_min[0], display.fill.rotation_factor_max[0]),
+                        display.fill.rotation[1] * n + jitter(4, display.fill.rotation_factor_min[1], display.fill.rotation_factor_max[1]),
+                        display.fill.rotation[2] * n + jitter(5, display.fill.rotation_factor_min[2], display.fill.rotation_factor_max[2]),
+                    ];
+                    let scale_here = (display.fill.scale.powi(i as i32)
+                        + jitter(6, display.fill.scale_factor_min, display.fill.scale_factor_max))
+                    .max(0.001);
+                    // The stack offset lives in block-model space: the block's orientation turns it,
+                    // but the anchor's own rotation and scale do not.
+                    let socket = Mat4::from_translation(base) * turn * Mat4::from_translation(at + offset) * rot * anchor_scale;
+                    let step = Mat4::from_translation(pivot)
+                        * Mat4::from_rotation_y(rotation[1].to_radians())
+                        * Mat4::from_rotation_x(rotation[0].to_radians())
+                        * Mat4::from_rotation_z(rotation[2].to_radians())
+                        * Mat4::from_scale(Vec3::splat(scale_here))
+                        * Mat4::from_translation(-pivot);
+                    instances.push((run_key(boxes), item_instance(socket * step * item, boxes.0, 0.0, lit, false)));
+                }
+            }
+        }
     }
 
     /// A dropped item at `base`: a model of bones posed with its feet off the ground, or the
@@ -2705,6 +2861,49 @@ fn palm(arm: Mat4) -> Mat4 {
 fn ground_spin(base: Vec3, age: f32) -> Mat4 {
     let bob = (age * 2.5).sin() * 0.06 + 0.15;
     Mat4::from_translation(base + Vec3::Y * bob) * Mat4::from_rotation_y(age * 1.5)
+}
+
+/// A displayed item's placement inside its socket: the same size as a dropped item, without
+/// spinning or bobbing.
+fn static_item_transform(solid: bool) -> Mat4 {
+    if solid {
+        Mat4::from_translation(Vec3::splat(-0.125)) * Mat4::from_scale(Vec3::splat(0.25))
+    } else {
+        Mat4::from_translation(Vec3::new(-0.25, 0.0, -0.25)) * Mat4::from_scale(Vec3::splat(0.5))
+    }
+}
+
+/// The geometric center of a displayed item in its local space, after `static_item_transform`.
+fn static_item_center(solid: bool) -> Vec3 {
+    if solid { Vec3::ZERO } else { Vec3::new(0.0, 0.25, 0.0) }
+}
+
+fn display_seed(block: &ClientBlock, socket: &str) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let local = block.view.local;
+    for v in [local.x.to_bits(), local.y.to_bits(), local.z.to_bits(), block.view.frame] {
+        h = (h ^ v).wrapping_mul(0x0100_0000_01b3);
+    }
+    for b in socket.bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    h
+}
+
+fn display_rand(seed: u64, copy: u32, channel: u32) -> f32 {
+    let mut z = seed ^ u64::from(copy).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ u64::from(channel).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^= z >> 31;
+    ((z >> 40) as f32) / 16_777_216.0
+}
+
+fn display_jitter(seed: u64, copy: u32, channel: u32, min: f32, max: f32) -> f32 {
+    let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+    if lo == hi {
+        return lo;
+    }
+    lo + (hi - lo) * display_rand(seed, copy, channel)
 }
 
 /// Dropped items spin and bob: a block a quarter of a block across, a sprite half a block

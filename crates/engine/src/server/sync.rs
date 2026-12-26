@@ -469,11 +469,12 @@ fn send_block_views(
                 continue;
             }
             let sign = sign_text.is_some_and(|id| def.watched.contains(&id));
+            let has_displays = def.displays.iter().any(|d| !d.is_empty());
             let view = crate::net::BlockView {
                 id,
                 frame: block.frame,
                 local,
-                animation_state: (animation.is_some() || sign)
+                animation_state: (animation.is_some() || sign || has_displays)
                     .then(|| reg.block_part(id, c).map(|(_, part)| part.state))
                     .flatten(),
                 menu_open: animation.is_some_and(|a| a.menu) && open_blocks.contains(&id),

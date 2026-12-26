@@ -35,6 +35,7 @@ pub static BIRCH_LEAVES: Block = Block::named("base:birch_leaves");
 pub static SPRUCE_LEAVES: Block = Block::named("base:spruce_leaves");
 pub static WATER: Block = Block::named("base:water");
 pub static LAVA: Block = Block::named("base:lava");
+pub static MILK: Block = Block::named("base:milk");
 pub static TALL_GRASS: Block = Block::named("base:tall_grass");
 pub static SHORT_GRASS: Block = Block::named("base:short_grass");
 pub static DANDELION: Block = Block::named("base:dandelion");
@@ -209,3 +210,6 @@ pub static GRANITE_TILES: Block = Block::named("base:granite_tiles");
 pub static CRACKED_GRANITE_TILES: Block = Block::named("base:cracked_granite_tiles");
 pub static MOSSY_GRANITE_TILES: Block = Block::named("base:mossy_granite_tiles");
 pub static GRANITE_PILLAR: Block = Block::named("base:granite_pillar");
+
+pub static BARREL: Block = Block::named("base:barrel");
+pub static CUTTING_BOARD: Block = Block::named("base:cutting_board");

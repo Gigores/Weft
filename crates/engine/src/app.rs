@@ -2941,7 +2941,7 @@ fn record_passes(r: &mut Running, info: &weft_render::FrameInfo, scale: f32) {
     if let Some(g) = &mut r.game {
         g.client
             .entity_render
-            .preload(&mut *r.gpu, &r.assets, &g.client.entities, &g.client.me);
+            .preload(&mut *r.gpu, &r.assets, &g.client.entities, &g.client.me, &g.client.showing_blocks);
         if g.client
             .entity_render
             .draw_icons(&mut *r.gpu, &mut r.list, info)

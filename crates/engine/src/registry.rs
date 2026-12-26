@@ -450,6 +450,8 @@ pub struct RecipeKindDef {
     pub info: Option<String>,
     pub info_values: Vec<String>,
     pub display: Option<Callback>,
+    /// Blocks explicitly attached with `RecipeKindBuilder::station`.
+    pub stations: Vec<String>,
 }
 
 #[derive(Default)]
@@ -2193,6 +2195,8 @@ pub(crate) struct RawBlockData {
     pub slots: u32,
     pub attach: Vec<abi::Attach>,
     pub shown: Vec<u32>,
+    pub displays: Vec<Vec<abi::BlockDisplay>>,
+    pub pulls: Vec<abi::BlockPull>,
     pub animation: Option<BlockAnimation>,
 }
 
@@ -2210,7 +2214,7 @@ pub(crate) fn freeze_block_data(
     errors: &mut Vec<String>,
 ) {
     use crate::components::BLOCK;
-    for (block, RawBlockData { slots, attach, shown, animation }) in raw {
+    for (block, RawBlockData { slots, attach, shown, displays, pulls, animation }) in raw {
         let def = &blocks[block as usize];
         if slots >= u32::from(u16::MAX) {
             errors.push(format!("block {}: inventory has too many slots ({slots})", def.name));
@@ -2250,8 +2254,28 @@ pub(crate) fn freeze_block_data(
         if !shown.is_empty() && !watched.contains(&g.fields.shown) {
             watched.push(g.fields.shown);
         }
+        for display in displays.iter().flatten() {
+            if display.source == 0 && display.slot >= slots {
+                errors.push(format!(
+                    "block {}: display {} uses slot {}, but the inventory has {slots} slots",
+                    def.name, display.socket, display.slot
+                ));
+                break;
+            }
+        }
+        if !pulls.is_empty() && slots == 0 {
+            errors.push(format!("block {}: item pulling needs an inventory", def.name));
+        }
+        for pull in &pulls {
+            for &slot in &pull.slots {
+                if slot >= slots {
+                    errors.push(format!("block {}: item pull uses slot {slot}, but the inventory has {slots} slots", def.name));
+                    break;
+                }
+            }
+        }
         g.block_data
-            .insert(block, BlockDataDef { slots, values, shown_slots: shown, animation, watched });
+            .insert(block, BlockDataDef { slots, values, shown_slots: shown, displays, pulls, animation, watched });
     }
 }
 
@@ -2259,6 +2283,8 @@ pub struct BlockDataDef {
     pub slots: u32,
     pub values: Vec<(u32, Box<[u8]>)>,
     pub shown_slots: Vec<u32>,
+    pub displays: Vec<Vec<abi::BlockDisplay>>,
+    pub pulls: Vec<abi::BlockPull>,
     pub animation: Option<BlockAnimation>,
     pub watched: Vec<u32>,
 }
@@ -2534,6 +2560,7 @@ pub fn freeze(
                 .map(str::to_string),
             info_values: e.or(r::INFO_VALUES, Vec::new()),
             display: layout.map(|l| l.1),
+            stations: e.or(r::STATIONS, Vec::new()),
         };
         (e.name.clone(), def)
     });

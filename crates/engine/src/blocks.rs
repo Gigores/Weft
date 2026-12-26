@@ -136,6 +136,8 @@ pub(crate) fn freeze(
         // Its states may each have a model file and textures for it of their own: each read once.
         let mut files: FxHashMap<(String, Vec<(String, String)>), Option<crate::block_model::FileModel>> = FxHashMap::default();
         let mut state_values = Vec::with_capacity(count as usize);
+        let bindings = e.or::<Vec<abi::BlockDisplay>>(b::INSTANCE_DISPLAYS, Vec::new());
+        let mut displays = Vec::with_capacity(count as usize);
         let mut pieces = Vec::new();
         let mut tagged_here = vec![false; tagged.len()];
         for picked in &picks {
@@ -194,6 +196,9 @@ pub(crate) fn freeze(
             if !raw.is_empty() {
                 pieces.push((out.states.len(), raw));
             }
+            let anchors = s.or::<Vec<abi::DisplayAnchorEntry>>(b::DISPLAY_ANCHORS, Vec::new());
+            let overrides = s.or::<Vec<abi::DisplayOverride>>(b::DISPLAY_STATE, Vec::new());
+            displays.push(resolve_displays(&bindings, &anchors, &overrides));
             out.states.push(info);
             state_values.push(
                 s.0.into_iter()
@@ -254,7 +259,13 @@ pub(crate) fn freeze(
         }
         let slots = e.or(b::INSTANCE_SLOTS, 0u32);
         let attach = e.or::<Vec<abi::Attach>>(b::INSTANCE_ATTACH, Vec::new());
-        let shown = e.or::<Vec<u32>>(b::INSTANCE_SHOWN, Vec::new());
+        let pulls = e.or::<Vec<abi::BlockPull>>(b::PULL_ITEMS, Vec::new());
+        let mut shown = e.or::<Vec<u32>>(b::INSTANCE_SHOWN, Vec::new());
+        for display in &bindings {
+            if display.source == 0 && !shown.contains(&display.slot) {
+                shown.push(display.slot);
+            }
+        }
         let animation = e
             .text(b::INSTANCE_MODEL)
             .zip(e.text(b::INSTANCE_CLIP))
@@ -263,9 +274,17 @@ pub(crate) fn freeze(
                 clip: clip.to_owned(),
                 menu: e.has(b::ANIMATE_MENU),
             });
-        if slots != 0 || !attach.is_empty() || !shown.is_empty() || animation.is_some() || e.has(b::INSTANCE_DATA) {
+        let has_displays = displays.iter().any(|d| !d.is_empty());
+        if slots != 0
+            || !attach.is_empty()
+            || !shown.is_empty()
+            || has_displays
+            || !pulls.is_empty()
+            || animation.is_some()
+            || e.has(b::INSTANCE_DATA)
+        {
             out.instance_data
-                .insert(index, crate::registry::RawBlockData { slots, attach, shown, animation });
+                .insert(index, crate::registry::RawBlockData { slots, attach, shown, displays, pulls, animation });
         }
         out.block_values.push((e.owner, state_values));
         out.opens_names
@@ -461,6 +480,8 @@ const BLOCK_ONLY: &[&str] = &[
     b::INSTANCE_ATTACH,
     b::INSTANCE_SLOTS,
     b::INSTANCE_SHOWN,
+    b::INSTANCE_DISPLAYS,
+    b::PULL_ITEMS,
     b::INSTANCE_MODEL,
     b::INSTANCE_CLIP,
     b::ANIMATE_MENU,
@@ -970,6 +991,7 @@ fn bake_state(
         // A box model's faces default to these (the particles of breaking it show them too).
         textures: crate::content::turned_faces(turn, own),
         boxes,
+        locators: file.map(|f| f.locators.clone()).unwrap_or_default(),
         collision,
         cylinder,
         selection,
@@ -998,6 +1020,34 @@ struct Baked {
     pieces: Vec<([f32; 6], String, String)>,
     rules: Vec<abi::BlockRule>,
     tint: Option<(String, u8)>,
+}
+
+fn resolve_displays(
+    bindings: &[abi::BlockDisplay],
+    anchors: &[abi::DisplayAnchorEntry],
+    overrides: &[abi::DisplayOverride],
+) -> Vec<abi::BlockDisplay> {
+    let mut out = bindings.to_vec();
+    for entry in anchors {
+        if let Some(d) = out.iter_mut().find(|d| d.socket == entry.socket) {
+            d.anchor = entry.anchor.clone();
+            d.anchor_set = 1;
+        }
+    }
+    for over in overrides {
+        if let Some(d) = out.iter_mut().find(|d| d.socket == over.socket) {
+            if over.flags & b::DISPLAY_SET_VISIBLE != 0 {
+                d.visible = over.visible;
+            }
+            if over.flags & b::DISPLAY_SET_STACK != 0 {
+                d.stacked = over.stacked;
+            }
+            if over.flags & b::DISPLAY_SET_FILL != 0 {
+                d.fill = over.fill.clone();
+            }
+        }
+    }
+    out
 }
 
 /// A face's layers (`abi::comp::LAYERS`) renamed by `retexture`, as one text.
@@ -1041,6 +1091,7 @@ fn air() -> StateInfo {
         random_transform: crate::content::RandomTransform::NONE,
         textures: [0; 6],
         boxes: Vec::new(),
+        locators: Vec::new(),
         collision: Vec::new(),
         selection: Vec::new(),
         outline: Vec::new(),
@@ -1420,5 +1471,54 @@ mod tests {
                 assert_eq!(textures[(face - 1) as usize], want, "{name}");
             }
         }
+    }
+
+    #[test]
+    fn displays_resolve_anchors_and_state_overrides() {
+        let anchor = abi::DisplayAnchor { position: [8.0, 16.0, 8.0], rotation: [0.0, 45.0, 0.0], scale: [0.5; 3], bone: String::new() };
+        let fill = abi::DisplayFill {
+            max_models: 8,
+            rounding: 0,
+            min_nonempty: 1,
+            cap_by_max_stack: 1,
+            translation: [0.0, 0.02, 0.0],
+            rotation: [0.0, 10.0, 0.0],
+            scale: 1.0,
+            translation_factor_min: [0.0; 3],
+            translation_factor_max: [0.0; 3],
+            rotation_factor_min: [0.0; 3],
+            rotation_factor_max: [0.0; 3],
+            scale_factor_min: 0.0,
+            scale_factor_max: 0.0,
+        };
+        let bindings = [abi::BlockDisplay {
+            socket: "contents".into(),
+            source: 0,
+            slot: 0,
+            component: String::new(),
+            anchor: abi::DisplayAnchor::default(),
+            anchor_set: 0,
+            fill: abi::DisplayFill::default(),
+            visible: 1,
+            stacked: 1,
+        }];
+        let anchors = [abi::DisplayAnchorEntry { socket: "contents".into(), anchor }];
+        let overrides = [
+            abi::DisplayOverride {
+                socket: "contents".into(),
+                flags: b::DISPLAY_SET_VISIBLE | b::DISPLAY_SET_STACK,
+                visible: 0,
+                stacked: 0,
+                fill: abi::DisplayFill::default(),
+            },
+            abi::DisplayOverride { socket: "contents".into(), flags: b::DISPLAY_SET_FILL, visible: 0, stacked: 0, fill },
+        ];
+        let out = resolve_displays(&bindings, &anchors, &overrides);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].visible, 0);
+        assert_eq!(out[0].stacked, 0);
+        assert_eq!(out[0].anchor_set, 1);
+        assert_eq!(out[0].anchor.rotation[1], 45.0);
+        assert_eq!(out[0].fill.max_models, 8);
     }
 }

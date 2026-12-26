@@ -1903,6 +1903,51 @@ macro_rules! state_setters {
             self.set(&bc::LIQUID_WALLS, sides.iter().fold(0u8, |m, d| m | 1 << d.face()))
         }
 
+        /// Where an item stack bound to `socket` is placed in the block model. On a block it
+        /// applies to every state; on a state it overrides the block's anchor.
+        pub fn display_anchor(self, socket: &str, anchor: DisplayAnchor) -> Self {
+            self.push(&DISPLAY_ANCHORS, abi::DisplayAnchorEntry { socket: socket.to_string(), anchor: anchor.to_abi() })
+        }
+        /// Whether a display binding is shown in this state.
+        pub fn display_visible(self, socket: &str, visible: bool) -> Self {
+            self.push(
+                &DISPLAY_STATE,
+                abi::DisplayOverride {
+                    socket: socket.to_string(),
+                    flags: abi::comp::block::DISPLAY_SET_VISIBLE,
+                    visible: visible as u8,
+                    stacked: 0,
+                    fill: default_display_fill(),
+                },
+            )
+        }
+        /// Whether this state draws the stack as a fill of several item models. False draws at
+        /// most one model for a non-empty stack.
+        pub fn display_stack(self, socket: &str, stacked: bool) -> Self {
+            self.push(
+                &DISPLAY_STATE,
+                abi::DisplayOverride {
+                    socket: socket.to_string(),
+                    flags: abi::comp::block::DISPLAY_SET_STACK,
+                    visible: 0,
+                    stacked: stacked as u8,
+                    fill: default_display_fill(),
+                },
+            )
+        }
+        /// This state's fill count and stacking step for a display binding.
+        pub fn display_fill(self, socket: &str, fill: FillStack) -> Self {
+            self.push(
+                &DISPLAY_STATE,
+                abi::DisplayOverride {
+                    socket: socket.to_string(),
+                    flags: abi::comp::block::DISPLAY_SET_FILL,
+                    visible: 0,
+                    stacked: 0,
+                    fill: fill.to_abi(),
+                },
+            )
+        }
         /// A writable block's text area, in model pixels and before its orientation is applied.
         pub fn sign_surface(self, center: [f32; 3], size: [f32; 2], front: crate::Dir) -> Self {
             const SIGN_SURFACE: Component<[f32; 6]> = Component::named(abi::comp::SIGN_SURFACE);
@@ -2085,6 +2130,294 @@ impl Props {
     }
 }
 
+/// A place in a block's model where an item stack can be shown: model pixels and degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DisplayAnchor {
+    pub position: [f32; 3],
+    pub rotation: [f32; 3],
+    pub scale: [f32; 3],
+    /// A bone of an `animated_part` model that moves the anchor, if any.
+    pub bone: &'static str,
+}
+
+impl Default for DisplayAnchor {
+    fn default() -> Self {
+        Self { position: [8.0; 3], rotation: [0.0; 3], scale: [1.0; 3], bone: "" }
+    }
+}
+
+impl DisplayAnchor {
+    pub fn new(position: [f32; 3]) -> Self {
+        Self { position, ..Self::default() }
+    }
+    pub fn rotated(mut self, rotation: [f32; 3]) -> Self {
+        self.rotation = rotation;
+        self
+    }
+    pub fn scaled(mut self, scale: [f32; 3]) -> Self {
+        self.scale = scale;
+        self
+    }
+    pub fn on_bone(mut self, bone: &'static str) -> Self {
+        self.bone = bone;
+        self
+    }
+    fn to_abi(self) -> abi::DisplayAnchor {
+        abi::DisplayAnchor { position: self.position, rotation: self.rotation, scale: self.scale, bone: self.bone.to_string() }
+    }
+}
+
+/// How rounding turns a stack's fill into a number of item models.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillRounding {
+    Ceil,
+    Round,
+    Floor,
+}
+
+impl FillRounding {
+    fn code(self) -> u8 {
+        match self {
+            Self::Ceil => 0,
+            Self::Round => 1,
+            Self::Floor => 2,
+        }
+    }
+}
+
+/// The transform added for each extra item model in a filled display.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StackStep {
+    /// Offset per copy in blocks, in block-model space: the block's state orientation turns it,
+    /// but the display anchor's own rotation and scale do not.
+    pub translation: [f32; 3],
+    /// Minimum and maximum deterministic random addition per translation axis, in blocks.
+    pub translation_factor_min: [f32; 3],
+    pub translation_factor_max: [f32; 3],
+    /// Rotation per copy in degrees, in the anchor's local frame, around the item's geometric
+    /// center.
+    pub rotation: [f32; 3],
+    /// Minimum and maximum deterministic random addition per rotation axis, in degrees.
+    pub rotation_factor_min: [f32; 3],
+    pub rotation_factor_max: [f32; 3],
+    /// Scale multiplier per copy (`scale^n`), around the item's geometric center.
+    pub scale: f32,
+    /// Minimum and maximum deterministic random addition to the copy's scale.
+    pub scale_factor_min: f32,
+    pub scale_factor_max: f32,
+}
+
+impl Default for StackStep {
+    fn default() -> Self {
+        Self::new([0.0; 3], [0.0; 3], 1.0)
+    }
+}
+
+impl StackStep {
+    /// A step with no random factors (all `*_factor_min/max` are `0.0`).
+    pub const fn new(translation: [f32; 3], rotation: [f32; 3], scale: f32) -> Self {
+        Self {
+            translation,
+            translation_factor_min: [0.0; 3],
+            translation_factor_max: [0.0; 3],
+            rotation,
+            rotation_factor_min: [0.0; 3],
+            rotation_factor_max: [0.0; 3],
+            scale,
+            scale_factor_min: 0.0,
+            scale_factor_max: 0.0,
+        }
+    }
+    pub const fn translation_factor(mut self, min: [f32; 3], max: [f32; 3]) -> Self {
+        self.translation_factor_min = min;
+        self.translation_factor_max = max;
+        self
+    }
+    pub const fn rotation_factor(mut self, min: [f32; 3], max: [f32; 3]) -> Self {
+        self.rotation_factor_min = min;
+        self.rotation_factor_max = max;
+        self
+    }
+    pub const fn scale_factor(mut self, min: f32, max: f32) -> Self {
+        self.scale_factor_min = min;
+        self.scale_factor_max = max;
+        self
+    }
+}
+
+/// How a stack is shown as one or more item models to visualize its fill.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FillStack {
+    pub max_models: u32,
+    pub rounding: FillRounding,
+    pub min_nonempty: u32,
+    pub cap_by_max_stack: bool,
+    pub step: StackStep,
+}
+
+impl Default for FillStack {
+    fn default() -> Self {
+        Self { max_models: 1, rounding: FillRounding::Ceil, min_nonempty: 1, cap_by_max_stack: true, step: StackStep::default() }
+    }
+}
+
+impl FillStack {
+    fn to_abi(self) -> abi::DisplayFill {
+        abi::DisplayFill {
+            max_models: self.max_models,
+            rounding: self.rounding.code(),
+            min_nonempty: self.min_nonempty,
+            cap_by_max_stack: self.cap_by_max_stack as u8,
+            translation: self.step.translation,
+            rotation: self.step.rotation,
+            scale: self.step.scale,
+            translation_factor_min: self.step.translation_factor_min,
+            translation_factor_max: self.step.translation_factor_max,
+            rotation_factor_min: self.step.rotation_factor_min,
+            rotation_factor_max: self.step.rotation_factor_max,
+            scale_factor_min: self.step.scale_factor_min,
+            scale_factor_max: self.step.scale_factor_max,
+        }
+    }
+}
+
+/// A block's item-pulling rule: dropped items in a local area are moved into its inventory.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PullItems {
+    min: [f32; 3],
+    max: [f32; 3],
+    condition: String,
+    filter: String,
+    every: u32,
+    amount: u32,
+    require_all: bool,
+    slots: Vec<u32>,
+}
+
+impl Default for PullItems {
+    fn default() -> Self {
+        Self {
+            min: [0.0; 3],
+            max: [1.0; 3],
+            condition: String::new(),
+            filter: String::new(),
+            every: 1,
+            amount: 0,
+            require_all: false,
+            slots: Vec::new(),
+        }
+    }
+}
+
+impl PullItems {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Local cuboid in block units (`0..1`), turned with the state's orientation.
+    pub fn area(mut self, min: [f32; 3], max: [f32; 3]) -> Self {
+        self.min = min;
+        self.max = max;
+        self
+    }
+    /// The block's own cell: the default area.
+    pub fn cell(mut self) -> Self {
+        self.min = [0.0; 3];
+        self.max = [1.0; 3];
+        self
+    }
+    /// Run only when this condition holds at the block's position and state.
+    pub fn when(mut self, condition: crate::Cond) -> Self {
+        self.condition = condition.text().to_string();
+        self
+    }
+    /// Accept items with `name` (qualified by this mod if needed) or `#tag`.
+    pub fn filter(mut self, name: &str) -> Self {
+        self.filter = if name.starts_with('#') { name.to_string() } else { crate::full_name(name) };
+        self
+    }
+    /// Accept only this item.
+    pub fn item(mut self, item: &crate::Item) -> Self {
+        self.filter = item.name().to_string();
+        self
+    }
+    /// Accept only items carrying this tag (`"ingredients"` or `"#ingredients"`).
+    pub fn tag(mut self, tag: &str) -> Self {
+        self.filter = if tag.starts_with('#') { tag.to_string() } else { format!("#{tag}") };
+        self
+    }
+    /// Accept every item.
+    pub fn any(mut self) -> Self {
+        self.filter.clear();
+        self
+    }
+    /// Run once every `ticks` ticks.
+    pub fn every(mut self, ticks: u32) -> Self {
+        self.every = ticks.max(1);
+        self
+    }
+    /// Move at most `amount` items per pulse; 0 moves whole stacks.
+    pub fn amount(mut self, amount: u32) -> Self {
+        self.amount = amount;
+        self
+    }
+    /// Move whole stacks per pulse (the default).
+    pub fn whole_stack(mut self) -> Self {
+        self.amount = 0;
+        self
+    }
+    /// Move as much as fits, leaving the remainder on the dropped item (the default).
+    pub fn partial(mut self) -> Self {
+        self.require_all = false;
+        self
+    }
+    /// Only pull when the entire chosen stack fits in the inventory.
+    pub fn require_all(mut self) -> Self {
+        self.require_all = true;
+        self
+    }
+    /// Limit insertion to these inventory slots, in this order. Accepts ranges and iterators:
+    /// `.slots(0..=1)`, `.slots(0..3)`, `.slots([0, 2])`, `.slots(vec![0, 2])`.
+    pub fn slots<I>(mut self, slots: I) -> Self
+    where
+        I: IntoIterator<Item = u32>,
+    {
+        self.slots = slots.into_iter().collect();
+        self
+    }
+    /// Limit insertion to one inventory slot (added to the current slot list).
+    pub fn slot(mut self, slot: u32) -> Self {
+        if !self.slots.contains(&slot) {
+            self.slots.push(slot);
+        }
+        self
+    }
+    /// Move items into the block's inventory (the default destination).
+    pub fn into_inventory(self) -> Self {
+        self
+    }
+    fn to_abi(&self) -> abi::BlockPull {
+        abi::BlockPull {
+            min: self.min,
+            max: self.max,
+            condition: self.condition.clone(),
+            filter: self.filter.clone(),
+            every: self.every,
+            amount: self.amount,
+            require_all: self.require_all as u8,
+            slots: self.slots.clone(),
+        }
+    }
+}
+
+const BLOCK_PULL_ITEMS: Component<Vec<abi::BlockPull>> = Component::named(abi::comp::block::PULL_ITEMS);
+const DISPLAY_BINDINGS: Component<Vec<abi::BlockDisplay>> = Component::named(abi::comp::block::INSTANCE_DISPLAYS);
+const DISPLAY_ANCHORS: Component<Vec<abi::DisplayAnchorEntry>> = Component::named(abi::comp::block::DISPLAY_ANCHORS);
+const DISPLAY_STATE: Component<Vec<abi::DisplayOverride>> = Component::named(abi::comp::block::DISPLAY_STATE);
+
+fn default_display_fill() -> abi::DisplayFill {
+    FillStack::default().to_abi()
+}
+
 /// Every combination of property values, the last property changing fastest.
 fn state_combinations(props: &[(String, Vec<String>)]) -> Vec<Props> {
     let mut out = vec![Props { values: Vec::new() }];
@@ -2105,6 +2438,49 @@ fn state_combinations(props: &[(String, Vec<String>)]) -> Vec<Props> {
 
 impl<'a> BlockBuilder<'a> {
     state_setters!();
+
+    /// Pull dropped items in an area into this block's inventory, using the engine's standard
+    /// item-pull system. The block must have an `.inventory(...)`.
+    pub fn pull_items(self, pull: PullItems) -> Self {
+        self.push(&BLOCK_PULL_ITEMS, pull.to_abi())
+    }
+
+    /// Bind `socket` to the stack in inventory `slot`, shown with the default one-model fill.
+    pub fn display_slot(self, socket: &str, slot: u32) -> Self {
+        self.push(
+            &DISPLAY_BINDINGS,
+            abi::BlockDisplay {
+                socket: socket.to_string(),
+                source: 0,
+                slot,
+                component: String::new(),
+                anchor: DisplayAnchor::default().to_abi(),
+                anchor_set: 0,
+                fill: default_display_fill(),
+                visible: 1,
+                stacked: 1,
+            },
+        )
+    }
+
+    /// Bind `socket` to a synced per-block `ItemStack` component. Declare it with
+    /// `instance_component(..., SYNC_WATCHERS)` and attach it to the block.
+    pub fn display_component<K>(self, socket: &str, component: &Component<abi::ItemStack, K>) -> Self {
+        self.push(
+            &DISPLAY_BINDINGS,
+            abi::BlockDisplay {
+                socket: socket.to_string(),
+                source: 1,
+                slot: 0,
+                component: component.name().to_string(),
+                anchor: DisplayAnchor::default().to_abi(),
+                anchor_set: 0,
+                fill: default_display_fill(),
+                visible: 1,
+                stacked: 1,
+            },
+        )
+    }
 
     /// A named property with its values, the first being the default: `.prop("lit", ["false",
     /// "true"])`, `.prop("age", 0..=7)`. The block has a state for every combination of its

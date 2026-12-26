@@ -21,6 +21,8 @@ static SEAT_ENTITY: EntityKind = EntityKind::named("seat");
 static GRASS_COVER: Condition = Condition::named("grass_cover");
 static CROP_SOIL_WATERED: Condition = Condition::named("base:crop_soil_watered");
 
+pub(super) static MILK_BUCKET: Item = Item::named("base:milk_bucket");
+
 #[derive(PartialEq)]
 enum LogType {
     Regular,
@@ -276,26 +278,31 @@ fn pick_berries(u: &mut Use, berry: &'static Item) -> bool {
     true
 }
 
-fn generate_shapes(r: &mut Registry, block: &'static Block, generate_wall: bool) {
+fn generate_shapes(r: &mut Registry, block: &'static Block, generate_wall: bool, category: &'static str) {
     r.stairs(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tag(&format!("stairs/{}", block.path()))
+        .tag(&format!("stairs/{}", category))
         .tab(&crate::tabs::BUILDING);
     r.slabs(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tag(&format!("slab/{}", block.path()))
+        .tag(&format!("slab/{}", category))
         .tab(&crate::tabs::BUILDING);
     r.vertical_slabs(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tag(&format!("vertical_slab/{}", block.path()))
+        .tag(&format!("vertical_slab/{}", category))
         .tab(&crate::tabs::BUILDING);
     r.beams(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tag(&format!("beam/{}", block.path()))
+        .tag(&format!("beam/{}", category))
         .tab(&crate::tabs::BUILDING);
     r.eighths(block.name())
         .tag(NON_FULL_BLOCK.name())
         .tag(&format!("eighth/{}", block.path()))
+        .tag(&format!("eighth/{}", category))
         .tab(&crate::tabs::BUILDING);
     if generate_wall {
         wall(r, block.name());
@@ -327,65 +334,65 @@ fn stone_blockset(
             stone = stone.drops(cobblestone.name(), 1);
         }
         std::mem::drop(stone);
-        generate_shapes(r, stone_block, true);
+        generate_shapes(r, stone_block, true, "stone");
     }
     if let Some(cobblestone) = cobblestone {
         stone(r, cobblestone)
             .tag("cobblestone")
             .tag("materials/stone")
             .tag(&format!("cobblestone/{}", set_name));
-        generate_shapes(r, cobblestone, true);
+        generate_shapes(r, cobblestone, true, "stone");
     }
     if let Some(mossy_cobblestone) = mossy_cobblestone {
         stone(r, mossy_cobblestone)
             .tag("mossy_cobblestone")
             .tag(&format!("mossy_cobblestone/{}", set_name));
-        generate_shapes(r, mossy_cobblestone, true);
+        generate_shapes(r, mossy_cobblestone, true, "stone");
     }
     if let Some(smooth) = smooth {
         stone(r, smooth)
             .tag("smooth_rock")
             .tag(&format!("smooth_rock/{}", set_name))
             .tag(set_name);
-        generate_shapes(r, smooth, true);
+        generate_shapes(r, smooth, true, "stone");
     }
     if let Some(bricks) = bricks {
         stone(r, bricks)
             .tag("bricks")
             .tag(&format!("bricks/{}", set_name))
             .tag(set_name);
-        generate_shapes(r, bricks, true);
+        generate_shapes(r, bricks, true, "stone");
     }
     if let Some(cracked_bricks) = cracked_bricks {
         stone(r, cracked_bricks)
             .tag("cracked_bricks")
             .tag(&format!("cracked_bricks/{}", set_name));
-        generate_shapes(r, cracked_bricks, true);
+        generate_shapes(r, cracked_bricks, true, "stone");
     }
     if let Some(mossy_bricks) = mossy_bricks {
         stone(r, mossy_bricks)
             .tag("mossy_bricks")
             .tag(&format!("mossy_bricks/{}", set_name));
-        generate_shapes(r, mossy_bricks, true);
+        generate_shapes(r, mossy_bricks, true, "stone");
     }
     if let Some(tiles) = tiles {
         stone(r, tiles)
             .tag("tiles")
             .tag(&format!("tiles/{}", set_name))
             .tag(set_name);
-        generate_shapes(r, tiles, true);
+        generate_shapes(r, tiles, true, "stone");
     }
     if let Some(cracked_tiles) = cracked_tiles {
         stone(r, cracked_tiles)
             .tag("cracked_tiles")
             .tag(&format!("cracked_tiles/{}", set_name));
-        generate_shapes(r, cracked_tiles, true);
+        generate_shapes(r, cracked_tiles, true, "stone");
     }
     if let Some(mossy_tiles) = mossy_tiles {
         stone(r, mossy_tiles)
             .tag("mossy_tiles")
             .tag(&format!("mossy_tiles/{}", set_name));
-        generate_shapes(r, mossy_tiles, true);
+        generate_shapes(r, mossy_tiles, true, "stone");
     }
     if let Some(pillar) = pillar {
         stone(r, pillar)
@@ -1060,7 +1067,7 @@ pub fn register(r: &mut Registry) {
                 .set(&FUEL, 300)
                 .tab(&crate::tabs::BUILDING);
             if i == 0 {
-                generate_shapes(r, h, false);
+                generate_shapes(r, h, false, "planks");
             }
         }
         board(r, board_block, 4.0)
@@ -1130,6 +1137,19 @@ pub fn register(r: &mut Registry) {
         .source_turns_into("obsidian")
         .flowing_turns_into("cobbled_limestone")
         .below_turns_into("limestone");
+    r.liquid(&MILK)
+        .block(|b| {
+            b.tag("water")
+                .drag(0.4)
+        })
+        .fog(0xE3E0D7, -8.0, 96.0)
+        .persistent_overlay("", 0.1)
+        .environment(
+            Environment::new("milk_acoustics")
+                .priority(-700)
+                .acoustics(900.0, 0.0, 1.0),
+        )
+        .bucket(&MILK_BUCKET, &crate::items::BUCKET, &crate::tabs::TOOLS);
 
     for (block, texture) in [(&TALL_GRASS, "tallgrass"), (&SHORT_GRASS, "short_grass"), (&BLUEGRASS, "bluegrass")] {
         let b = r
@@ -1471,7 +1491,7 @@ pub fn register(r: &mut Registry) {
         .tag("bricks")
         // .tag("bricks/clay")
         .tab(&crate::tabs::BUILDING);
-    generate_shapes(r, &BRICKS, true);
+    generate_shapes(r, &BRICKS, true, "stone");
 
     stone_blockset(
         r,
@@ -1530,7 +1550,7 @@ pub fn register(r: &mut Registry) {
         .hardness(0.8)
         .mined_by("pickaxe", 0)
         .tab(&crate::tabs::BUILDING);
-    generate_shapes(r, &SANDSTONE, false);
+    generate_shapes(r, &SANDSTONE, false, "stone");
     wall(r, "sandstone")
         .texture("sandstone_side")
         .top("sandstone_top")
