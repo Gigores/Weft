@@ -77,7 +77,7 @@ pub fn register(r: &mut Registry) {
     r.shapeless(CU, "#cut_vegetable/{m}", 2, &["{m}"], 0);
 
     r.shapeless(C, "vegetable_salad", 1, &["bowl", "cabbage_cut", "cucumber_cut", "tomato_cut"], 0);
-    r.shapeless(F, "pickle", 1, &["cucumber"], 24000);
+    r.shapeless(F, "pickle", 1, &["cucumber", "water"], 24000);
 
     for (crop, seed) in [
         ("wheat", "wheat_seeds"),

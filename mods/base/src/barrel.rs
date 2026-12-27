@@ -1,6 +1,6 @@
 use weft_sdk::*;
 
-pub use base_api::blocks::{BARREL, WATER};
+pub use base_api::blocks::BARREL;
 pub use base_api::recipes::FERMENTING;
 
 value! {
@@ -10,6 +10,7 @@ value! {
         input: u32,
         input_data: u32,
         input_count: u32,
+        liquid: u32,
     }
 }
 static PROCESS: Component<BarrelProcess> = Component::named("base:barrell_process");
@@ -17,7 +18,7 @@ static PROCESS: Component<BarrelProcess> = Component::named("base:barrell_proces
 pub fn register(r: &mut Registry) {
     r.instance_component(
         &PROCESS,
-        BarrelProcess { progress: 0, time: 0, input: 0, input_data: 0, input_count: 0 },
+        BarrelProcess { progress: 0, time: 0, input: 0, input_data: 0, input_count: 0, liquid: 0 },
         component_flags::SAVE | component_flags::SYNC_WATCHERS,
     );
     r.system(&PROCESS, tick_barrels);
@@ -64,7 +65,7 @@ pub fn register(r: &mut Registry) {
                     .rotation_factor([0.0, 0.0, -180.0], [0.0, 0.0, 180.0]),
             },
         )
-        .shares_cell_with("water")
+        .shares_cell_with("#liquids")
         .prop("open", ["false", "true"])
         .sound_group("wood")
         .hardness(2.5)
@@ -190,6 +191,50 @@ pub fn register(r: &mut Registry) {
         .station(&BARREL);
 }
 
+fn reset_process(p: &mut BarrelProcess) {
+    p.progress = 0;
+    p.time = 0;
+    p.input = 0;
+    p.input_data = 0;
+    p.input_count = 0;
+    p.liquid = 0;
+}
+
+fn liquid_item_of_state(state: u32) -> Option<u32> {
+    let info = block_info(state)?;
+    info.liquid?;
+    Item::lookup(info.name)
+}
+
+fn liquid_state_of_item(item: u32) -> Option<u32> {
+    let state = Block::lookup(item_name(item))?;
+    block_info(state)?.liquid?;
+    Some(state)
+}
+
+fn liquid_in_cell(w: &World, pos: BlockPos) -> Option<u32> {
+    w.parts(pos).into_iter().find_map(liquid_item_of_state)
+}
+
+fn set_cell_liquid(w: &World, pos: BlockPos, item: u32) {
+    let Some(new_state) = liquid_state_of_item(item) else { return };
+    let new_block = block_info(new_state).map(|b| b.block);
+    let old = w
+        .parts(pos)
+        .into_iter()
+        .find(|&state| block_info(state).is_some_and(|b| b.liquid.is_some()));
+    match old {
+        Some(old) => {
+            if block_info(old).map(|b| b.block) != new_block {
+                w.part_replace(pos, old, new_state);
+            }
+        }
+        None => {
+            w.part_add(pos, new_state);
+        }
+    }
+}
+
 fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
     let w = batch.world();
     for (owner, p, ticks) in batch.iter_mut() {
@@ -197,33 +242,54 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
         let inv = w.inventory(owner);
         let stack = inv.get(0);
         let open = w.prop(pos, "open") == Some("true");
-        let has_water = w.parts(pos).iter().any(|&state| WATER.is(state));
-        let recipe = (!open && has_water && !stack.is_empty())
-            .then(|| recipe_process(&FERMENTING, stack.item))
+        let liquid = liquid_in_cell(&w, pos);
+
+        let mut stacks = vec![stack];
+        if let Some(liquid) = liquid {
+            stacks.push(ItemStack::new(liquid, 1));
+        }
+        let recipe = (!open && !stack.is_empty())
+            .then(|| recipe_find(&FERMENTING, &stacks))
             .flatten();
-        let Some((out, time)) = recipe else {
-            p.progress = 0;
-            p.time = 0;
-            p.input = 0;
-            p.input_data = 0;
-            p.input_count = 0;
+        let Some(recipe) = recipe else {
+            reset_process(p);
             continue;
         };
 
-        let total = out.count.saturating_mul(stack.count);
-        let max = MAX_STACK.on_stack(&out).unwrap_or(64).max(1);
-        if total == 0 || total > max {
-            p.progress = 0;
-            p.time = 0;
-            continue;
+        let mut item_out = None;
+        let mut liquid_out = None;
+        for (out, chance) in recipe.outputs() {
+            if out.is_empty() || chance < 0.999 {
+                continue;
+            }
+            if FLUID.on_item(out.item).is_some() {
+                if liquid_out.is_none() {
+                    liquid_out = Some(out.item);
+                }
+            } else if item_out.is_none() {
+                item_out = Some(out);
+            }
         }
 
-        if p.input != stack.item || p.input_data != stack.data || p.input_count != stack.count {
+        let item_total = item_out.map(|out| (out.count.saturating_mul(stack.count), out));
+        if let Some((total, out)) = item_total {
+            let max = MAX_STACK.on_stack(&out).unwrap_or(64).max(1);
+            if total == 0 || total > max {
+                p.progress = 0;
+                p.time = 0;
+                continue;
+            }
+        }
+
+        let liquid_id = liquid.unwrap_or(0);
+        if p.input != stack.item || p.input_data != stack.data || p.input_count != stack.count || p.liquid != liquid_id {
             p.progress = 0;
             p.input = stack.item;
             p.input_data = stack.data;
             p.input_count = stack.count;
+            p.liquid = liquid_id;
         }
+        let time = recipe.time();
         p.time = time;
 
         p.progress = p.progress.saturating_add(ticks);
@@ -231,11 +297,14 @@ fn tick_barrels(batch: &mut SystemBatch<BarrelProcess>) {
             continue;
         }
 
-        inv.set(0, ItemStack { count: total, ..out });
-        p.progress = 0;
-        p.time = 0;
-        p.input = 0;
-        p.input_data = 0;
-        p.input_count = 0;
+        if let Some((total, out)) = item_total {
+            inv.set(0, ItemStack { count: total, ..out });
+        } else {
+            inv.set(0, ItemStack::EMPTY);
+        }
+        if let Some(liquid) = liquid_out {
+            set_cell_liquid(&w, pos, liquid);
+        }
+        reset_process(p);
     }
 }
