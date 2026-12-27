@@ -917,7 +917,14 @@ fn bake_state(
     if model == BlockModel::Cube {
         let mut cube = ModelBox::whole(crate::content::turned_faces(turn, own));
         cube.turn = crate::content::turned_pictures(turn, s.or(b::TURNS, [0u8; 6]).map(|t| t % 4));
-        boxes = vec![cube];
+        // `extra_model_box*` adds visual-only boxes without replacing the cube. The cube stays
+        // first, keeping this state's opaque flag, light, collision and selection; the mesher
+        // draws the rest as cutout geometry after the cube's fast path.
+        if boxes.is_empty() {
+            boxes = vec![cube];
+        } else {
+            boxes.insert(0, cube);
+        }
         model = BlockModel::Boxes;
     }
     if model == BlockModel::Cross {
@@ -1318,6 +1325,38 @@ fn shaped(mut own: Vec<RawValue>, source: &Values, material: &Values, textures: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extra_boxes_keep_the_cube_opaque() {
+        let block = |name| RawEntry::engine(abi::entry_kind::BLOCK, name);
+        let mut errors = Vec::new();
+        let mod_name = |_: ModId| "m".into();
+        let mut items = entries::fold("item", Vec::new(), &mod_name, &mut errors);
+        let mut textures = 0u32;
+        let mut tex = |_: &str| {
+            textures += 1;
+            textures
+        };
+        let extra = abi::ModelBox {
+            min: [0.0, 0.0, 0.0],
+            max: [16.0, 16.0, 0.0],
+            textures: std::array::from_fn(|_| "m:block/overlay".to_string()),
+            uv: [abi::UV_FROM_BOX; 6],
+            turn: [0; 6],
+            tilt: abi::BoxTilt::NONE,
+            flat: false,
+        };
+        let blocks =
+            freeze(vec![block("m:grass").set(b::BOXES, vec![extra])], &mut items, &[], &[], &|_| None, &mut tex, &mod_name, &mut errors);
+        assert!(errors.is_empty(), "{errors:?}");
+        let state = &blocks.states[blocks.block_defs[blocks.block_names["m:grass"] as usize].first_state as usize];
+        assert!(state.flags & bf::OPAQUE != 0);
+        assert_eq!(state.layer, RenderLayer::Opaque);
+        assert_eq!(state.boxes.len(), 2);
+        assert!(crate::content::ModelBox::full_cube(&state.boxes[..1]).is_some());
+        assert_eq!(state.collision, [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]);
+        assert_eq!(state.selection, [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]);
+    }
 
     #[test]
     fn keys_pick_states() {

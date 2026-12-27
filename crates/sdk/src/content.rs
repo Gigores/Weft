@@ -1501,6 +1501,10 @@ fn top_layer(face: &mut String, tint: Option<u32>, kind: Option<&str>) {
     *face = abi::layers_text(layers);
 }
 
+fn box_textures(faces: [(&str, [f32; 4]); 6]) -> [String; 6] {
+    std::array::from_fn(|i| if faces[i].0.is_empty() { String::new() } else { crate::asset("block", faces[i].0) })
+}
+
 macro_rules! state_setters {
     () => {
         /// Seconds to mine by hand (`hardness`). Every setter here writes a component; the shared
@@ -1784,8 +1788,18 @@ macro_rules! state_setters {
         /// own on that side, with its layers and tint.
         /// Each texture can use the same layer text as `texture`.
         pub fn model_box_faces(self, min: [f32; 3], max: [f32; 3], faces: [(&str, [f32; 4]); 6]) -> Self {
-            let textures = std::array::from_fn(|i| if faces[i].0.is_empty() { String::new() } else { crate::asset("block", faces[i].0) });
-            self.add_box(min, max, textures, faces.map(|f| f.1))
+            self.add_box(min, max, box_textures(faces), faces.map(|f| f.1))
+        }
+        /// Visual-only boxes drawn alongside the state's normal cube model. They don't replace
+        /// the cube, change its collision or selection, or stop it being an opaque full block:
+        /// a grass block's hanging fringe. Kept separate from `.model_box`, which replaces the
+        /// cube entirely.
+        pub fn extra_model_box(self, min: [f32; 3], max: [f32; 3]) -> Self {
+            self.add_extra_box(min, max, Default::default(), [abi::UV_FROM_BOX; 6])
+        }
+        /// `extra_model_box` with its own textures and texel rectangles, like `model_box_faces`.
+        pub fn extra_model_box_faces(self, min: [f32; 3], max: [f32; 3], faces: [(&str, [f32; 4]); 6]) -> Self {
+            self.add_extra_box(min, max, box_textures(faces), faces.map(|f| f.1))
         }
         /// The model box just added drawn without the shading by side, like a cross plant (a
         /// model file's `shade: false`): a tall plant's panels.
@@ -1804,9 +1818,12 @@ macro_rules! state_setters {
             self
         }
         fn add_box(self, min: [f32; 3], max: [f32; 3], textures: [String; 6], uv: [[f32; 4]; 6]) -> Self {
+            self.add_extra_box(min, max, textures, uv)
+                .set(&bc::MODEL, BlockModel::Boxes as u32)
+        }
+        fn add_extra_box(self, min: [f32; 3], max: [f32; 3], textures: [String; 6], uv: [[f32; 4]; 6]) -> Self {
             let b = abi::ModelBox { min, max, textures, uv, turn: [0; 6], tilt: abi::BoxTilt::NONE, flat: false };
             self.push(&bc::BOXES, b)
-                .set(&bc::MODEL, BlockModel::Boxes as u32)
         }
         /// How its model is turned: everything here (boxes, a model file, hitboxes, faces, liquid
         /// walls, support) is written facing north, its top up, and turned so. `.facing(..)`,

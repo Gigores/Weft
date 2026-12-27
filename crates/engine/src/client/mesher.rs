@@ -154,8 +154,6 @@ fn draw_block(
     part: Part,
 ) {
     let s = part.state;
-    let shift = part.shift().as_vec3();
-    let i = pidx(x, y, z);
     let info = &c.states[s as usize];
     // Only split at boundaries with another chunk holding this block. The outermost
     // chunk also draws decorative geometry beyond the hitbox.
@@ -191,9 +189,13 @@ fn draw_block(
     if tile.is_none() && matches!(drawn.model, BlockModel::None | BlockModel::Wire) {
         return;
     }
-    if part.offset == glam::IVec3::ZERO
-        && let Some(cube) = crate::content::ModelBox::full_cube(boxes)
-    {
+    // A full cube first may carry visual extras after it (`extra_model_box*`): keep the cube's
+    // fast path and draw the extras as cutout boxes.
+    let cube = (part.offset == glam::IVec3::ZERO)
+        .then(|| boxes.split_first())
+        .flatten()
+        .and_then(|(first, extras)| crate::content::ModelBox::full_cube(std::slice::from_ref(first)).map(|cube| (cube, extras)));
+    if let Some((cube, extras)) = cube {
         let textures = cube.textures;
         for dir in 0..6 {
             let [dx, dy, dz] = NORMALS[dir];
@@ -227,76 +229,139 @@ fn draw_block(
                 }
             }
         }
+        if !extras.is_empty() {
+            draw_model_boxes(c, n, ctm, looks, mesh, x, y, z, part, info, extras, clip, RenderLayer::Cutout, false, true);
+        }
     } else {
-        let l = light16(n.light[i]);
         // A file's model on a block with no holes may have them, which a texture
         // of a block with none wouldn't get to show otherwise.
         let layer = if info.layer == RenderLayer::Opaque { RenderLayer::Cutout } else { info.layer };
         // No light is kept inside an opaque block, whatever a pack drew there,
         // nor in others like it next to it: the brightest around goes for all.
         let dark_inside = info.flags & bf::OPAQUE != 0;
-        let l = if dark_inside { light16(brightest_around(n, x, y, z)) } else { l };
-        let random_transform = if part.offset == glam::IVec3::ZERO {
-            random_transform_at(&info.random_transform, n.origin[0] + x, n.origin[2] + z)
+        draw_model_boxes(c, n, ctm, looks, mesh, x, y, z, part, info, boxes, clip, layer, dark_inside, false);
+    }
+}
+
+/// A visual extra sheet box (zero thickness on one axis, on a cell side) is hidden when the
+/// neighboring cell is a full block. Kept out of the server block states so generated grass
+/// needs no neighbor pass and remains one state.
+fn sheet_hidden(c: &Content, n: &Neighborhood, x: i32, y: i32, z: i32, bx: &crate::content::ModelBox) -> bool {
+    const EPS: f32 = 0.002;
+    let full = |state: u32| {
+        let s = &c.states[state as usize];
+        s.solid() && s.selection.as_slice() == [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]
+    };
+    for axis in 0..3 {
+        if bx.min[axis] != bx.max[axis] {
+            continue;
+        }
+        let v = bx.min[axis];
+        let dir = if v.abs() <= EPS {
+            axis * 2
+        } else if (1.0 - v).abs() <= EPS {
+            axis * 2 + 1
         } else {
-            None
+            continue;
         };
-        for bx in boxes {
-            let center = std::array::from_fn(|a| (bx.min[a] + bx.max[a]) * 0.5);
-            let center = if bx.tilt.degrees == 0.0 { center } else { tilted(center, &bx.tilt) };
-            let at = [x as f32 + shift.x, y as f32 + shift.y, z as f32 + shift.z];
-            let sample: [i32; 3] = std::array::from_fn(|a| ((at[a] + center[a]).floor() as i32).clamp(-1, 16));
-            let l = if dark_inside { l } else { light16(n.light[pidx(sample[0], sample[1], sample[2])]) };
-            for dir in 0..6 {
-                let [dx, dy, dz] = NORMALS[dir];
-                let axis = dir / 2;
-                // Against one neighbor only if it stays in the cell along the other axes: a
-                // big block's box runs past several.
-                let within = (0..3).all(|a| a == axis || (bx.min[a] >= 0.0 && bx.max[a] <= 1.0));
-                let at_edge = part.offset == glam::IVec3::ZERO
-                    && bx.tilt.degrees == 0.0
-                    && within
-                    && if dir % 2 == 0 { bx.min[axis] == 0.0 } else { bx.max[axis] == 1.0 };
-                let ni = pidx(x + dx, y + dy, z + dz);
-                let ns = n.states[ni];
-                if ns != 0 && at_edge && random_transform.is_none() && !n.extras.contains_key(&ni) {
-                    let neighbor = &c.states[ns as usize];
-                    let same = info.flags & bf::CULL_SAME != 0 && neighbor.block == info.block;
-                    if ctm.hides(neighbor.flags, ns)
-                        || ((same || neighbor.layer != RenderLayer::Translucent)
-                            && !ctm.is_open(ns)
-                            && neighbor.random_transform == crate::content::RandomTransform::NONE
-                            && ctm.model_source(ns).is_none()
-                            && face_covered(bx, dir, looks.drawn(ns, neighbor).boxes, |tex| {
-                                let tex = tex & face::TEX_MASK;
-                                same || (!ctm.uses_texture(tex) && looks.opaque_box_texture(tex))
-                            }))
-                    {
-                        continue;
-                    }
+        let [dx, dy, dz] = NORMALS[dir];
+        let ni = pidx(x + dx, y + dy, z + dz);
+        let state = n.states[ni];
+        if full(state)
+            || n.extras
+                .get(&ni)
+                .is_some_and(|layout| layout.residents(state).any(|part| full(part.state)))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Draws boxes as cutout quads, with the state's lighting, random transform and neighbor culling.
+#[allow(clippy::too_many_arguments)]
+fn draw_model_boxes(
+    c: &Content,
+    n: &Neighborhood,
+    ctm: &super::ctm::Ctm,
+    looks: &super::looks::Looks,
+    mesh: &mut Mesh,
+    x: i32,
+    y: i32,
+    z: i32,
+    part: Part,
+    info: &crate::content::StateInfo,
+    boxes: &[crate::content::ModelBox],
+    clip: u8,
+    layer: RenderLayer,
+    dark_inside: bool,
+    cull_sheets: bool,
+) {
+    let i = pidx(x, y, z);
+    let shift = part.shift().as_vec3();
+    let biome = n.biomes[(z * 16 + x) as usize] as u32;
+    let l = light16(n.light[i]);
+    let l = if dark_inside { light16(brightest_around(n, x, y, z)) } else { l };
+    let random_transform =
+        if part.offset == glam::IVec3::ZERO { random_transform_at(&info.random_transform, n.origin[0] + x, n.origin[2] + z) } else { None };
+    for bx in boxes {
+        if cull_sheets && sheet_hidden(c, n, x, y, z, bx) {
+            continue;
+        }
+        let center = std::array::from_fn(|a| (bx.min[a] + bx.max[a]) * 0.5);
+        let center = if bx.tilt.degrees == 0.0 { center } else { tilted(center, &bx.tilt) };
+        let at = [x as f32 + shift.x, y as f32 + shift.y, z as f32 + shift.z];
+        let sample: [i32; 3] = std::array::from_fn(|a| ((at[a] + center[a]).floor() as i32).clamp(-1, 16));
+        let l = if dark_inside { l } else { light16(n.light[pidx(sample[0], sample[1], sample[2])]) };
+        for dir in 0..6 {
+            let [dx, dy, dz] = NORMALS[dir];
+            let axis = dir / 2;
+            // Against one neighbor only if it stays in the cell along the other axes: a
+            // big block's box runs past several.
+            let within = (0..3).all(|a| a == axis || (bx.min[a] >= 0.0 && bx.max[a] <= 1.0));
+            let at_edge = part.offset == glam::IVec3::ZERO
+                && bx.tilt.degrees == 0.0
+                && within
+                && if dir % 2 == 0 { bx.min[axis] == 0.0 } else { bx.max[axis] == 1.0 };
+            let ni = pidx(x + dx, y + dy, z + dz);
+            let ns = n.states[ni];
+            if ns != 0 && at_edge && random_transform.is_none() && !n.extras.contains_key(&ni) {
+                let neighbor = &c.states[ns as usize];
+                let same = info.flags & bf::CULL_SAME != 0 && neighbor.block == info.block;
+                if ctm.hides(neighbor.flags, ns)
+                    || ((same || neighbor.layer != RenderLayer::Translucent)
+                        && !ctm.is_open(ns)
+                        && neighbor.random_transform == crate::content::RandomTransform::NONE
+                        && ctm.model_source(ns).is_none()
+                        && face_covered(bx, dir, looks.drawn(ns, neighbor).boxes, |tex| {
+                            let tex = tex & face::TEX_MASK;
+                            same || (!ctm.uses_texture(tex) && looks.opaque_box_texture(tex))
+                        }))
+                {
+                    continue;
                 }
-                let fl = if at_edge && !dark_inside { light16(n.light[ni]) } else { l };
-                let Some((corners, uv)) = box_face(bx, dir) else { continue };
-                let corners = corners.map(|p| random_transform.map_or(p, |m| m.transform_point3(p.into()).to_array()));
-                let corners = corners.map(|p| [p[0] + at[0], p[1] + at[1], p[2] + at[2]]);
-                let layers = face_layers(c, info, bx.textures[dir] & face::TEX_MASK, dir);
-                let offset = [sample[0] - x, sample[1] - y, sample[2] - z];
-                for (k, l) in connected_layers(c, n, ctm, [x, y, z], dir, bx.turn[dir], offset, &layers).enumerate() {
-                    let tex = l.tex;
-                    let tint = l.tint | if bx.flat { FLAT } else { 0 };
-                    let to = if k == 0 || layer == RenderLayer::Translucent { layer as usize } else { UPPER };
-                    if clip != 0 {
-                        clipped_face(corners, uv, clip, &mut |corners, uv, tilted| {
-                            let tint = tint | if tilted { quad::CLIP as u8 } else { 0 };
-                            let mut record = quad(corners, uv, tex, biome, tint, [fl; 4]);
-                            if tilted {
-                                record[7] = u32::from(clip);
-                            }
-                            mesh.quads[to].push(record);
-                        });
-                    } else {
-                        mesh.quads[to].push(quad(corners, uv, tex, biome, tint, [fl; 4]));
-                    }
+            }
+            let fl = if at_edge && !dark_inside { light16(n.light[ni]) } else { l };
+            let Some((corners, uv)) = box_face(bx, dir) else { continue };
+            let corners = corners.map(|p| random_transform.map_or(p, |m| m.transform_point3(p.into()).to_array()));
+            let corners = corners.map(|p| [p[0] + at[0], p[1] + at[1], p[2] + at[2]]);
+            let layers = face_layers(c, info, bx.textures[dir] & face::TEX_MASK, dir);
+            let offset = [sample[0] - x, sample[1] - y, sample[2] - z];
+            for (k, l) in connected_layers(c, n, ctm, [x, y, z], dir, bx.turn[dir], offset, &layers).enumerate() {
+                let tex = l.tex;
+                let tint = l.tint | if bx.flat { FLAT } else { 0 };
+                let to = if k == 0 || layer == RenderLayer::Translucent { layer as usize } else { UPPER };
+                if clip != 0 {
+                    clipped_face(corners, uv, clip, &mut |corners, uv, tilted| {
+                        let tint = tint | if tilted { quad::CLIP as u8 } else { 0 };
+                        let mut record = quad(corners, uv, tex, biome, tint, [fl; 4]);
+                        if tilted {
+                            record[7] = u32::from(clip);
+                        }
+                        mesh.quads[to].push(record);
+                    });
+                } else {
+                    mesh.quads[to].push(quad(corners, uv, tex, biome, tint, [fl; 4]));
                 }
             }
         }

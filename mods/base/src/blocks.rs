@@ -732,6 +732,30 @@ fn seat<'a>(r: &'a mut Registry, block: &'static Block, color_name: &str, tint: 
         })
         .tab(&crate::tabs::FUNCTIONAL)
 }
+/// One side of the grass block's hanging fringe: a block-sized, thin, double-sided plane of the
+/// side overlay texture, tilted outward from its top edge. Hidden by its side property when a
+/// full block fills the neighboring cell.
+fn hanging_grass_plane(s: State<'_>, side: Dir) -> State<'_> {
+    const OFFSET: f32 = 0.01;
+    const ANGLE: f32 = 22.5;
+    let overlay = format!("grass_side_overlay2@{}", tints::GRASS.name());
+    let overlay = overlay.as_str();
+    let none = ("", UV_NO_FACE);
+    let broad = (overlay, UV_FROM_BOX);
+    let faces = |x: bool| {
+        if x { [broad, broad, none, none, none, none] } else { [none, none, none, none, broad, broad] }
+    };
+    let (min, max, origin, axis, degrees) = match side {
+        Dir::North => ([0.0, 0.0, -OFFSET], [16.0, 16.0, -OFFSET], [8.0, 16.0, -OFFSET], Dir::East, ANGLE),
+        Dir::South => ([0.0, 0.0, 16.0 + OFFSET], [16.0, 16.0, 16.0 + OFFSET], [8.0, 16.0, 16.0 + OFFSET], Dir::East, -ANGLE),
+        Dir::East => ([16.0 + OFFSET, 0.0, 0.0], [16.0 + OFFSET, 16.0, 16.0], [16.0 + OFFSET, 16.0, 8.0], Dir::South, ANGLE),
+        Dir::West => ([-OFFSET, 0.0, 0.0], [-OFFSET, 16.0, 16.0], [-OFFSET, 16.0, 8.0], Dir::South, -ANGLE),
+        _ => unreachable!(),
+    };
+    s.extra_model_box_faces(min, max, faces(side == Dir::East || side == Dir::West))
+        .tilted(origin, axis, degrees)
+}
+
 /// Sand and gravel: with nothing under them they fall as an entity and land as a block.
 pub fn register(r: &mut Registry) {
     r.condition(&GRASS_COVER, |ctx| {
@@ -782,6 +806,13 @@ pub fn register(r: &mut Registry) {
         .spread_kind("grass_grow")
         .spread_when(Cond::new("light(9.., up) & !covered") & Cond::from(&GRASS_COVER))
         .smothered_into("dirt", 68.0)
+        .states(|_, s| {
+            let mut s = s;
+            for d in Facings::HORIZONTAL.dirs() {
+                s = hanging_grass_plane(s, d);
+            }
+            s
+        })
         .tab(&crate::tabs::NATURAL);
     r.block(&SNOWY_GRASS)
         .sound_group("grass")
